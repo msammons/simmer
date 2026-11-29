@@ -444,6 +444,16 @@ describe("bug-fix regressions", () => {
     expect((await loadList()).items.find((x) => x.id === row.id)?.section).toBe("freezer");
     await removeItems([row.id]);
   });
+
+  it("handles recipe names with commas in for matching, tidy-up, and removal", async () => {
+    const { forTag } = await import("./groceries");
+    const name = "Sausage, Peppers, and Onions";
+    await addItems([{ item: "comma-test sausage", quantity: "1 lb", for: forTag(name), check: true }], "Robin");
+    await dropHighlightsNotFor([name]);
+    expect((await loadList()).items.some((x) => x.item === "comma-test sausage")).toBe(true);
+    await takeOffFor([{ item: "comma-test sausage", quantity: "1 lb", for: name }]);
+    expect((await loadList()).items.some((x) => x.item === "comma-test sausage")).toBe(false);
+  });
 });
 
 describe("Put in a group (review, Nov 24)", () => {

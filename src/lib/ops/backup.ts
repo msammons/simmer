@@ -25,7 +25,7 @@ export type BackupIndex = { tabs: string[]; skipped: { tab: string; bytes: numbe
 /** The tabs as they are now (one read), for a backup of what a change is about to replace; null without Redis. */
 export async function snapshot(store: TabStore | null = redis(), now = new Date()): Promise<Snapshot | null> {
   if (!store) return null; // no Redis (tests, the checks): the data is the sample files
-  const tabs = (await allTabs(store)).filter(([t]) => !NOT_BACKED_UP.has(t));
+  const tabs = await allTabs(store, NOT_BACKED_UP);
   return tabs.length ? { at: now, tabs } : null;
 }
 

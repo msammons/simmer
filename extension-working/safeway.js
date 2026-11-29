@@ -81,11 +81,13 @@ async function safewayTab(windowId) {
 function go(tabId, url) {
   return new Promise((resolve) => {
     let started = false;
-    const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(t); resolve(); };
+    const done = () => { chrome.tabs.onUpdated.removeListener(on); chrome.tabs.onRemoved?.removeListener(gone); clearTimeout(t); resolve(); };
     const on = (id, info) => { if (id !== tabId) return; if (info.status === "loading") started = true; else if (info.status === "complete" && started) done(); };
+    const gone = (id) => { if (id === tabId) done(); };
     const t = setTimeout(done, 30_000);
     chrome.tabs.onUpdated.addListener(on);
-    chrome.tabs.update(tabId, { url });
+    chrome.tabs.onRemoved?.addListener(gone);
+    Promise.resolve(chrome.tabs.update(tabId, { url })).catch(done);
   });
 }
 
@@ -96,7 +98,10 @@ function go(tabId, url) {
  */
 async function onPage(tabId, action, arg, page) {
   // The Pickup switch watches up to four steps of Safeway's (its header, the box, the Pickup pane, the Select taking).
-  const limit = (action === "waitFor" ? Math.min(Number(arg?.ms) || 15000, 30000) : action === "choosePickup" ? 40000 : 20000) + 10000;
+  const limit = (action === "waitFor" ? Math.min(Number(arg?.ms) || 15000, 30000)
+    : action === "choosePickup" ? 40000
+    : action === "setQty" ? Math.min(90000, Math.max(40000, (Number(arg?.qty) || 1) * 8000))
+    : 20000) + 10000;
   let t;
   const late = new Promise((done) => { t = setTimeout(() => done(null), limit); });
   try {

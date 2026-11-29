@@ -18,8 +18,9 @@ chrome.runtime.onMessage.addListener((m) => { if (m?.type === "simmer:check") ch
 /** The window the panel's open in (jobs use a Safeway tab there, never brought forward), or null. */
 const panelWindow = async () => (await chrome.storage.session.get("panelWindow")).panelWindow ?? null;
 
-let running = false, subscribing = 0;
+let checkPromise = null, recheck = false, subscribing = 0;
 let pace = { pause: 1500 };
+const API_MS = 15_000;
 
 /**
  * A job's report, kept until Simmer has it (Nov 19: one lost to a dropped connection was gone, and a placed order could
@@ -41,7 +42,7 @@ async function sendReports() {
   for (const r of await store.get(PENDING, [])) {
     const { keptAt, ...body } = r;
     let sent = false;
-    try { await simmer("POST", body, "/api/safeway/jobs"); sent = true; }
+    try { await simmer("POST", body, "/api/safeway/jobs", API_MS); sent = true; }
     catch (e) { if (e instanceof WrongPasscode) throw e; }
     if (sent || Date.now() - keptAt > 24 * 3600_000) await store.set(PENDING, (await store.get(PENDING, [])).filter((x) => x.id !== r.id));
   }
@@ -58,43 +59,49 @@ async function helperId() {
   return id;
 }
 
-async function check() {
-  if (running || !(await store.get("address", "")) || !(await store.get("passcode", ""))) return;
-  running = true;
-  try {
-    await sendReports();
-    for (;;) {
-      // `pending`: the jobs whose reports are kept to send again; any other job this helper took is no longer being done.
-      const pending = (await store.get(PENDING, [])).map((x) => x.id);
-      const r = await simmer("POST", { op: "next", version: VERSION, panel: Boolean(await panelWindow()), helper: await helperId(), pending }, "/api/safeway/jobs");
-      const job = r?.job;
-      if (r?.settings) pace = { ...pace, ...r.settings }; // Simmer's pace, even with nothing to do (1.2 on)
-      // A newer helper in Simmer: reload, which picks up newer files if they're already in this folder (release-helper).
-      // Once per version, so files that aren't there yet can't make it reload over and over.
-      if (r?.version && newer(r.version, VERSION) && (await store.get("reloadedFor", "")) !== r.version) {
-        await store.set("reloadedFor", r.version);
-        // A job taken in the same breath goes back, for the reloaded helper to take (Nov 12: one was lost this way).
-        if (job) await simmer("POST", { op: "again", id: job.id }, "/api/safeway/jobs").catch(() => {});
-        chrome.runtime.reload();
-        return;
-      }
-      // Subscribe when Simmer has none made with its key, or when this Chrome's isn't the one Simmer has: Chrome drops an
-      // extension's subscription when it reloads (Nov 12: after the update to 26.11.12.1, the phone couldn't wake it).
-      if (r?.push?.key && (!r.push.have || (await self.registration.pushManager.getSubscription())?.endpoint !== r.push.at)) subscribe(r.push.key);
-      if (!job) break; // nothing left: stop until the next push, Chrome starting, or the panel opening
-      pace = { ...pace, ...job.settings };
-      job.got = Date.now(); // when it arrived, on this computer's clock (placing counts Simmer's time left from it)
-      const out = await runJob(job, await panelWindow()).catch((e) => ({ ok: false, error: "failed", why: String(e) }));
-      await report(out.ok ? { op: "done", id: job.id, result: out.result } : { op: "failed", id: job.id, error: out.error, ...(out.why && { why: String(out.why).slice(0, 300) }) }, job.kind === "checkoutPlace");
-      chrome.runtime.sendMessage({ type: "simmer:done" }).catch(() => {}); // an open panel shows it at once
-      // A person's pace between searches and cart changes; checkout's steps wait on Safeway's page themselves (Nov 19).
-      if (!String(job.kind).startsWith("checkout")) await sleep(pace.pause);
+function check() {
+  if (checkPromise) { recheck = true; return checkPromise; }
+  checkPromise = (async () => {
+    try {
+      do {
+        recheck = false;
+        if (!(await store.get("address", "")) || !(await store.get("passcode", ""))) return;
+        await sendReports();
+        for (;;) {
+          // `pending`: the jobs whose reports are kept to send again; any other job this helper took is no longer being done.
+          const pending = (await store.get(PENDING, [])).map((x) => x.id);
+          const r = await simmer("POST", { op: "next", version: VERSION, panel: Boolean(await panelWindow()), helper: await helperId(), pending }, "/api/safeway/jobs", API_MS);
+          const job = r?.job;
+          if (r?.settings) pace = { ...pace, ...r.settings }; // Simmer's pace, even with nothing to do (1.2 on)
+          // A newer helper in Simmer: reload, which picks up newer files if they're already in this folder (release-helper).
+          // Once per version, so files that aren't there yet can't make it reload over and over.
+          if (r?.version && newer(r.version, VERSION) && (await store.get("reloadedFor", "")) !== r.version) {
+            await store.set("reloadedFor", r.version);
+            // A job taken in the same breath goes back, for the reloaded helper to take (Nov 12: one was lost this way).
+            if (job) await simmer("POST", { op: "again", id: job.id }, "/api/safeway/jobs", API_MS).catch(() => {});
+            chrome.runtime.reload();
+            return;
+          }
+          // Subscribe when Simmer has none made with its key, or when this Chrome's isn't the one Simmer has: Chrome drops an
+          // extension's subscription when it reloads (Nov 12: after the update to 26.11.12.1, the phone couldn't wake it).
+          if (r?.push?.key && (!r.push.have || (await self.registration.pushManager.getSubscription().catch(() => null))?.endpoint !== r.push.at)) void subscribe(r.push.key);
+          if (!job) break; // nothing left: stop until the next push, Chrome starting, or the panel opening
+          pace = { ...pace, ...job.settings };
+          job.got = Date.now(); // when it arrived, on this computer's clock (placing counts Simmer's time left from it)
+          const out = await runJob(job, await panelWindow()).catch((e) => ({ ok: false, error: "failed", why: String(e) }));
+          await report(out.ok ? { op: "done", id: job.id, result: out.result } : { op: "failed", id: job.id, error: out.error, ...(out.why && { why: String(out.why).slice(0, 300) }) }, job.kind === "checkoutPlace");
+          chrome.runtime.sendMessage({ type: "simmer:done" }).catch(() => {}); // an open panel shows it at once
+          // A person's pace between searches and cart changes; checkout's steps wait on Safeway's page themselves (Nov 19).
+          if (!String(job.kind).startsWith("checkout")) await sleep(pace.pause);
+        }
+      } while (recheck);
+    } catch (e) {
+      if (!(e instanceof WrongPasscode)) console.error("Safeway jobs", e);
+    } finally {
+      checkPromise = null;
     }
-  } catch (e) {
-    if (!(e instanceof WrongPasscode)) console.error("Safeway jobs", e);
-  } finally {
-    running = false;
-  }
+  })();
+  return checkPromise;
 }
 
 /**

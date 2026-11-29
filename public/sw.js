@@ -22,22 +22,29 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(caches.open(PICTURES).then(async (c) => {
       const hit = await c.match(request);
       if (hit) return hit;
-      const res = await fetch(request);
-      if (res.ok || res.type === "opaque") c.put(request, res.clone()).then(() => trim(c)).catch(() => {});
-      return res;
+      try {
+        const res = await fetch(request);
+        if (res.status === 200 || res.type === "opaque") c.put(request, res.clone()).then(() => trim(c)).catch(() => {});
+        return res;
+      } catch {
+        return Response.error();
+      }
     }));
     return;
   }
   if (request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  if (request.headers.get("RSC") === "1" || url.searchParams.has("_rsc")) return;
 
   // Built assets are content-hashed: cache first.
   if (url.pathname.startsWith("/_next/static/")) {
     e.respondWith(
       caches.match(request).then((hit) => hit || fetch(request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(request, copy));
+        if (res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
+        }
         return res;
-      })),
+      }).catch(() => Response.error())),
     );
     return;
   }
@@ -46,9 +53,12 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(request)
       .then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(request.mode === "navigate" ? "/" : request, copy));
+        if (res.status === 200) {
+          const key = request.mode === "navigate" ? (url.pathname === "/" ? "/" : null) : request;
+          if (key) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {});
+          }
         }
         return res;
       })

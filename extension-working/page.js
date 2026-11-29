@@ -263,7 +263,7 @@ export async function safewayPage(action, arg, P) {
       tiles: tiles(),
       noResults: re(P.noResults).test(text),
       loading: !list.length && !re(P.noResults).test(text),
-      products: list.slice(0, 40).map(strip),
+      products: (P.onlyInCart ? list.filter((p) => p.inCart) : list.slice(0, 40)).map(strip),
       session: session(),
     };
   }
@@ -622,8 +622,8 @@ export async function safewayPage(action, arg, P) {
         said = [...messages()].find(([el, w]) => before.get(el) !== w)?.[1] ?? "";
         return Boolean(said);
       });
-      // A message came up: the tile watched a moment more, in case it was only Safeway saying it took it.
-      if (said && !p?.inCart) await settle((x) => x?.inCart);
+      // A message came up or the cart badge updated before the tile stepper: watch the tile a moment more.
+      if (!p?.inCart) await settle((x) => x?.inCart);
       if (!p?.inCart) {
         // Nothing is pressed on Safeway's message: it stays for Sam to see in the Safeway tab.
         if (said) return { ok: false, why: re(P.addProblem?.signedOut ?? "session (is |has )?expired|sign in to continue").test(said) ? "signed-out" : "said", said, qty: 0, ...about };

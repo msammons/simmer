@@ -11,9 +11,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 chrome.windows.getCurrent().then((w) => chrome.storage.session.set({ panelWindow: w.id })).catch(() => {});
 window.addEventListener("pagehide", () => { chrome.storage.session.remove("panelWindow").catch(() => {}); });
 // A job done: Simmer, framed here, shows it at once.
-chrome.runtime.onMessage.addListener(async (m) => {
+chrome.runtime.onMessage.addListener((m) => {
   if (m?.type !== "simmer:done" || frame.hidden) return;
-  frame.contentWindow?.postMessage({ type: "simmer:jobs-changed" }, await store.get("address", ""));
+  store.get("address", "").then((address) => {
+    if (address) frame.contentWindow?.postMessage({ type: "simmer:jobs-changed" }, address);
+  }).catch(() => {});
 });
 
 function setup({ address = "", error = "", busy = false } = {}) {
@@ -64,7 +66,7 @@ async function open() {
 window.addEventListener("message", async (e) => {
   const address = await store.get("address", "");
   if (e.source !== frame.contentWindow || e.origin !== address) return;
-  if (e.data?.type === "simmer:ready") frame.contentWindow.postMessage({ type: "simmer:passcode", passcode: await store.get("passcode", "") }, address);
+  if (e.data?.type === "simmer:ready") frame.contentWindow?.postMessage({ type: "simmer:passcode", passcode: await store.get("passcode", "") }, address);
   if (e.data?.type === "simmer:signed-out") setup({ address, error: "Wrong passcode." });
   // A job queued from here (Nov 12): look for it now, without waiting for Simmer's wake-up push.
   if (e.data?.type === "simmer:queued") chrome.runtime.sendMessage({ type: "simmer:check" }).catch(() => {});

@@ -154,10 +154,12 @@ export async function writeTab(s: TabStore, tab: string, rows: string[][]): Prom
   tx.dirty.add(tab);
 }
 
-/** Every tab Redis holds, with its rows: what Copy to Google Sheet sends. */
-export async function allTabs(s: TabStore): Promise<[string, string[][]][]> {
-  const keys = (await s.keys(`${PREFIX}*`)).sort();
+/** Every tab Redis holds, with its rows: read one tab per request so total size never hits Upstash's 1 MB single-request cap. */
+export async function allTabs(s: TabStore, skip?: Set<string>): Promise<[string, string[][]][]> {
+  const keys = (await s.keys(`${PREFIX}*`)).sort().filter((k) => !skip?.has(k.slice(PREFIX.length)));
   if (!keys.length) return [];
-  const rows = (await s.mget(...keys)).map(parse);
-  return keys.map((k, i) => [k.slice(PREFIX.length), rows[i] ?? []]);
+  return Promise.all(keys.map(async (k): Promise<[string, string[][]]> => {
+    const [raw] = await s.mget(k);
+    return [k.slice(PREFIX.length), parse(raw) ?? []];
+  }));
 }

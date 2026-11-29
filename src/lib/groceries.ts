@@ -325,6 +325,8 @@ export function takeAway(a: string, b: string): string | null {
   return n <= 1e-6 ? "" : amountText(n, x.unit);
 }
 
+/** A dinner's name as stored in the comma-separated `for` cell (commas removed so a recipe like "Sausage, Peppers, and Onions" never splits). */
+export const forTag = (name: string) => name.replace(/,/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
 /** The dinners a list item is for ("tacos, turkey chili"). */
 const forOf = (f: string) => f.split(",").map((x) => x.trim()).filter(Boolean);
 /**
@@ -335,8 +337,9 @@ export const BY_HAND = "added by hand";
 /** What a line is for once `what` joins it: a hand-added line ("") keeps saying so. */
 const joinFor = (now: string, what: string) => {
   const parts = forOf(now);
-  if (!what || parts.includes(what)) return now;
-  return [...(parts.length ? parts : [BY_HAND]), what].join(", ");
+  const tag = what ? what.replace(/,/g, " ").replace(/\s+/g, " ").trim() : "";
+  if (!tag || parts.includes(tag)) return now;
+  return [...(parts.length ? parts : [BY_HAND]), tag].join(", ");
 };
 
 /**
@@ -360,21 +363,22 @@ export const takeOffFor = atomically(async (needs: { item: string; quantity: str
   // Each dinner's helpings of a thing together: planned twice and taken off, both amounts come off.
   const helpings = new Map<string, { key: string; for: string; amounts: string[]; stay: boolean }>();
   for (const n of needs) {
-    const key = norm(n.item), h = helpings.get(`${key}\n${n.for}`) ?? { key, for: n.for, amounts: [], stay: false };
+    const tag = n.for.replace(/,/g, " ").replace(/\s+/g, " ").trim();
+    const key = norm(n.item), h = helpings.get(`${key}\n${tag}`) ?? { key, for: tag, amounts: [], stay: false };
     h.amounts.push(n.quantity);
     h.stay ||= Boolean(n.stay);
-    helpings.set(`${key}\n${n.for}`, h);
+    helpings.set(`${key}\n${tag}`, h);
   }
   const open = new Map<string, Item[]>();
   for (const x of items) if (!x.checked) open.set(norm(x.item), [...(open.get(norm(x.item)) ?? []), x]);
   const drop = new Set<string>();
   const cut = new Map<string, { quantity: string; for: string }>();
   for (const h of helpings.values()) {
-    const it = open.get(h.key)?.find((x) => !drop.has(x.id) && forOf(cut.get(x.id)?.for ?? x.for).includes(h.for));
+    const it = open.get(h.key)?.find((x) => !drop.has(x.id) && forOf(cut.get(x.id)?.for ?? x.for).some((f) => forTag(f) === forTag(h.for)));
     if (!it || held.has(it.id)) continue;
     const now = cut.get(it.id) ?? { quantity: it.quantity, for: it.for };
     // `stay`: the same dinner is still planned (it was planned twice): its amount is cut back, and it stays for it.
-    const others = h.stay ? forOf(now.for) : forOf(now.for).filter((f) => f !== h.for);
+    const others = h.stay ? forOf(now.for) : forOf(now.for).filter((f) => forTag(f) !== forTag(h.for));
     if (!others.length) { drop.add(it.id); cut.delete(it.id); continue; }
     let quantity = now.quantity;
     for (const a of h.amounts) {
@@ -578,7 +582,7 @@ export const moveStaple = (item: string, section: Section) => writeStaples((all)
  * one rule in one place (Nov 3, replacing "highlights reset with a new week").
  */
 export const dropHighlightsNotFor = atomically(async (planned: string[]) => {
-  const names = new Set(planned.map(norm).filter(Boolean));
+  const names = new Set(planned.map((p) => norm(forTag(p))).filter(Boolean));
   // Only a dinner's own rows (Nov 14: a kept thing's Have or Need, or one added by hand, is never dropped here).
   const forDinner = (x: Item) => Boolean(x.for.trim()) && x.for.trim().toLowerCase() !== "every week" && !forOf(x.for).includes(BY_HAND);
   // By whole names (Nov 19: "soup" planned kept chicken soup's rows).

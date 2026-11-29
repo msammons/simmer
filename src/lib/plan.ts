@@ -9,7 +9,7 @@
 // else survives.
 import { append, atomically, change, load, loadAll, save, strings } from "./store";
 import { loadHousehold, PROFILE_TAB } from "./data";
-import { addItems, addUp, dropHighlightsNotFor, finishShop, takeOffFor, type Store } from "./groceries";
+import { addItems, addUp, dropHighlightsNotFor, finishShop, forTag, takeOffFor, type Store } from "./groceries";
 import { loadCart } from "./safeway";
 import { newId, yes } from "./parse";
 import { loadRecipes, type Recipe } from "./recipes";
@@ -152,7 +152,7 @@ const needFor = (r: Recipe, freezer: Frozen[]): Need[] =>
   r.ingredients.filter((i) => !fromTheTap(i.item) && !freezer.some((f) => freezerMatch(f.item, i.item))).flatMap((i) => {
     // "salt and black pepper": two things, each without the amount (Nov 18).
     const both = bothOf(i.item).map(listName);
-    return both.map((item) => ({ item, quantity: both.length > 1 ? "" : [i.quantity, i.unit].filter(Boolean).join(" "), for: r.name.toLowerCase(), check: true }));
+    return both.map((item) => ({ item, quantity: both.length > 1 ? "" : [i.quantity, i.unit].filter(Boolean).join(" "), for: forTag(r.name), check: true }));
   });
 
 /**
@@ -161,11 +161,11 @@ const needFor = (r: Recipe, freezer: Frozen[]): Need[] =>
  */
 export async function dinnerAmount(item: string, dinners: string[]): Promise<string | null> {
   const [planned, recipes, freezer] = await Promise.all([load(PLANNED), loadRecipes(), loadFreezer()]);
-  const names = new Set(dinners.map((d) => d.trim().toLowerCase()));
+  const names = new Set(dinners.map(forTag));
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const amounts = toPlanned(planned).listed.flatMap((d) => {
     const r = byId.get(d.recipe);
-    return r && names.has(r.name.toLowerCase()) ? needFor(r, freezer).filter((n) => norm(n.item) === norm(item)).map((n) => n.quantity) : [];
+    return r && names.has(forTag(r.name)) ? needFor(r, freezer).filter((n) => norm(n.item) === norm(item)).map((n) => n.quantity) : [];
   });
   return amounts.length ? amounts.reduce((a, b) => addUp(a, b)) : null;
 }
@@ -207,13 +207,13 @@ export const savePlan = atomically(async (dishes: NewDish[], lunches: NewLunch[]
   if (counts) {
     const week = toPlanned(before);
     // Starting over (Nov 10): what only the old dinners needed, and isn't bought yet, comes off the list first.
-    removed = await takeOffDishes(week.dishes.map((d) => d.recipe), new Set(), { recipes, freezer });
+    removed = await takeOffDishes(week.listed.map((d) => d.recipe), new Set(), { recipes, freezer });
     // This week's dinners marked made on the day they were planned, lunches gone, with the new ones at the end: one
     // write to Planned. Old meals are kept for good (Sam, Nov 24: "keep meal history indefinitely").
-    const made = new Map(week.dishes.map((d) => [d.id, d.added || today]));
+    const made = new Map(week.listed.map((d) => [d.id, d.added || today]));
     planned = [...before.map((r) => (made.has(r.id) ? { ...r, made: made.get(r.id)! } : r)).filter((r) => !(r.kind === "lunch" && !r.made)), ...fresh];
     await save(PLANNED, planned);
-    await append(MADE, week.dishes.map((d) => ({ date: made.get(d.id)!, recipe: d.recipe })));
+    await append(MADE, week.listed.map((d) => ({ date: made.get(d.id)!, recipe: d.recipe })));
     const want = [...KINDS.map((k) => ({ what: k, count: String(counts[k]) })), ...Object.entries(counts.lunches).map(([kid, n]) => ({ what: `lunches:${kid}`, count: String(n) }))];
     await change(COUNTS, (all) => [...all.map((r) => want.find((w) => w.what.toLowerCase() === r.what.toLowerCase()) ?? r), ...want.filter((w) => !all.some((r) => r.what.toLowerCase() === w.what.toLowerCase()))]);
   } else {
@@ -223,7 +223,7 @@ export const savePlan = atomically(async (dishes: NewDish[], lunches: NewLunch[]
 
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const now = toPlanned(planned);
-  await dropHighlightsNotFor([...now.listed.map((d) => (byId.get(d.recipe)?.name ?? d.recipe).toLowerCase()), ...(now.lunches.length ? ["lunches"] : [])]);
+  await dropHighlightsNotFor([...now.listed.map((d) => forTag(byId.get(d.recipe)?.name ?? d.recipe)), ...(now.lunches.length ? ["lunches"] : [])]);
   const need: Need[] = dishes.flatMap((d) => { const r = byId.get(d.recipe); return r ? needFor(r, freezer) : []; });
   for (const it of lunchShopping(lunches, toOptions(options))) need.push({ item: it, quantity: "", for: "lunches", check: false });
   return { added: need.length ? await addItems(need, by) : 0, removed };
@@ -246,7 +246,7 @@ export const changePlanned = atomically(async (id: string, change: { recipe?: st
     await setPlanned(id, { recipe: change.recipe, pinned: change.pinned ? "yes" : "" });
     const [recipes, freezer] = await Promise.all([loadRecipes(), loadFreezer()]);
     // Another helping of the old recipe still planned keeps its groceries (Nov 19: a swap took them all off).
-    const still = new Set(now.dishes.filter((d) => d.id !== id).map((d) => d.recipe));
+    const still = new Set(now.listed.filter((d) => d.id !== id).map((d) => d.recipe));
     const removed = await takeOffDishes([dish.recipe], still, { recipes, freezer });
     const r = recipes.find((x) => x.id === change.recipe);
     return { added: r ? await addItems(needFor(r, freezer), by) : 0, removed };
@@ -342,7 +342,7 @@ export const setCount = atomically(async (recipe: string, kind: Kind, count: num
 
 /** Not making it after all: it comes off, and so does what only it needed on the list (Nov 10), unless bought already. */
 export const removePlanned = atomically(async (id: string): Promise<{ removed: number }> => {
-  const all = toPlanned(await load(PLANNED)).dishes;
+  const all = toPlanned(await load(PLANNED)).listed;
   const dish = all.find((d) => d.id === id);
   await dropPlanned((r) => r.id === id);
   // Planned more than once (Nov 10: "×2"): one fewer, so its groceries are cut back by one helping, not taken off.
@@ -352,7 +352,7 @@ export const removePlanned = atomically(async (id: string): Promise<{ removed: n
 
 /** A recipe deleted (Nov 14): every time it's on the plan comes off, with what only it needed on the list. */
 export const removeRecipeFromPlan = atomically(async (recipe: string): Promise<{ removed: number }> => {
-  const gone = toPlanned(await load(PLANNED)).dishes.filter((x) => x.recipe === recipe);
+  const gone = toPlanned(await load(PLANNED)).listed.filter((x) => x.recipe === recipe);
   if (!gone.length) return { removed: 0 };
   // One write to Planned, and every helping's groceries off together.
   await dropPlanned((r) => gone.some((d) => d.id === r.id));
@@ -370,7 +370,7 @@ export const tidyStock = atomically(async (): Promise<void> => {
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const now = toPlanned(planned);
   // Only what's still on the list: a meal shopped for, or whose day passed, is done with (Nov 24, onTheList).
-  await dropHighlightsNotFor([...now.listed.map((d) => (byId.get(d.recipe)?.name ?? d.recipe).toLowerCase()), ...(now.lunches.length ? ["lunches"] : [])]);
+  await dropHighlightsNotFor([...now.listed.map((d) => forTag(byId.get(d.recipe)?.name ?? d.recipe)), ...(now.lunches.length ? ["lunches"] : [])]);
 });
 
 /** The freezer, for Stock (Nov 19: the trips it also answered with were read for nothing; nothing shows them). */
