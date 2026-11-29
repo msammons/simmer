@@ -9,8 +9,8 @@ const SKIP = new Set(["Checkout", "Checkout passkeys"]);
 const { redis, ns: target } = fromEnvFile(process.argv[2]);
 const source = "simmer";
 
-if (!target || target === source) {
-  console.error(`Refusing to clone: target prefix (${target || "empty"}) must differ from "${source}".`);
+if (!target || target === source || target.includes("SENSITIVE")) {
+  console.error(`Refusing to clone: pass SIMMER_DATA_PREFIX=<dev-prefix> (got "${target || "empty"}").`);
   process.exit(2);
 }
 
