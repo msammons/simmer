@@ -418,6 +418,34 @@ describe("Remove from the list", () => {
   });
 });
 
+describe("bug-fix regressions", () => {
+  it("parses multi-digit numerator fractions cleanly", async () => {
+    const { amountOf } = await import("./groceries");
+    expect(amountOf("11/2")).toEqual({ n: 5.5, unit: "" });
+    expect(amountOf("10/2 cups")).toEqual({ n: 5, unit: "cup" });
+    expect(amountOf("1 1/2 lb")).toEqual({ n: 1.5, unit: "lb" });
+  });
+
+  it("addItems clears have:true when moving a Have row onto the shopping list", async () => {
+    const { haveItem } = await import("./groceries");
+    const row = await addItem("have-reset-test milk", "Sam");
+    await haveItem(row.id);
+    expect((await loadList()).items.find((x) => x.id === row.id)).toMatchObject({ check: true, have: true });
+    await addItems([{ item: "have-reset-test milk", quantity: "1", for: "Lunch", check: false }], "Robin");
+    const after = (await loadList()).items.find((x) => x.id === row.id);
+    expect(after).toMatchObject({ check: false, have: false });
+    await removeItems([row.id]);
+  });
+
+  it("fileSection updates existing list rows when moved to freezer", async () => {
+    const { fileSection } = await import("./groceries");
+    const row = await addItem("freezer-move-test peas", "Sam", "", { store: "safeway", section: "fresh" });
+    await fileSection("freezer-move-test peas", "freezer");
+    expect((await loadList()).items.find((x) => x.id === row.id)?.section).toBe("freezer");
+    await removeItems([row.id]);
+  });
+});
+
 describe("Put in a group (review, Nov 24)", () => {
   it("moves the thing to the part of the list the group is in", async () => {
     await addStaple("grp cheddar", "fresh", { group: "Grp cheese" });

@@ -132,7 +132,13 @@ export function datesIn(text, today) {
   const year = Number(today.slice(0, 4));
   const out = [];
   const iso = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null);
-  const guess = (m, d) => { const s = iso(year, m, d); return s && s > addMonths(today, 2) ? iso(year - 1, m, d) : s; };
+  const guess = (m, d) => {
+    const s = iso(year, m, d);
+    if (!s) return null;
+    if (s > addMonths(today, 2)) return iso(year - 1, m, d);
+    if (s < addMonths(today, -9)) return iso(year + 1, m, d);
+    return s;
+  };
   for (const found of String(text ?? "").matchAll(new RegExp(PAGE.orders.date, "gi"))) {
     const s = found[0].toLowerCase();
     const num = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);

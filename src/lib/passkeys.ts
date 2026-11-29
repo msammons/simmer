@@ -98,11 +98,14 @@ export const passkeyCount = async () => (await loadPasskeys()).length;
  * Adds a phone's passkey, unless it's there already; one transaction (Nov 19: read and written back separately, two
  * set-ups at once could drop one). Answers whether it was added.
  */
-const addPasskey = atomically(async (p: Passkey): Promise<boolean> => {
+const addPasskey = atomically(async (p: Passkey, approved: boolean): Promise<"ok" | "exists" | "needs-approval"> => {
   const rows = await readTab(TAB);
-  if (rows.slice(1).some((r) => r[0] === p.id)) return false;
+  const start = rows[0]?.[0] === "id" ? 1 : 0;
+  const existing = rows.slice(start).filter((r) => r[0]);
+  if (existing.some((r) => r[0] === p.id)) return "exists";
+  if (existing.length > 0 && !approved) return "needs-approval";
   await writeTab(TAB, [...(rows.length ? rows : [HEADERS]), rowOf(p)]);
-  return true;
+  return "ok";
 });
 
 /**
@@ -115,7 +118,8 @@ const moveCounter = atomically(async (id: string, from: number, counter: number)
   if (now === undefined || now !== from) return false;
   if (counter === from) return true;
   const rows = await readTab(TAB);
-  await writeTab(TAB, rows.map((r, i) => (i > 0 && r[0] === id ? [r[0], r[1], String(counter), ...r.slice(3)] : r)));
+  const start = rows[0]?.[0] === "id" ? 1 : 0;
+  await writeTab(TAB, rows.map((r, i) => (i >= start && r[0] === id ? [r[0], r[1], String(counter), ...r.slice(3)] : r)));
   return true;
 });
 
@@ -256,8 +260,9 @@ async function registering(req: Request, response: unknown): Promise<Inner> {
   const added = await addPasskey({
     id: credential.id, publicKey: Buffer.from(credential.publicKey).toString("base64url"), counter: credential.counter,
     name: nameNow(now), created: now.toISOString(),
-  });
-  if (!added) return { ok: false, credentialId: credential.id, why: "Face ID is already set up here." };
+  }, have.length > 0);
+  if (added === "exists") return { ok: false, credentialId: credential.id, why: "Face ID is already set up here." };
+  if (added === "needs-approval") return { ok: false, credentialId: credential.id, why: "Another device already has Face ID. Tap Add this device, then approve it there." };
   if (have.length) await record("face id phone added", { credentialId: credential.id, phones: have.length + 1 });
   return { ok: true, credentialId: credential.id };
 }
@@ -326,10 +331,16 @@ export function answerOf(r: unknown) {
  * set up those are refused. Turning off and lowering the limit need nothing. The check that allowed a change is recorded
  * with it, and a refused change is recorded too.
  */
+const saveIfNoFaceId = atomically(async (clean: CheckoutSettings): Promise<CheckoutSettings | null> => {
+  const before = await loadSettings();
+  if (needsFaceId(before, clean)) return null;
+  return saveSettings(clean, { faceId: "not needed" });
+});
+
 export async function changeSettings(req: Request, next: CheckoutSettings, response: unknown): Promise<{ ok: true; settings: CheckoutSettings } | { ok: false; why: string }> {
   const clean = cleanSettings(next);
-  const before = await loadSettings();
-  if (!needsFaceId(before, clean)) return { ok: true, settings: await saveSettings(clean, { faceId: "not needed" }) };
+  const direct = await saveIfNoFaceId(clean);
+  if (direct) return { ok: true, settings: direct };
   const refuse = async (why: string) => {
     await record("settings refused", { on: clean.on, limitCents: clean.limitCents, store: clean.store, card: clean.card, why });
     return { ok: false as const, why };

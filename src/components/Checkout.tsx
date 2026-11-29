@@ -178,7 +178,9 @@ function TestRun({ onClose }: { onClose: () => void }) {
       let options: PublicKeyCredentialRequestOptionsJSON;
       try { options = await check.take(); } finally { check.clear(); } // used once; the reading again prepares its own
       const answer = await faceIdAnswer(options);
+      if (ac.signal.aborted) return;
       const a = await api.checkoutApprove(answer, view.preparedId);
+      if (ac.signal.aborted) return;
       approved = true;
       if (!a.ok) { setRun({ stage: "done", view, result: a }); return; }
       follow("test");
@@ -225,8 +227,12 @@ function TestRun({ onClose }: { onClose: () => void }) {
     const ac = (stop.current = new AbortController());
     let approved = false;
     try {
-      const answer = await faceIdAnswer(await check.take());
+      let options: PublicKeyCredentialRequestOptionsJSON;
+      try { options = await check.take(); } finally { check.clear(); }
+      const answer = await faceIdAnswer(options);
+      if (ac.signal.aborted) return;
       const a = await api.checkoutApprove(answer, view.preparedId);
+      if (ac.signal.aborted) return;
       approved = true;
       if (!a.ok) { setRun({ stage: "ordered", view, result: a }); return; }
       // Only what the sheet showed (Nov 19): a different total or time approved stops here, and the server checks again.
@@ -245,7 +251,6 @@ function TestRun({ onClose }: { onClose: () => void }) {
       else showReady(view);
       setProblem(errorText(e));
     } finally {
-      check.clear();
       done(ac);
     }
   }
@@ -263,6 +268,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
   const timesAgain = (fresh: boolean) => (!fresh && offered.current ? setRun({ stage: "times", times: offered.current, picked: true }) : getTimes(offered.current?.day));
   /** Bags changed: with a time picked and its reading showing, getting ready again with the new bags (Sam, Nov 24). */
   function changeBags(b: Bags) {
+    if (b === bags) return;
     setBags(b);
     if (run.stage === "ready" && pickedId.current) void pick(pickedId.current, b === "own");
   }

@@ -10,7 +10,7 @@
 // its sheet). The place and the state are taken as Feedback appears (lib/feedback.ts); Send closes at once and saves
 // behind it.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, errorText } from "@/lib/client";
+import { api, AuthError, errorText } from "@/lib/client";
 import { contextNow, startsHold, type FeedbackContext } from "@/lib/feedback";
 import { Alert, Button, Dialog } from "./ui";
 
@@ -99,14 +99,17 @@ export function FeedbackHost({ active, theme }: { active: boolean; theme: string
 
   function send(ctx: FeedbackContext, text: string) {
     setOpen(null);
-    api.feedback({ ...ctx, text }).catch((e) => setFailed({ ctx, text, why: errorText(e) }));
+    api.feedback({ ...ctx, text }).catch((e) => {
+      if (e instanceof AuthError) return;
+      setFailed({ ctx, text, why: errorText(e) });
+    });
   }
 
   return (
     <>
-      {open && <FeedbackPopup initial={open.text} onCancel={() => setOpen(null)} onSend={(text) => send(open.ctx, text)} />}
+      {active && open && <FeedbackPopup initial={open.text} onCancel={() => setOpen(null)} onSend={(text) => send(open.ctx, text)} />}
       {/* A send that failed: the alert, then the box again with what was written. */}
-      <Alert open={Boolean(failed)} title="Couldn't send that" message={failed?.why ?? ""}
+      <Alert open={active && Boolean(failed)} title="Couldn't send that" message={failed?.why ?? ""}
         onClose={() => { const f = failed; setFailed(null); if (f) setOpen({ ctx: f.ctx, text: f.text }); }} />
     </>
   );

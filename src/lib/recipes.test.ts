@@ -188,4 +188,12 @@ describe("opening a link (review, Nov 19)", () => {
       expect([ip, privateAddress(ip)]).toEqual([ip, false]);
     }
   });
+
+  it("pageText ignores prefixed custom tags like <nav-toggle> and self-closing tags", async () => {
+    const { pageText, checkAgainst } = await import("./recipes");
+    expect(pageText("<nav-toggle /><div>2 cups flour</div><header-bar>Keep me</header-bar>")).toBe("2 cups flour Keep me");
+    expect(checkAgainst("Tacos", { name: "Tacos", effort: "quick", ingredients: undefined as unknown as string[], steps: null as unknown as string[] }, "Typed in")).toMatchObject({
+      name: "Tacos", ingredients: [], steps: [],
+    });
+  });
 });

@@ -89,7 +89,7 @@ export function fromDraft(d: Draft, existing?: Recipe): Recipe {
   if (!name) throw new AppError("Give the recipe a name.");
   const minutes = positive(d.minutes), serves = positive(d.serves), rating = positive(d.rating);
   return {
-    id: existing?.id ?? (str(d.id).slice(0, 40) || recipeId(name)), name, effort: d.effort === "quick" ? "quick" : "regular",
+    id: existing?.id ?? (str(d.id).trim().slice(0, 40) || recipeId(name)), name, effort: d.effort === "quick" ? "quick" : "regular",
     minutes: minutes && Math.round(minutes), serves: serves && Math.round(serves),
     protein: str(d.protein).trim().toLowerCase(), ingredients: strs(d.ingredients).map((l) => l.trim()).filter(Boolean).slice(0, 80).map(parseIngredient),
     steps: strs(d.steps).map((s) => s.trim()).filter(Boolean).slice(0, 60), store: storeOf(str(d.store)), season: strs(d.season), for: d.for === "kids" || d.for === "adults" ? d.for : "everyone",
@@ -199,7 +199,14 @@ function blocks(html: string, tag: string): { open: string; body: string; start:
   const out: { open: string; body: string; start: number; end: number }[] = [];
   const lower = html.toLowerCase(), close = `</${tag}`;
   for (let at = lower.indexOf(`<${tag}`); at >= 0; at = lower.indexOf(`<${tag}`, at)) {
+    const after = lower[at + 1 + tag.length];
+    if (after && !/[\s/>]/.test(after)) { at += 1 + tag.length; continue; }
     const gt = lower.indexOf(">", at), bodyAt = gt < 0 ? html.length : gt + 1;
+    if (gt > at && html[gt - 1] === "/") {
+      out.push({ open: html.slice(at, bodyAt), body: "", start: at, end: bodyAt });
+      at = bodyAt;
+      continue;
+    }
     const c = lower.indexOf(close, bodyAt), end = c < 0 ? html.length : (lower.indexOf(">", c) + 1 || html.length);
     out.push({ open: html.slice(at, bodyAt), body: html.slice(bodyAt, c < 0 ? html.length : c), start: at, end });
     at = end;
@@ -428,13 +435,15 @@ const AMOUNT = new RegExp(String.raw`^(?:\(?[\d\s./-]+\)?\s*)+(?:(?:${Object.key
 export function checkAgainst(source: string, r: ModelRecipe, src: string): Draft {
   const nums = new Set(numbersIn(source));
   const has = (n: number | undefined) => (n && nums.has(String(n)) ? n : null);
-  const ingredients = r.ingredients.map((l) => l.trim()).filter(Boolean).map((l) =>
+  const rawIngredients = Array.isArray(r.ingredients) ? r.ingredients.filter((x): x is string => typeof x === "string") : [];
+  const rawSteps = Array.isArray(r.steps) ? r.steps.filter((x): x is string => typeof x === "string") : [];
+  const ingredients = rawIngredients.map((l) => l.trim()).filter(Boolean).map((l) =>
     numbersIn(l).every((a) => nums.has(a)) ? l : plainFractions(l).replace(AMOUNT, "").trim() || l);
   const minutes = has(r.minutes);
   return {
     name: r.name.trim(), effort: effortFor(minutes, r.effort), minutes, serves: has(r.serves),
-    protein: (r.protein ?? "").toLowerCase(), ingredients, steps: r.steps.map((s) => s.trim()).filter(Boolean), store: "", season: [],
-    for: asFor(r.for ?? ""), kidOk: "", makeAhead: Boolean(r.make_ahead), tags: (r.tags ?? []).map((t) => t.toLowerCase()).slice(0, 6), source: src, rating: null, notes: "",
+    protein: (r.protein ?? "").toLowerCase(), ingredients, steps: rawSteps.map((s) => s.trim()).filter(Boolean), store: "", season: [],
+    for: asFor(r.for ?? ""), kidOk: "", makeAhead: Boolean(r.make_ahead), tags: (Array.isArray(r.tags) ? r.tags : []).filter((t): t is string => typeof t === "string").map((t) => t.toLowerCase()).slice(0, 6), source: src, rating: null, notes: "",
   };
 }
 

@@ -14,7 +14,7 @@
 // taps when it's approved).
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
-import { api, approveWithFaceId, errorText, faceIdAnswer, faceIdWhere, setUpFaceId, WHERE, type CheckoutSettings, type Choices } from "@/lib/client";
+import { api, approveWithFaceId, AuthError, errorText, faceIdAnswer, faceIdWhere, setUpFaceId, WHERE, type CheckoutSettings, type Choices } from "@/lib/client";
 import { needsFaceId } from "@/lib/checkout-rules";
 import { stepWords } from "@/lib/steps";
 import { Alert, Button, ConfirmSheet, Group, Held, Row } from "./ui";
@@ -99,7 +99,13 @@ export function useOrdering() {
 
   useEffect(() => {
     const ac = new AbortController();
-    api.checkout(ac.signal).then((r) => { setS(r.settings); setServer(r.server); setFaceIds(r.faceId ?? 0); setAdding(r.adding ?? null); setLoaded(true); }).catch(() => {});
+    api.checkout(ac.signal)
+      .then((r) => { setS(r.settings); setServer(r.server); setFaceIds(r.faceId ?? 0); setAdding(r.adding ?? null); setLoaded(true); })
+      .catch((e) => {
+        if (ac.signal.aborted || e instanceof AuthError) return;
+        setLoaded(true);
+        setProblem({ title: "Couldn't load ordering", message: errorText(e) });
+      });
     return () => ac.abort();
   }, []);
 
@@ -351,20 +357,26 @@ const FIELDS: Record<Field, string> = { limit: "Limit per order", store: "Pickup
  * Place Order (docs/CHECKOUT.md phase 1).
  */
 let looked: Promise<Choices> | null = null;
+let lookedAt = 0;
+const LOOK_FRESH = 2 * 60_000;
 /** The helper's step in that look (Nov 23), told to whichever field is showing it. */
 let lookStep: string | undefined;
 const lookWatchers = new Set<(step: string | undefined) => void>();
 function lookAtSafeway(): Promise<Choices> {
-  looked ??= (async () => {
-    lookStep = undefined;
-    let r = await api.checkoutLook();
-    while ("waiting" in r) {
-      lookStep = r.step;
-      for (const w of lookWatchers) w(lookStep);
-      r = await api.checkoutLook(r.waiting, undefined, r.stepAt ?? "");
-    }
-    return r;
-  })().catch((e) => { looked = null; throw e; });
+  if (looked && Date.now() - lookedAt > LOOK_FRESH) looked = null;
+  if (!looked) {
+    lookedAt = Date.now();
+    looked = (async () => {
+      lookStep = undefined;
+      let r = await api.checkoutLook();
+      while ("waiting" in r) {
+        lookStep = r.step;
+        for (const w of lookWatchers) w(lookStep);
+        r = await api.checkoutLook(r.waiting, undefined, r.stepAt ?? "");
+      }
+      return r;
+    })().catch((e) => { looked = null; throw e; });
+  }
   return looked;
 }
 

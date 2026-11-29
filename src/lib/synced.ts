@@ -113,6 +113,7 @@ export class Synced<T> {
   refresh(): Promise<void> {
     const at = this.changes, mine = ++this.reads;
     const p = this.o.read(this.base === null ? null : this.etag).then((v) => {
+      this.readAt = Date.now();
       if (this.pending.length) { this.stale = true; return; }
       if (at !== this.changes || mine < this.readApplied) return;
       this.readApplied = mine;
@@ -121,7 +122,6 @@ export class Synced<T> {
       this.take(v);
       this.paint();
     }, (e) => this.o.readFailed?.(e, this.base !== null)).finally(() => {
-      this.readAt = Date.now();
       if (this.reading === p) this.reading = null;
     });
     this.reading = p;

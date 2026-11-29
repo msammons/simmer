@@ -189,8 +189,8 @@ async function refile(guessed: { name: string; kept: boolean; f: Filing }[]) {
     const g = !x.checked && x.section === DEFAULT.section ? by.get(norm(x.item)) : undefined;
     return g ? [[x.id, { section: g.f.section, ...(!g.kept && x.store === DEFAULT.store && { store: g.f.store }) }]] : [];
   }));
-  await writeStaples((all) => (all.some((s) => s.section === DEFAULT.section && by.has(norm(s.item)))
-    ? all.map((s) => { const g = s.section === DEFAULT.section ? by.get(norm(s.item)) : undefined; return g ? { ...s, section: g.f.section } : s; })
+  await writeStaples((all) => (all.some((s) => !s.group && s.section === DEFAULT.section && by.has(norm(s.item)))
+    ? all.map((s) => { const g = !s.group && s.section === DEFAULT.section ? by.get(norm(s.item)) : undefined; return g ? { ...s, section: g.f.section } : s; })
     : all));
 }
 
@@ -204,7 +204,7 @@ export const fileSection = atomically(async (name: string, section: Section): Pr
   // Its store as remembered or commonly known; no guess is asked for (she's only moving its section).
   const store = (await savedFilings()).get(norm(name))?.store ?? known(name)?.store ?? DEFAULT.store;
   await rememberFilings([{ name, f: { store, section } }]);
-  if (section !== "fresh" && section !== "pantry") return;
+  if (section !== "fresh" && section !== "pantry" && section !== "freezer") return;
   await editList((await load(LIST)).filter((x) => norm(x.item) === norm(name) && x.section !== section).map((x) => [x.id, { section }]));
 });
 
@@ -265,11 +265,11 @@ const amountText = (n: number, unit: string) => [numberText(n), !unit ? "" : SAM
  * read with (words.ts, Nov 19: grams, slices and the rest weren't added up); null when it isn't one number and one unit.
  */
 export function amountOf(q: string): { n: number; unit: string } | null {
-  const m = plainFractions(q).match(/^(\d+(?:\.\d+)?)?\s*(?:(\d+)\/(\d+))?\s*([a-z]+)?\.?$/i);
-  if (!m || (!m[1] && !m[2]) || (m[1]?.includes(".") && m[2])) return null; // "1.5 1/2"
-  const n = Number(m[1] ?? 0) + (m[2] ? Number(m[2]) / Number(m[3]) : 0);
-  if (!Number.isFinite(n) || (m[2] && !Number(m[3]))) return null;
-  const word = m[4] ?? "";
+  const m = plainFractions(q).match(/^(?:(\d+)\s+(\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:\.\d+)?))\s*([a-z]+)?\.?$/i);
+  if (!m) return null;
+  const n = m[1] ? Number(m[1]) + Number(m[2]) / Number(m[3]) : m[4] ? Number(m[4]) / Number(m[5]) : Number(m[6]);
+  if (!Number.isFinite(n) || (m[2] && !Number(m[3])) || (m[4] && !Number(m[5]))) return null;
+  const word = m[7] ?? "";
   const unit = word && (UNIT_NAMES[word] ?? UNIT_NAMES[word.toLowerCase()]); // T is a tablespoon, t a teaspoon
   return word && !unit ? null : { n, unit: unit || "" };
 }
@@ -430,15 +430,15 @@ export const addItems = atomically(async (entries: { item: string; quantity: str
     }
     // Its amount always joins with its name (Nov 19: a dinner joining a line she'd said Need to added its name but not
     // its amount, so taking the dinner off took away what it never added). A thing for a list takes it off Stock.
-    const change = { quantity: addUp(same.quantity, e.quantity), for: joinFor(same.for, e.for), check: e.check ? same.check : false };
-    if (change.quantity === same.quantity && change.for === same.for && change.check === same.check) continue;
+    const change = { quantity: addUp(same.quantity, e.quantity), for: joinFor(same.for, e.for), check: e.check ? same.check : false, have: e.check ? same.have : false };
+    if (change.quantity === same.quantity && change.for === same.for && change.check === same.check && change.have === same.have) continue;
     Object.assign(same, change);
     if (!fresh.includes(same)) merged.add(same);
   }
   // Filed together by the rules; the few they don't know are guessed together once the answer's gone.
   const { filings, unknown } = await fileAll(fresh.map((x) => ({ name: x.item })));
   fresh.forEach((x, i) => Object.assign(x, filings[i], { check: kept.has(norm(x.item)) || x.check }));
-  await editList([...merged].map((x) => [x.id, { quantity: x.quantity, for: x.for, check: x.check }]));
+  await editList([...merged].map((x) => [x.id, { quantity: x.quantity, for: x.for, check: x.check, have: x.have }]));
   await append(LIST, fresh);
   if (fresh.length) await retieCart(await load(LIST));
   await guessLater(unknown);
@@ -528,9 +528,12 @@ export const addStaple = atomically(async (text: string, section?: Section, opts
   const item = text.replace(/\s+/g, " ").trim().slice(0, 80);
   if (!item) return;
   const { filings: [f], unknown } = await fileAll([{ name: item }]);
-  await writeStaples((all) => (all.some((s) => norm(s.item) === norm(item))
-    ? all.map((s) => (norm(s.item) === norm(item) ? { ...s, ...(opts.kind && { kind: opts.kind }), ...(opts.group !== undefined && { group: opts.group }) } : s))
-    : [...all, { item, store: f.store, section: section ?? f.section, quantity: "", product: "", kind: opts.kind ?? "common", group: opts.group ?? "" }]));
+  await writeStaples((all, kept) => {
+    const next = all.some((s) => norm(s.item) === norm(item))
+      ? all.map((s) => (norm(s.item) === norm(item) ? { ...s, ...(opts.kind && { kind: opts.kind }) } : s))
+      : [...all, { item, store: f.store, section: section ?? f.section, quantity: "", product: "", kind: opts.kind ?? "common", group: "" }];
+    return opts.group !== undefined ? putInGroup(next, kept, item, opts.group) : next;
+  });
   if (!section) await guessLater(unknown);
 });
 /**

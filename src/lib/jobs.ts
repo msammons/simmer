@@ -178,6 +178,7 @@ async function queueNow(open?: Job[]): Promise<Queue> {
  * `unclaimed` backstop. Taken: past its backstop. Never one that's pressing.
  */
 export const overdue = (j: Job, q: Queue) => {
+  if (j.reporting && age(j.reporting) < REPORT_HOLD) return false;
   if (j.status === "working") return stuck(j);
   if (j.status !== "waiting" || age(j.created) <= pickupFor(j) || q.busy) return false;
   return q.seen > Date.parse(j.created) ? age(j.created) > JOB_TIMES.unclaimed : true;
@@ -393,8 +394,12 @@ async function checkIn(version: string, panel: boolean): Promise<Helper | null> 
 }
 /** A report from the helper counts as a check-in too (it pauses a moment before asking for the next job). */
 async function seenNow(): Promise<void> {
-  const helper = await loadHelper();
-  if (helper) await kv().set(HELPER_KEY, JSON.stringify({ ...helper, seen: now() } satisfies Helper), { ex: 400 * 24 * 3600 });
+  for (let tries = 0; tries < 3; tries++) {
+    const raw = await kv().get(HELPER_KEY);
+    const helper = json<Helper>(raw);
+    if (!raw || !helper) return;
+    if (await swap(HELPER_KEY, raw, JSON.stringify({ ...helper, seen: now() } satisfies Helper), 400 * 24 * 3600)) return;
+  }
 }
 
 /**

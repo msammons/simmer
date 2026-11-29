@@ -252,8 +252,13 @@ export async function prepare(jobId?: string, windowId?: string, ms = WAIT_MS, b
   const reasons = allStops(why, r.stopped === "ready" ? stops(expected(s, final), final, null, Date.now(), cart, true) : []);
   let preparedId = "";
   if (r.chosen && r.stopped === "ready") {
-    preparedId = randomBytes(12).toString("base64url");
-    await kv().set(PREPARED_KEY + preparedId, JSON.stringify({ at: Date.now(), final, chosen: r.chosen, cartKey: cart, why: reasons, bagsOwn: r.bagsOwn } satisfies Prepared), { ex: secs(APPROVAL_MS) });
+    const at = Date.parse(job.updated) || Date.now();
+    if (Date.now() - at > APPROVAL_MS) {
+      reasons.push("Getting ready took too long. Try again.");
+    } else if ((await kv().set(`${PREPARED_KEY}job:${job.id}`, "1", { ex: secs(APPROVAL_MS), nx: true })) === "OK") {
+      preparedId = randomBytes(12).toString("base64url");
+      await kv().set(PREPARED_KEY + preparedId, JSON.stringify({ at, final, chosen: r.chosen, cartKey: cart, why: reasons, bagsOwn: r.bagsOwn } satisfies Prepared), { ex: secs(APPROVAL_MS) });
+    }
   }
   const view: ReadyView = {
     store: final.store, window: r.chosen ? windowWords(r.chosen) : "", card: final.card, items: final.items, totalCents: final.totalCents,
@@ -543,9 +548,12 @@ export async function settleOrder(job: Job | null, gaveUp = false): Promise<Orde
   const tryTo = async (what: string, f: () => Promise<unknown>) => { try { await f(); } catch (e) { console.error(`couldn't ${what}`, e); } };
   if (result.ok) {
     let lines: CartLine[] = [];
-    await tryTo("read the cart", async () => { lines = await loadCart(); });
-    await tryTo("take the cart off the list", () => doneShopping("safeway", lines));
-    await tryTo("empty the cart", () => clearCart());
+    let readOk = false;
+    await tryTo("read the cart", async () => { lines = await loadCart(); readOk = true; });
+    if (readOk) {
+      await tryTo("take the cart off the list", () => doneShopping("safeway", lines));
+      await tryTo("empty the cart", () => clearCart());
+    }
     await tryTo("record the trip", () => recordTrip("safeway")); // as an emptied cart does (Nov 18)
   }
   // Reported: another order may start (only if the going mark is still this order's), unless Simmer isn't sure (then the

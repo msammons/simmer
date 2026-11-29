@@ -31,8 +31,9 @@ function argsFor(kind: JobKind, b: Record<string, unknown>): Record<string, unkn
   const query = text(b.query, 120);
   if (kind === "search") return query ? { query } : null;
   if (kind === "setQty") {
-    const productId = text(b.productId, 20), qty = Number(b.qty);
-    if (!/^\d+$/.test(productId) || !Number.isFinite(qty)) return null;
+    const productId = text(b.productId, 20);
+    if (!/^\d+$/.test(productId) || typeof b.qty !== "number" || !Number.isFinite(b.qty)) return null;
+    const qty = b.qty;
     return {
       productId, qty: Math.max(0, Math.min(SETTINGS.mostOfOne * 2, Math.round(qty))), query: query || text(b.name, 120),
       name: text(b.name), price: text(b.price, 40), image: /^https:\/\//.test(text(b.image, 500)) ? text(b.image, 500) : "",

@@ -118,6 +118,10 @@ describe("text parsing fixes (Nov 19)", () => {
   });
   it("reads every unit on a typed item", () => {
     expect(parseEntry("2 cans black beans")).toEqual({ quantity: "2 cans", item: "black beans" });
+    expect(parseEntry("Clorox 2")).toEqual({ quantity: "", item: "Clorox 2" });
+    expect(parseEntry("Kleenex 3")).toEqual({ quantity: "", item: "Kleenex 3" });
+    expect(parseEntry("lemons x2")).toEqual({ quantity: "2", item: "lemons" });
+    expect(parseEntry("lemons ×2")).toEqual({ quantity: "2", item: "lemons" });
     expect(parseEntry("1 bag spinach")).toEqual({ quantity: "1 bag", item: "spinach" });
     expect(parseEntry("3 heads lettuce")).toEqual({ quantity: "3 heads", item: "lettuce" });
     expect(parseEntry("½ gallon milk")).toEqual({ quantity: "1/2 gallon", item: "milk" });

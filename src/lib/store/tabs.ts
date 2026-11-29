@@ -135,7 +135,10 @@ export async function readTabs(s: TabStore, tabs: string[]): Promise<string[][][
     const got = tx.s.mget(...need.flatMap((t) => [keyOf(t), versionOf(t)])).then((v) => need.forEach((t, i) => {
       if (!tx.rows.has(t)) tx.rows.set(t, parse(v[2 * i]) ?? []);
       tx.seen.set(t, v[2 * i + 1] == null ? "" : String(v[2 * i + 1]));
-    }));
+    }), (e) => {
+      for (const t of need) tx.loading.delete(t);
+      throw e;
+    });
     for (const t of need) tx.loading.set(t, got);
   }
   await Promise.all(tabs.map((t) => tx.loading.get(t)));

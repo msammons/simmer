@@ -283,7 +283,7 @@ export function Dialog({ title, message, children, onDismiss, above, clear, priv
   useEffect(() => {
     // No focus moved here: in Chrome on iPhone that drew the browser's blue ring around Cancel (Nov 17).
     // Escape closes this pop-up only (Nov 19): a sheet under it listens on window, which this keeps the key from reaching.
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); dismiss.current(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); e.stopPropagation(); dismiss.current(); } };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, []);
@@ -492,7 +492,7 @@ export function useSwipe(target: React.RefObject<HTMLElement | null>, handlers: 
     };
     const start = (ev: TouchEvent) => {
       // A sheet handles its own swipes; the screen behind it shouldn't go back too.
-      if (ev.touches.length !== 1 || ownsTouch(ev.target) || (ev.target instanceof Element && ev.target.closest('[role="dialog"]'))) { g = null; return; }
+      if (ev.touches.length !== 1 || ownsTouch(ev.target) || (ev.target instanceof Element && ev.target.closest('[role="dialog"]'))) { if (g) reset(true); g = null; return; }
       const t = ev.touches[0];
       g = { x: t.clientX, y: t.clientY, t: Date.now(), axis: null, ok: true };
     };
@@ -519,6 +519,7 @@ export function useSwipe(target: React.RefObject<HTMLElement | null>, handlers: 
     const cancel = () => { g = null; reset(true); };
     window.addEventListener("touchcancel", cancel);
     return () => {
+      reset(false);
       window.removeEventListener("touchstart", start);
       window.removeEventListener("touchmove", move);
       window.removeEventListener("touchend", end);
@@ -606,9 +607,18 @@ export function Sheet({ children, onClose, label, title, footer, wide, tall, not
       g = null;
       if (gesture.axis === "y" && gesture.fromTop && (dy > CLOSE_PX || (fast && dy > 50))) {
         closing = true;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          close.current();
+          return;
+        }
         p.addEventListener("transitionend", gone);
         p.addEventListener("transitioncancel", gone);
         set("translateY(100%)", true);
+        if (parseFloat(getComputedStyle(p).transitionDuration) === 0) {
+          p.removeEventListener("transitionend", gone);
+          p.removeEventListener("transitioncancel", gone);
+          close.current();
+        }
         return;
       }
       set("", true);

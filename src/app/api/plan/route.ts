@@ -17,8 +17,8 @@ function lunch(x: Record<string, unknown>): NewLunch | null {
   return { kid: text(x.kid, 20), ...(Object.fromEntries(LUNCH_PARTS.map((p) => [p, text(x[p])])) as Record<LunchPart, string>) };
 }
 function counts(x: Record<string, unknown> | null | undefined): Counts | null {
-  if (!x || typeof x !== "object") return null;
-  const kids = x.lunches && typeof x.lunches === "object" ? Object.entries(x.lunches as Record<string, unknown>).slice(0, 8) : [];
+  if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+  const kids = x.lunches && typeof x.lunches === "object" && !Array.isArray(x.lunches) ? Object.entries(x.lunches as Record<string, unknown>).slice(0, 8) : [];
   return { ...(Object.fromEntries(KINDS.map((k) => [k, count(x[k])])) as Record<Kind, number>), lunches: Object.fromEntries(kids.map(([k, n]) => [text(k, 20), count(n)]).filter(([k]) => k)) };
 }
 
@@ -50,7 +50,7 @@ export const POST = api(async (req) => {
     else if (b?.op === "remove" && id) ({ removed } = await removePlanned(id));
     else if (b?.op === "on" && id) ({ added } = await switchOn(id, text(b.by, 20)));
     else if (b?.op === "clear") ({ removed } = await clearPlanned(b.keep === true));
-    else if (b?.op === "count" && text(b.recipe) && (KINDS as readonly string[]).includes(b.kind) && Number.isFinite(Number(b.count))) ({ added, removed } = await setCount(text(b.recipe), b.kind, Number(b.count), text(b.by, 20)));
+    else if (b?.op === "count" && text(b.recipe) && (KINDS as readonly string[]).includes(b.kind) && typeof b.count === "number" && Number.isFinite(b.count)) ({ added, removed } = await setCount(text(b.recipe), b.kind, b.count, text(b.by, 20)));
     else return null;
     // A dinner's leftovers on Stock for dinners no longer planned come off (Nov 14).
     if (b?.op !== "made") await tidyStock().catch((e) => console.error("couldn't tidy Stock", e));

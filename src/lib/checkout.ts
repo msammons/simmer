@@ -263,7 +263,7 @@ export function windowWords(chosen: { id: string; words: string }): string {
   if (!r) return day;
   const [a, b] = [squash(r[1]).toUpperCase(), squash(r[2]).toUpperCase()];
   const same = a.slice(-2) === b.slice(-2);
-  return `${day} ${same ? `${a.slice(0, -3)}–${b}` : `${a}–${b}`}`.trim();
+  return `${day} ${same ? `${a.replace(/\s*[AP]M$/, "")}–${b}` : `${a}–${b}`}`.trim();
 }
 
 /** Where the helper stopped short of Safeway's final page, in words for the sheet. */

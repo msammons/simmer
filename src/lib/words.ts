@@ -57,7 +57,7 @@ export function parseEntry(text: string): { item: string; quantity: string } {
   const t = plainFractions(text);
   const lead = t.match(ENTRY);
   if (lead) return { quantity: lead[1].toLowerCase().replace(/^a /, ""), item: lead[2] };
-  const tail = t.match(/^(.+?)\s*(?:x|×)\s*(\d+)$/i);
+  const tail = t.match(/^(.+?)(?:\s+x|\s*×)\s*(\d+)$/i);
   if (tail) return { quantity: tail[2], item: tail[1] };
   return { quantity: "", item: t };
 }

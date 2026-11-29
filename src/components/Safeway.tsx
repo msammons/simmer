@@ -149,7 +149,7 @@ export function useSafeway() {
     setReadingStep(undefined);
     run("cart", {}, life.current?.signal, setReadingStep).then(async (x) => {
       r.busy = false;
-      r.at = Date.now();
+      if (x.ok) r.at = Date.now();
       if (!isAlive(life)) return;
       // The helper's last step is over: Simmer's copy is read with Looking… said, not that step (Nov 24).
       setReadingStep(undefined);
@@ -184,10 +184,14 @@ export function useSafeway() {
   // said so.
   const latest = useRef<Record<string, Ask>>({});
   const sending = useRef<Record<string, boolean>>({});
+  const queued = useRef<Set<string>>(new Set());
+  const removed = useRef<Set<string>>(new Set());
   const busy = useRef(0);
   const settle = useCallback(() => { if (--busy.current === 0) void refresh(); }, [refresh]);
   const setQty = useCallback(async (p: Product, qty: number, query: string, forItem?: { id: string; item: string } | null, how?: { alt?: string; on?: "cart" }) => {
     setProblem(null);
+    queued.current.delete(p.id);
+    if (qty > 0) removed.current.delete(p.id);
     setPending((x) => ({ ...x, [p.id]: qty }));
     latest.current[p.id] = askOf(latest.current[p.id], { p, qty, query, forItem: forItem ?? null, how });
     if (sending.current[p.id]) return;
@@ -208,6 +212,8 @@ export function useSafeway() {
     setPending((x) => { const { [p.id]: _gone, ...rest } = x; void _gone; return rest; });
     if (r.ok) {
       const now = Number(r.result.qty ?? ask.qty);
+      if (now === 0) removed.current.add(p.id);
+      else removed.current.delete(p.id);
       cartAt.current++;
       setCart((c) => {
         const at = c.find((l) => l.productId === p.id);
@@ -237,10 +243,12 @@ export function useSafeway() {
 
   /** Add favorites: every row shows its number at once; Safeway takes them one after another, then the cart is read once. */
   const fill = useCallback(async (wants: CartWant[]) => {
+    for (const w of wants) queued.current.add(w.p.id);
     setPending((x) => ({ ...x, ...Object.fromEntries(wants.map((w) => [w.p.id, w.qty])) }));
     busy.current++;
     for (const w of wants) {
       if (!isAlive(life)) return;
+      if (!queued.current.has(w.p.id)) continue;
       await setQty(w.p, w.qty, w.query, w.forItem);
     }
     settle();
@@ -250,7 +258,7 @@ export function useSafeway() {
   const forget = useCallback(() => { cartAt.current++; setCart([]); }, []);
 
   /** How many of a product are in the cart, counting a change on its way. */
-  const qtyOf = (productId: string, fallback = 0) => pending[productId] ?? cart.find((l) => l.productId === productId)?.qty ?? fallback;
+  const qtyOf = (productId: string, fallback = 0) => pending[productId] ?? cart.find((l) => l.productId === productId)?.qty ?? (removed.current.has(productId) ? 0 : fallback);
 
   return { cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, setProblem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, linesNow };
 }

@@ -213,4 +213,10 @@ describe("the pickup time on the final page, from the window chosen (Nov 13)", (
     expect(stoppedWords("no pickup chosen")).toBe("Pickup isn't chosen on Safeway. Choose Pickup on Safeway, then try again.");
     expect(stoppedWords("something new")).toBe("Safeway's checkout didn't go as expected.");
   });
+
+  it("formats windowWords cleanly when AM/PM has no leading space", async () => {
+    const { windowWords } = await import("./checkout");
+    expect(windowWords({ id: "9999FRI20261113REGULARDUG06000700-2026-11-13", words: "6AM - 7AM price Free" })).toBe("Fri 6–7AM");
+    expect(windowWords({ id: "9999FRI20261113REGULARDUG10001100-2026-11-13", words: "10AM - 11AM price Free" })).toBe("Fri 10–11AM");
+  });
 });

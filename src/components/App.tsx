@@ -65,7 +65,7 @@ const atRest = () => !document.querySelector('[role="dialog"]:not([data-at-rest]
 /** Stand-in rows and recipes are told apart by their ids until the server's answer replaces them. */
 let standIns = 0;
 const standInId = (kind: "new" | "saving" | "adding") => `${kind}-${Date.now()}-${++standIns}`;
-const isStandIn = (id: string) => id.startsWith("new-") || id.startsWith("saving-");
+const isStandIn = (id: string) => id.startsWith("new-") || id.startsWith("saving-") || id.startsWith("adding-");
 /** The list with its kept things changed, and its groups with them (lib/groups.ts: a group stays until Remove group). */
 const keepGroups = (l: ListState, staples: ListState["staples"]): ListState => ({ ...l, staples, groups: afterChange(groupsOf(l.groups, l.staples), l.staples, staples) });
 /** A list row shown at once for something just added, filed where Simmer would file it, until the server's list comes back. */
@@ -103,7 +103,7 @@ export default function App() {
   }, []);
   const [sheet, setSheet] = useState<"add" | "edit" | null>(null);
   // What was entered in a sheet whose save failed, so it opens again as it was: Edit's draft, or Add recipes' step.
-  const [retry, setRetry] = useState<{ edit?: Draft; add?: AddStep } | null>(null);
+  const [retry, setRetry] = useState<{ edit?: { id: string; draft: Draft }; add?: AddStep } | null>(null);
   // The dinner sheet names its dinner rather than holding a copy, so it shows the plan as it is now.
   const [addingOne, setAddingOne] = useState<{ kind: Kind | null; day: string } | null>(null); // the kind and day being added to, from Meals
   const [pickingDay, setPickingDay] = useState<Recipe | null>(null); // a recipe's Add to the plan, asking which day (Nov 16)
@@ -114,8 +114,9 @@ export default function App() {
   const signOut = useCallback(() => {
     store.setPasscode(null);
     tellPanelSignedOut();
+    loaded.current = false;
     setPassError("Wrong passcode.");
-    setSettings(false); setSheet(null); setAddingOne(null); setProblem(null);
+    setSettings(false); setSheet(null); setAddingOne(null); setPickingDay(null); setStartingPlan(false); setRetry(null); setProblem(null);
     setPhase("passcode");
   }, []);
   useEffect(() => {
@@ -190,7 +191,7 @@ export default function App() {
     setSheet(null);
     if (isStandIn(r.id)) return;
     recipeList.change(() => api.saveRecipes([d]).then((res) => res.recipes), (rs) => rs.map((x) => (x.id === r.id ? draftRecipe(d, r.id, x) : x)))
-      .then((no) => { if (no && !(no.error instanceof AuthError)) { setRetry({ edit: d }); setSheet("edit"); } });
+      .then((no) => { if (no && !(no.error instanceof AuthError)) { setRetry({ edit: { id: r.id, draft: d } }); setSheet("edit"); } });
   }
 
   /**
@@ -237,6 +238,7 @@ export default function App() {
    * at once, before the answer. `cart`: for New plan, the list items in the Safeway cart, which stay on the list.
    */
   function changePlan(c: PlanChange, cart: string[] = []) {
+    if ("id" in c && isStandIn(c.id)) return;
     const done = plans.change(() => api.planChange(c, "").then(planned), (p) => {
       const old = p.old ?? [];
       // New plan keeps every meal, dimmed (Nov 24); one with no day shows on today, as the server files it.
@@ -318,7 +320,7 @@ export default function App() {
         return keepGroups(l, c.group !== undefined ? putInGroup(kinded, l.groups, item, c.group) : kinded);
       }),
       keepMove: (item, section) => void change({ op: "keepMove", item, section }, (l) => keepGroups(l, l.staples.map((x) => (x.item === item ? { ...x, section } : x)))),
-      mealMove: (it, section) => void change({ op: "move", id: it.id, section }, (l) => ({ ...l, items: l.items.map((x) => (x.id === it.id ? { ...x, section } : x)) })),
+      mealMove: (it, section) => isStandIn(it.id) ? undefined : void change({ op: "move", id: it.id, section }, (l) => ({ ...l, items: l.items.map((x) => (x.id === it.id ? { ...x, section } : x)) })),
       // Its rows go with it as on the server (stock-rows.ts removalOf, Nov 24): a dinner's part stays. Stock takes the
       // cart lines of the rows that go to 0.
       keepRemove: (st) => void change({ op: "keepRemove", item: st.item }, (l) =>
@@ -442,18 +444,18 @@ export default function App() {
       </StartPlan.Provider>
       </OpenSettings.Provider>
       {/* A new plan asks first (Nov 24): meals stay, dimmed; what wasn't bought is Keep or Clear. */}
-      {startingPlan && plan && <NewPlanSheet dinners={plan.dishes.length} onCancel={() => setStartingPlan(false)}
+      {phase === "app" && startingPlan && plan && <NewPlanSheet dinners={plan.dishes.length} onCancel={() => setStartingPlan(false)}
         onConfirm={(keep, cart) => { changePlan({ op: "clear", keep }, cart); setStartingPlan(false); }} />}
       {panel.log ? <ActivityScreen jobs={panel.jobs} onUse={panel.dismiss} /> : panel.phoneNow && <PhoneNote job={panel.phoneNow} onOpen={panel.open} />}
       {/* A sheet that fails to draw closes with the alert, never Next's error page. */}
       <Contained onError={() => { setSettings(false); setSheet(null); setAddingOne(null); setPickingDay(null); setProblem({ title: "Something went wrong", message: "That didn't open. Try again." }); }}>
-      {pickingDay && kindOf(pickingDay) && <PickDaySheet name={pickingDay.name} dishes={plan?.dishes ?? []} recipes={recipes ?? []} onClose={() => setPickingDay(null)}
+      {phase === "app" && pickingDay && kindOf(pickingDay) && <PickDaySheet name={pickingDay.name} dishes={plan?.dishes ?? []} recipes={recipes ?? []} onClose={() => setPickingDay(null)}
         onPick={(day) => { const r = pickingDay; setPickingDay(null); quickAdd({ kind: kindOf(r)!, recipe: r.id, pinned: true, day }); }} />}
-      {addingOne && plan && <AddMealSheet kind={addingOne.kind} day={addingOne.day} plan={plan} recipes={recipes ?? []} onAdd={quickAdd} onClose={() => setAddingOne(null)} />}
-      {sheet === "add" && <AddRecipesSheet recipes={recipes ?? []} initial={retry?.add} onClose={() => { setSheet(null); setRetry(null); }}
+      {phase === "app" && addingOne && plan && <AddMealSheet kind={addingOne.kind} day={addingOne.day} plan={plan} recipes={recipes ?? []} onAdd={quickAdd} onClose={() => setAddingOne(null)} />}
+      {phase === "app" && sheet === "add" && <AddRecipesSheet recipes={recipes ?? []} initial={retry?.add} onClose={() => { setSheet(null); setRetry(null); }}
         onSave={(ds, duplicates, step) => { setRetry(null); saveNew(ds, duplicates, step); }} />}
-      {sheet === "edit" && open && <EditSheet key={open.id} r={open} initial={retry?.edit} onSave={(d) => { setRetry(null); saveEdit(open, d); }} onDelete={() => deleteRecipe(open)} onClose={() => { setSheet(null); setRetry(null); }} />}
-      {settings && SettingsSheet && (
+      {phase === "app" && sheet === "edit" && open && (!retry?.edit || retry.edit.id === open.id) && <EditSheet key={open.id} r={open} initial={retry?.edit?.draft} onSave={(d) => { setRetry(null); saveEdit(open, d); }} onDelete={() => deleteRecipe(open)} onClose={() => { setSheet(null); setRetry(null); }} />}
+      {phase === "app" && settings && SettingsSheet && (
         <SettingsSheet theme={theme} onTheme={(t) => { setTheme(t); store.setTheme(t); }} onClose={() => setSettings(false)} />
       )}
       </Contained>

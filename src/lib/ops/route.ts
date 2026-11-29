@@ -57,6 +57,13 @@ export function api(fn: (req: Request) => Promise<Response> | Response): (req: R
     if (!v.ok) return v.status === 429 ? Response.json({ error: LOCKED }, { status: 429, ...noStore }) : unauthorized();
     let res: Response;
     try { res = await fn(req); } catch (e) { res = failed(e, req); }
+    if (!res.headers.has("cache-control")) {
+      try { res.headers.set("cache-control", "no-store"); } catch {
+        const copy = new Response(res.body, res);
+        copy.headers.set("cache-control", "no-store");
+        res = copy;
+      }
+    }
     return v.prove ? proved(res) : res;
   };
 }

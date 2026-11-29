@@ -9,4 +9,4 @@ export function authorized(req: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export const unauthorized = () => Response.json({ error: "Wrong passcode." }, { status: 401 });
+export const unauthorized = () => Response.json({ error: "Wrong passcode." }, { status: 401, headers: { "cache-control": "no-store" } });

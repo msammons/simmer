@@ -23,13 +23,15 @@ export const GET = api(async () => {
  */
 export const POST = api(async (req) => {
   const b = await body(req);
-  if (b?.op === "prepare" || b?.op === "approve" || b?.op === "test-run" || b?.op === "look" || b?.op === "times" || b?.op === "place") return run(req, b);
+  if (!b || typeof b !== "object") return refuse("Unknown change.");
+  if (b.op === "prepare" || b.op === "approve" || b.op === "test-run" || b.op === "look" || b.op === "times" || b.op === "place") return run(req, b);
+  if ("op" in b && b.op !== undefined) return refuse("Unknown change.");
   const r = await changeSettings(req, {
-    on: b?.on === true,
-    limitCents: Number.isInteger(b?.limitCents) ? b.limitCents : 0,
-    store: text(b?.store, 120),
-    card: /^\d{4}$/.test(b?.card ?? "") ? b.card : "",
-  }, answerOf(b?.faceId));
+    on: b.on === true,
+    limitCents: Number.isInteger(b.limitCents) ? b.limitCents : 0,
+    store: text(b.store, 120),
+    card: typeof b.card === "string" && /^\d{4}$/.test(b.card) ? b.card : "",
+  }, answerOf(b.faceId));
   if (!r.ok) return refuse(r.why);
   return Response.json({ settings: r.settings, server: serverOn() }, noStore);
 });
