@@ -70,15 +70,23 @@ export function AddField({ value, onChange, placeholder, label, autoFocus }: {
 
 /** The brand: the app icon and "Simmer" in SF Pro Rounded. sm in every screen's top bar; md on the splash and sign-in. */
 export function Brand({ size = "sm" }: { size?: "sm" | "md" }) {
+  const isDev = process.env.NEXT_PUBLIC_SIMMER_ENV === "dev";
   const s = { sm: ["size-7 rounded-[8px]", "text-[19px]", "gap-2"], md: ["size-20 rounded-[1.4rem]", "text-[36px]", "gap-4 flex-col"] }[size];
   return (
     <span className={`inline-flex items-center ${s[2]}`}>
-      <span aria-hidden className={`block shrink-0 overflow-hidden ${s[0]} shadow-[0_4px_14px_color-mix(in_srgb,var(--g2)_30%,transparent)] [&>svg]:size-full [&>svg]:block`} dangerouslySetInnerHTML={{ __html: APP_ICON }} />
+      <span aria-hidden className={`relative block shrink-0 overflow-hidden ${s[0]} shadow-[0_4px_14px_color-mix(in_srgb,var(--g2)_30%,transparent)] [&>svg]:size-full [&>svg]:block`}>
+        <span className="block size-full [&>svg]:size-full [&>svg]:block" dangerouslySetInnerHTML={{ __html: APP_ICON }} />
+        {isDev && (
+          <span className={`absolute bottom-[5%] right-[5%] rounded-full border border-[#FFD60A] bg-[#140E0C]/92 font-extrabold leading-none text-[#FFD60A] ${size === "md" ? "px-1.5 py-0.5 text-[11px] tracking-wider" : "px-0.5 py-[1px] text-[6px] tracking-tight"}`}>
+            DEV
+          </span>
+        )}
+      </span>
       <span className="inline-flex items-center gap-1.5">
         <span className={`font-brand font-extrabold leading-none tracking-[-0.03em] text-ink ${s[1]}`}>Simmer</span>
         {/* Still being tried out (Sam, Nov 10); Preview/dev deployments show DEV so Prod and Dev are unmistakable. */}
         <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wider text-accent">
-          {process.env.NEXT_PUBLIC_SIMMER_ENV === "dev" ? "Dev" : "Alpha"}
+          {isDev ? "Dev" : "Alpha"}
         </span>
       </span>
     </span>

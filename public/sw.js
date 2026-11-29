@@ -1,5 +1,5 @@
 // Simmer service worker: keeps the app shell available offline, and keeps pictures from other sites once seen.
-const CACHE = "simmer-v1";
+const CACHE = "simmer-v2";
 const PICTURES = "pictures"; // pictures from other sites, kept across versions (Nov 11)
 const KEEP = 200;
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/apple-touch-icon.png"];
