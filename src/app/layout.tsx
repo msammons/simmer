@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-const appName = process.env.NEXT_PUBLIC_SIMMER_ENV === "dev" ? "Simmer Dev" : "Simmer";
+const isDev = process.env.NEXT_PUBLIC_SIMMER_ENV === "dev";
+const appName = isDev ? "Simmer Dev" : "Simmer";
 export const metadata: Metadata = {
   title: appName,
   appleWebApp: { capable: true, title: appName, statusBarStyle: "default" },
-  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png" }], apple: "/apple-touch-icon.png" },
+  icons: isDev
+    ? { icon: [{ url: "/icon-dev.svg", type: "image/svg+xml" }, { url: "/icon-dev-192.png" }], apple: "/apple-touch-icon-dev.png" }
+    : { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png" }], apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
