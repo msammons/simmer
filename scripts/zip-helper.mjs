@@ -1,10 +1,10 @@
-// Packs the Chrome helper (extension-working/) into public/simmer-helper-v<version>.zip before every build, so Simmer always
+// Packs the Chrome helper (extension-dev/) into public/simmer-helper-v<version>.zip before every build, so Simmer always
 // offers the helper that matches it (Simmer says when the computer's copy is older). The zip holds one folder, "Simmer".
 // Versions are the release date, YY.M.D (26.11.10; a second release that day 26.11.10.1), named in the file too.
 import { readdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { deflateRawSync } from "node:zlib";
 
-const dir = new URL("../extension-working/", import.meta.url);
+const dir = new URL("../extension-dev/", import.meta.url);
 const names = (await readdir(dir, { withFileTypes: true })).filter((d) => d.isFile() && !d.name.startsWith(".")).map((d) => d.name).sort();
 
 const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });

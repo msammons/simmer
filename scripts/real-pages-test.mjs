@@ -1,4 +1,4 @@
-// The helper's page reading (extension-working/page.js) against saved copies of Safeway's real pages, offline:
+// The helper's page reading (extension-dev/page.js) against saved copies of Safeway's real pages, offline:
 //   NODE_PATH=$HOME/Projects/mazer/node_modules node scripts/real-pages-test.mjs
 // The copies live in safeway/ on Sam's Mac only (pages saved from Chrome with "Save Page As…, complete"). That folder is
 // never committed or sent anywhere, and may hold the household's details, so this prints only counts, product numbers and
@@ -28,9 +28,9 @@ if (!existsSync(dir) || !statSync(dir).isDirectory()) {
 const { chromium } = createRequire(import.meta.url)("playwright");
 const { PAGE, SETTINGS } = await import("../src/lib/safeway-helper.mjs");
 // page.js as the helper runs it, without its `export` (it's a function Chrome copies into the page).
-const PAGE_JS = readFileSync(path.resolve("extension-working/page.js"), "utf8").replace(/^export async function safewayPage/m, "async function safewayPage");
+const PAGE_JS = readFileSync(path.resolve("extension-dev/page.js"), "utf8").replace(/^export async function safewayPage/m, "async function safewayPage");
 // google.js likewise (Google's sign-in page; Sam, Nov 24).
-const GOOGLE_JS = readFileSync(path.resolve("extension-working/google.js"), "utf8").replace(/^export async function googlePage/m, "async function googlePage");
+const GOOGLE_JS = readFileSync(path.resolve("extension-dev/google.js"), "utf8").replace(/^export async function googlePage/m, "async function googlePage");
 // The cart page is read with the search page's details and these over them, as safeway.js does (`cartPage`).
 const CART = { ...PAGE, ...(PAGE.cartItems ?? {}), noResults: PAGE.emptyCart || PAGE.noResults, onlyInCart: true };
 

@@ -177,15 +177,15 @@ in her own Chrome, pressing Safeway's own buttons at a person's pace.
 
 ## Where it lives
 
-The code is edited here, in `extension-working/`. Chrome never loads this folder. On the Safeway computer (Sam's Mac,
+The code is edited here, in `extension-dev/`. Chrome never loads this folder. On the Safeway computer (Sam's Mac,
 where this repo is checked out) Chrome loads `extension/` next to it: git ignores that folder, and
-`node scripts/release-helper.mjs` fills it with `extension-working/` as released on origin/main. So switching branches
+`node scripts/release-helper.mjs` fills it with `extension-dev/` as released on origin/main. So switching branches
 or a half-done edit never reaches the helper in use. After a helper change ships, run the script and press reload on
 Simmer in `chrome://extensions`. Other computers use the zip below.
 
 ## Installing or updating it (once per computer)
 
-Simmer knows the version it ships (`extension-working/manifest.json`) and the one that last checked in; when the computer's is
+Simmer knows the version it ships (`extension-dev/manifest.json`) and the one that last checked in; when the computer's is
 older, Find and Cart say so and link the zip. Bump the version here whenever the helper's files change: the release date as
 YY.M.D, no leading zeros (26.11.10; a second release that day 26.11.10.1), as every Morales app does since Nov 10.
 

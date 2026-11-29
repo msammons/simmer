@@ -1,5 +1,5 @@
 // The helper's checkout fingerprint (Nov 18, Sam: "if we make frequent updates you could need a test run all the
-// time"): a hash of the helper (every .js, .html and manifest.json in extension-working/) and of the page details and
+// time"): a hash of the helper (every .js, .html and manifest.json in extension-dev/) and of the page details and
 // settings Simmer sends it (src/lib/safeway-helper.mjs), with the parts marked not-checkout left out, so a test run is
 // needed when anything checkout runs or shares changes, and not for a search or cart-button fix. Written to
 // src/lib/checkout-print.json, which a test keeps in step: node scripts/checkout-print.mjs
@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const dir = path.join(root, "extension-working");
+const dir = path.join(root, "extension-dev");
 const MARK = /^[ \t]*\/\/ not-checkout:(start|end)(?:\s.*)?$/;
 
 /** A file's text split into what counts and its marked parts; throws on anything but clean, unnested markers. */
@@ -39,7 +39,7 @@ export const withoutVersion = (text) => { const m = JSON.parse(text); delete m.v
 /** The files the fingerprint covers, by name, with their text. */
 export function covered() {
   const read = (f) => { const t = readFileSync(path.join(dir, f), "utf8"); return f === "manifest.json" ? withoutVersion(t) : t; };
-  const files = readdirSync(dir).filter((f) => /\.(js|html)$/.test(f) || f === "manifest.json").sort().map((f) => [`extension-working/${f}`, read(f)]);
+  const files = readdirSync(dir).filter((f) => /\.(js|html)$/.test(f) || f === "manifest.json").sort().map((f) => [`extension-dev/${f}`, read(f)]);
   return [...files, ["src/lib/safeway-helper.mjs", readFileSync(path.join(root, "src/lib/safeway-helper.mjs"), "utf8")]];
 }
 

@@ -1,4 +1,4 @@
-// The Safeway helper (extension-working/) end to end, with a real Simmer, a real Chrome and a stand-in Safeway: run on a Mac with
+// The Safeway helper (extension-dev/) end to end, with a real Simmer, a real Chrome and a stand-in Safeway: run on a Mac with
 //   NODE_PATH=…/node_modules node scripts/extension-test.mjs      (or as the last step of node scripts/helper-check.mjs)
 // It builds and starts Simmer locally (memory store, passcode test123, port 3205; SKIP_BUILD=1 uses the last build, or
 // SIMMER_URL one that's running with a fresh memory store), loads the helper into a test browser, sends the helper's
@@ -19,7 +19,7 @@ import { liveCheck } from "./live-check.mjs";
 import { PAGE, SETTINGS } from "../src/lib/safeway-helper.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
-const ext = path.resolve("extension-working");
+const ext = path.resolve("extension-dev");
 const ADDRESS = "https://simmer-test.vercel.app";
 const LOCAL = process.env.SIMMER_URL || "http://localhost:3205";
 const PASS = "test123";

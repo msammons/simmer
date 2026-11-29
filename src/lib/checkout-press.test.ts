@@ -3,7 +3,7 @@
 // Safeway's cart page and its suggestions page: only that page's single Checkout or Continue is pressed; else nothing.
 import { afterEach, describe, expect, it } from "vitest";
 // Plain JavaScript, run inside Safeway's page by the helper.
-import { safewayPage } from "../../extension-working/page.js";
+import { safewayPage } from "../../extension-dev/page.js";
 import { PAGE } from "./safeway-helper.mjs";
 
 const pressedLabels: string[] = [];

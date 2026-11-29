@@ -1,5 +1,5 @@
 // What the Safeway helper is doing, in words (Nov 23, Sam: "some sort of status message saying what the app is doing as
-// it goes"). The helper reports a short key for each step of a job (extension-working/safeway.js `step`); the app shows
+// it goes"). The helper reports a short key for each step of a job (extension-dev/safeway.js `step`); the app shows
 // these words where the person is waiting, in place of what was there, never as a new bar. A key not listed here (a
 // newer helper) shows the wait's own words.
 export const STEP_WORDS: Record<string, string> = {

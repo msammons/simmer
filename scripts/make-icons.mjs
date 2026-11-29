@@ -1,4 +1,4 @@
-// Renders public/icon.svg to the PNG icons iOS and Android use, and the Chrome helper's (extension-working/icon.png). Run after changing the SVG: node scripts/make-icons.mjs
+// Renders public/icon.svg to the PNG icons iOS and Android use, and the Chrome helper's (extension-dev/icon.png). Run after changing the SVG: node scripts/make-icons.mjs
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 
@@ -13,7 +13,7 @@ for (const [source, name, size] of [
   [svg, "apple-touch-icon.png", 180],
   [svg, "icon-192.png", 192],
   [svg, "icon-512.png", 512],
-  [svg, "extension-working/icon.png", 128],
+  [svg, "extension-dev/icon.png", 128],
   [devSvg, "apple-touch-icon-dev.png", 180],
   [devSvg, "icon-dev-192.png", 192],
   [devSvg, "icon-dev-512.png", 512],

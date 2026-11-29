@@ -1,5 +1,5 @@
 // A stand-in for Chrome and Safeway, for the helper's fast checks (helper.test.mjs). The helper's own files
-// (extension-working/page.js, safeway.js, background.js) are loaded unchanged, as text, the way Chrome would run them:
+// (extension-dev/page.js, safeway.js, background.js) are loaded unchanged, as text, the way Chrome would run them:
 // the background with this file's `chrome` and `fetch`, and page.js's function copied into the page by its source (so
 // it can't lean on anything outside itself, as in Chrome). The page is one jsdom document standing in for the Safeway
 // tab; Safeway's pages are built here with their behaviour (results arriving late, Sign In for a moment, boxes after an
@@ -13,8 +13,8 @@ import { PAGE, SETTINGS } from "../lib/safeway-helper.mjs";
 export { PAGE, SETTINGS };
 export const SAFEWAY = "https://www.safeway.com";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
-/** Where the helper's files are read from: extension-working/, or HELPER_DIR (a scratch copy, to see a check fail). */
-const helperDir = () => path.resolve(root, process.env.HELPER_DIR || "extension-working");
+/** Where the helper's files are read from: extension-dev/, or HELPER_DIR (a scratch copy, to see a check fail). */
+const helperDir = () => path.resolve(root, process.env.HELPER_DIR || "extension-dev");
 
 // ---- the page: one jsdom document, its layout faked just enough for page.js's "showing" and innerText
 const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", { url: `${SAFEWAY}/` });
