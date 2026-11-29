@@ -44,7 +44,7 @@ export function CheckoutSheet({ count, total, estimate, onClose }: { count: numb
       <div className="space-y-5 pb-2">
         {!o.loaded ? <Held /> : (
           <>
-            <Group header="Cart">
+            <Group header="Cart" inset>
               <Row icon="cart" title="In the cart" value={`${count} thing${count === 1 ? "" : "s"}`} />
               <Row icon="bag" title="Estimate" value={`${estimate ? "about " : ""}${money(total)}`} />
             </Group>
@@ -279,7 +279,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
         ? <Held groups={[5]} label="Reading pickup times" words={words} />
         : <Held groups={[5]} label="Reading Safeway's checkout" words={words} />) : run.stage === "times" ? <TimesList view={run.times} picked={Boolean(run.picked)} loading={run.loading} words={words}
         onDay={(d) => (d === offered.current?.day ? setRun({ stage: "times", times: offered.current, picked: true }) : getTimes(d))} onPick={pick} /> : (
-      <Group header="Order">
+      <Group header="Order" inset>
         {view ? (
           <>
             <Row icon="home" title="Pickup store" value={view.store ? view.store.split(",")[0] : "Couldn't be read"} />
@@ -361,7 +361,7 @@ function TimesList({ view, picked, loading, words, onDay, onPick }: { view: Time
         </div>
       </Group>
       {loading ? <Held groups={[4]} label="Reading that day's times" words={words} /> : chosen && (
-        <Group header="Pickup time">
+        <Group header="Pickup time" inset>
           {view.times.length ? view.times.map((t) => <Row key={t.id} icon="clock" title={t.time} subtitle={t.flash ? "Flash" : undefined} value={t.price} onClick={() => onPick(t.id)} />)
             : <Row title="No times this day" />}
         </Group>

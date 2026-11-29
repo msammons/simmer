@@ -13,7 +13,7 @@ import { kindOf } from "@/lib/week";
 import { known, norm, parseEntry, parseIngredient } from "@/lib/words";
 import { afterChange, groupsOf, putInGroup, renamed } from "@/lib/groups";
 import { AddRecipesSheet, type AddStep, EditSheet, RecipeScreen, RecipesScreen } from "./Recipes";
-import { Alert, Button, Contained, Dialog, OpenSettings, Splash, StartPlan, TabBar, type TabDef, scrollAppTo } from "./ui";
+import { Alert, Button, Contained, Dialog, OpenSettings, Splash, StartPlan, TabBar, type TabDef, scrollAppTo, scroller } from "./ui";
 import { todayIn } from "@/lib/time";
 import { useNote } from "@/lib/feedback";
 import { FeedbackHost } from "./Feedback";
@@ -377,18 +377,22 @@ export default function App() {
   const gone = top.kind === "recipe" && !open && recipes !== null;
   useEffect(() => { if (gone) queueMicrotask(() => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st))); }, [gone]);
 
+  const scrollStackRef = useRef<number[]>([]);
   function onTab(t: Tab) {
+    scrollStackRef.current = [];
     scrollAppTo(0);
     setVisit((v) => v + 1);
     setStack([{ kind: t }]);
   }
   function back() {
-    scrollAppTo(0);
+    const saved = scrollStackRef.current.pop() ?? 0;
     setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+    requestAnimationFrame(() => scrollAppTo(saved));
   }
   /** A recipe's page, on top of where you are; from a recipe, it takes that recipe's place. */
   function openRecipe(id: string) {
     if (!recipeOf(id) || (top.kind === "recipe" && top.id === id)) return;
+    if (top.kind !== "recipe") scrollStackRef.current.push(scroller()?.scrollTop ?? 0);
     scrollAppTo(0);
     setStack((st) => [...(st[st.length - 1].kind === "recipe" ? st.slice(0, -1) : st), { kind: "recipe", id }]);
   }
@@ -403,7 +407,7 @@ export default function App() {
   return (
     <SafewayHost active={phase === "app"}>
     <div id="scroller" className="h-full overflow-y-auto overscroll-y-contain">
-    <main className="mx-auto min-h-[calc(100%+1px)] w-full max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+    <main className={`mx-auto min-h-[calc(100%+1px)] w-full max-w-md px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] ${top.kind === "recipe" ? "pb-[calc(env(safe-area-inset-bottom)+2.5rem)]" : "pb-[calc(env(safe-area-inset-bottom)+7rem)]"}`}>
       {phase === "boot" && <Splash />}
       {phase === "passcode" && (
         <PasscodeScreen error={passError} onClearError={() => setPassError(null)} onDone={async (code) => {
@@ -453,7 +457,7 @@ export default function App() {
         <SettingsSheet theme={theme} onTheme={(t) => { setTheme(t); store.setTheme(t); }} onClose={() => setSettings(false)} />
       )}
       </Contained>
-      {phase === "app" && (
+      {phase === "app" && top.kind !== "recipe" && (
         <TabBar tabs={TABS} active={root} onTab={onTab} />
       )}
       {/* The long press on Settings (Nov 24): Feedback, over whatever is open. */}

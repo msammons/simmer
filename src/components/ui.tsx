@@ -112,7 +112,7 @@ export function TopBar({ title, subtitle, onBack, backLabel = "", trailing }: {
 }) {
   return (
     <>
-      <BrandBar trailing={trailing} />
+      <BrandBar trailing={trailing} showNewPlan={false} />
       <header className="space-y-1 !mb-4">
         <div className="flex items-center gap-2.5">
           {onBack && <BackButton onBack={onBack} label={backLabel} className="self-start mt-[3px]" />}
@@ -168,7 +168,7 @@ function PinnedBar({ children, className = "", space = "" }: { children: ReactNo
  * `below` (Shop's List / Find / Cart switch) is pinned inside the same bar, under one blurred backing (two stacked
  * blurred layers shudder on the iPad).
  */
-export function BrandBar({ trailing, below }: { trailing?: ReactNode; below?: ReactNode }) {
+export function BrandBar({ trailing, below, showNewPlan = true }: { trailing?: ReactNode; below?: ReactNode; showNewPlan?: boolean }) {
   const settings = useContext(OpenSettings);
   const startPlan = useContext(StartPlan);
   return (
@@ -181,7 +181,7 @@ export function BrandBar({ trailing, below }: { trailing?: ReactNode; below?: Re
       <div className="flex h-11 items-center justify-between">
         <Brand />
         <div className="flex gap-2">{trailing}
-          {startPlan && <button type="button" onClick={startPlan} className="glass flex h-11 shrink-0 items-center rounded-full px-4 t-sub font-semibold text-accent transition active:scale-[0.97]">New plan</button>}
+          {showNewPlan && startPlan && <button type="button" onClick={startPlan} className="glass flex h-11 shrink-0 items-center rounded-full px-4 t-sub font-semibold text-accent transition active:scale-[0.97]">New plan</button>}
           {/* A long press opens Feedback instead (FeedbackHost, Nov 24): the phone's own callout and selection stay off it. */}
           {settings && <button type="button" data-settings onClick={settings} onContextMenu={(e) => e.preventDefault()} aria-label="Settings"
             className={`glass flex size-11 shrink-0 select-none items-center justify-center rounded-full text-ink [-webkit-touch-callout:none] ${PRESS}`}><Icon name="gear" strokeWidth={2} /></button>}</div>
@@ -204,16 +204,17 @@ export function EmptyState({ icon, title, children, action }: { icon: IconName; 
 }
 
 /** An inset grouped list (iOS settings style), with an optional small header and footer. */
-export function Group({ header, footer, children, aside }: { header?: ReactNode; footer?: ReactNode; children: ReactNode; aside?: ReactNode }) {
+export function Group({ header, footer, children, aside, inset }: { header?: ReactNode; footer?: ReactNode; children: ReactNode; aside?: ReactNode; inset?: boolean | "check" }) {
+  const divider = inset === "check" ? "sm-inset-check" : inset ? "sm-inset-list" : "divide-y divide-line [&>*]:border-line";
   return (
     <section className="space-y-1.5">
       {(header || aside) && (
-        <div className="flex items-baseline justify-between px-4">
+        <div className="flex items-center justify-between px-4">
           <h2 className="t-foot font-semibold text-muted">{header}</h2>
           {aside}
         </div>
       )}
-      <div className="divide-y divide-line overflow-hidden rounded-[1.375rem] bg-card [&>*]:border-line">{children}</div>
+      <div className={`overflow-hidden rounded-[1.375rem] bg-card ${divider}`}>{children}</div>
       {footer && <p className="px-4 t-foot text-muted">{footer}</p>}
     </section>
   );
@@ -642,28 +643,61 @@ export function Sheet({ children, onClose, label, title, footer, wide, tall, not
           {title && <h2 className="t-headline px-12 text-center text-balance">{title}</h2>}
         </div>
         <div ref={body} data-sheet-body className="overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
-        {footer && <div className="px-4 pb-4 pt-2">{footer}</div>}
+        {footer && <div className="border-t border-line/70 px-4 pb-4 pt-3">{footer}</div>}
       </div>
     </div>
   );
 }
 
 /**
- * ⋯ as the phone's own menu (one look on every screen, Nov 19): a hidden picker over the dots, its first line the
- * thing's name (not pickable), then what can be done. `label` names it for screen readers.
+ * ⋯ as a native-style bottom Action Sheet: centered rows, destructive items in red, and Cancel below.
+ * `label` names the trigger button for screen readers.
  */
-export type MoreOption = { value: string; label: string; off?: boolean };
-export function MoreMenu({ label, title, options, children, onPick }: {
-  label: string; title: string; options?: MoreOption[]; children?: ReactNode; onPick: (value: string) => void;
+export type MoreOption = { value: string; label: string; off?: boolean; danger?: boolean };
+export function MoreMenu({ label, title, options, onPick }: {
+  label: string; title: string; options: MoreOption[]; onPick: (value: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <label className="relative flex size-9 shrink-0 items-center justify-center text-[22px] leading-none text-muted">
-      <span aria-hidden>⋯</span>
-      <select value="" aria-label={label} onChange={(e) => { if (e.target.value) onPick(e.target.value); }} className="absolute -inset-1 cursor-pointer opacity-0 text-base">
-        <option value="" disabled>{title}</option>
-        {options?.map((o) => <option key={o.value} value={o.value} disabled={o.off}>{o.label}</option>)}
-        {children}
-      </select>
-    </label>
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => setOpen(true)}
+        className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-[22px] leading-none text-muted transition before:absolute before:-inset-1 before:content-[''] active:scale-90 active:bg-sunk"
+      >
+        <span aria-hidden>⋯</span>
+      </button>
+      {open && (
+        <Sheet label={label} title={title} onClose={() => setOpen(false)}>
+          <div className="space-y-3 pb-1">
+            <Group>
+              {options.map((o) => {
+                const isDanger = o.danger || /^(Remove|Delete|Take off)\b/i.test(o.label);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    disabled={o.off}
+                    onClick={() => {
+                      setOpen(false);
+                      onPick(o.value);
+                    }}
+                    className={`flex min-h-[52px] w-full items-center justify-center px-4 py-3 text-center t-body font-medium transition active:bg-sunk disabled:opacity-45 ${
+                      isDanger ? "text-alert" : "text-ink"
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
+            </Group>
+            <Button variant="secondary" className="w-full" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }

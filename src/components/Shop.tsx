@@ -103,7 +103,7 @@ function statusWords(cart: CartButton | null): string {
 function TopLine({ cart, menu, add }: { cart: CartButton | null; menu: React.ReactNode; add?: React.ReactNode }) {
   // Check out always has its cart picture (Sam, Nov 24: with the price gone, Check out, Add favorites and the ⋯ fit whole
   // at 375 wide); the buttons never shrink, the status words give way.
-  const base = "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 t-sub font-semibold";
+  const base = "relative flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 t-sub font-semibold before:absolute before:-inset-y-1 before:inset-x-0 before:content-['']";
   const icon = <Icon name="cart" className="size-[18px]" strokeWidth={2} />;
   const status = statusWords(cart);
   return (
@@ -157,7 +157,7 @@ function ShopRow({ title, sub, checked, onTick, control, more }: {
   );
 }
 
-const pill = "flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub font-semibold transition active:scale-95";
+const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub font-semibold transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] active:scale-95";
 
 /** What a list item's row offers beside its name: − n + (in the cart, or on its way there), Add, Find, or nothing. */
 type Control = "cart" | "wait" | "plus" | "find" | "";
@@ -325,11 +325,13 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       {!list ? <Held /> : !here.length && !shown.length ? <EmptyState icon="cart" title={where === "all" ? "Nothing to buy" : `Nothing to buy at ${STORE_NAMES[where]}`} /> : (
         <>
           <TopLine menu={(
-          <MoreMenu label="More for Shop" title="Shop" onPick={(v) => { if (v === "checked") setShowGot(!showGot); else if (v === "bought") setOrdering(true); }}>
-            <option value="checked">{showGot ? "✓ Show checked" : "Show checked"}</option>
-            {/* For when Simmer can't tell by itself that the order went through (Sam, Nov 17: into this ⋯, from a link under Safeway). */}
-            {lines.length > 0 && <option value="bought">Mark the Safeway cart bought</option>}
-          </MoreMenu>
+          <MoreMenu label="More for Shop" title="Shop"
+            options={[
+              { value: "checked", label: showGot ? "✓ Show checked" : "Show checked" },
+              /* For when Simmer can't tell by itself that the order went through (Sam, Nov 17: into this ⋯, from a link under Safeway). */
+              ...(lines.length > 0 ? [{ value: "bought", label: "Mark the Safeway cart bought" }] : []),
+            ]}
+            onPick={(v) => { if (v === "checked") setShowGot(!showGot); else if (v === "bought") setOrdering(true); }} />
           )}
             cart={where !== "all" && where !== "safeway" ? null : cartButton}
             add={(where === "all" || where === "safeway") && live && usual.length > 1 && (
@@ -338,7 +340,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           {!shown.length && <EmptyState icon="cart" title="Everything's got" />}
           {shown.map((s) => (
             <div key={s} className="space-y-2">
-            <Group header={STORE_NAMES[s]}>
+            <Group header={STORE_NAMES[s]} inset="check">
               {visible.filter((i) => i.store === s).map(itemRow)}
               {/* Put in the cart on Safeway's own site: in the cart, but not for anything on the list. */}
               {s === "safeway" && loose.map((l) => (

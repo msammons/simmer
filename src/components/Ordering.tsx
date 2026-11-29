@@ -329,7 +329,7 @@ export function OrderingSettings() {
       {/* Sam, Nov 14: the set-once things live here (Face ID, limit, store, card, on/off); Check out is the order itself.
           A field opens in place of the group. */}
       {o.editor ?? (
-        <Group header="Ordering">
+        <Group header="Ordering" inset>
           {o.faceIdRows}
           {o.limitRow}
           {o.storeRow}

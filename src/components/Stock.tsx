@@ -87,28 +87,31 @@ export function StockScreen({ act: given }: { act: StockActions }) {
   const shownNames = useMemo(() => new Set(rows.map((r) => norm(r.name))), [rows]);
   const seen = useCallback(() => setAdded(""), []);
   const item = (r: StockRow) => <StockItem key={r.key} r={r} act={act} onRemove={setRemoving} onGroup={setGrouping} fresh={Boolean(added) && norm(r.name) === norm(added)} onSeen={seen} />;
+  const listMenu = list && (rows.length > 0 || allGroups.length > 0) ? (
+    <MoreMenu label="More for the list" title="List" onPick={(v) => { if (v === "all") setShowAll((s) => !s); }}
+      options={[{ value: "all", label: showAll ? "✓ Show all groups" : "Show all groups" }]} />
+  ) : null;
+  const visibleSections = SECTIONS.map(({ id, name }) => {
+    const here = rows.filter((r) => r.section === id).sort((a, b) => a.name.localeCompare(b.name));
+    // Show all groups (Nov 24): a group with nothing in it shows too, its header alone.
+    const empty = showAll ? allGroups.filter((g) => g.section === id).map((g) => g.name) : [];
+    return { id, name, here, empty };
+  }).filter((s) => s.here.length > 0 || s.empty.length > 0);
   return (
     <div className="space-y-5">
       {/* Add (Nov 16, Sam): a field as on Shop, with Specialty or Common and a group in one small row; marked Need at once.
           Pinned in the top bar, as on Shop (Sam, Nov 19). */}
       <BrandBar below={<AddFields staples={staples} groups={groups} shown={shownNames} label="Add item to the list" placeholder="Add item" onAdd={(t, more) => { addNeed(staples, t, act, more, allGroups); setAdded(t); }} />} />
       <h1 className="sr-only">List</h1>
-      {/* The list's own ⋯, above the list on the right (Sam, Nov 17: not beside Add), the same as a row's. */}
-      {list && (rows.length > 0 || allGroups.length > 0) && (
-        <div className="-mb-3 flex justify-end pr-2">
-          <MoreMenu label="More for the list" title="List" onPick={(v) => { if (v === "all") setShowAll((s) => !s); }}
-            options={[{ value: "all", label: showAll ? "✓ Show all groups" : "Show all groups" }]} />
-        </div>
+      {/* When every section is hidden, keep the list's ⋯ reachable so Show all groups can be turned on. */}
+      {listMenu && visibleSections.length === 0 && (
+        <div className="-mb-3 flex justify-end pr-2">{listMenu}</div>
       )}
       {!list && <Held />}
       {list && !rows.length && !(showAll && allGroups.length) && <EmptyState icon="list" title="Nothing on the list yet">Add the things you always keep.</EmptyState>}
-      {SECTIONS.map(({ id, name }) => {
-        const here = rows.filter((r) => r.section === id).sort((a, b) => a.name.localeCompare(b.name));
-        // Show all groups (Nov 24): a group with nothing in it shows too, its header alone.
-        const empty = showAll ? allGroups.filter((g) => g.section === id).map((g) => g.name) : [];
-        if (!here.length && !empty.length) return null;
+      {visibleSections.map(({ id, name, here, empty }, idx) => {
         return (
-          <Group key={id} header={name}>
+          <Group key={id} header={name} aside={idx === 0 && listMenu ? <span className="-mr-2 -my-1.5">{listMenu}</span> : undefined}>
             {linesOf(here, empty).flatMap((l, i, all) => {
               if (l.kind === "row") return [item(l.row)];
               const key = `${id}|${norm(l.name)}`;
@@ -301,7 +304,7 @@ const StockItem = memo(function StockItem({ r, act, onRemove, onGroup, fresh = f
     return (
       // A ✓ for Have and a cart for Need (Sam, Nov 17: icons in place of the words, same one tap).
       <button type="button" aria-pressed={on} aria-label={`${label}: ${r.name}`} onClick={() => act.answer(r, on ? "check" : a)}
-        className={`flex h-8 w-11 items-center justify-center rounded-full transition-colors ${on ? "bg-accent text-on-accent" : "text-muted"}`}>
+        className={`relative flex h-8 w-11 items-center justify-center rounded-full transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] ${on ? "bg-accent text-on-accent" : "text-muted"}`}>
         <Icon name={a === "have" ? "check" : "cart"} className="size-[18px]" strokeWidth={2.2} />
       </button>
     );
@@ -324,6 +327,14 @@ const StockItem = memo(function StockItem({ r, act, onRemove, onGroup, fresh = f
       </span>
       {menu ? (
         <MoreMenu label={`More for ${r.name}`} title={cap(r.name)}
+          options={[
+            ...SECTIONS.map((s) => ({ value: s.id, label: `Move to ${s.name}`, off: s.id === r.section })),
+            ...(r.staple ? [{ value: "group", label: r.staple.group ? "Change group" : "Put in a group" }] : []),
+            ...(r.staple ? [r.staple.kind === "specialty"
+              ? { value: "common", label: "Make common (always shows)" }
+              : { value: "specialty", label: "Make specialty (shows until bought)" }] : []),
+            r.staple ? { value: "remove", label: "Remove from the list", danger: true } : { value: "keep", label: "Always keep on the list" },
+          ]}
           onPick={(v) => {
             if (v === "remove" && r.staple) onRemove(r.staple);
             else if (v === "keep") act.keepAdd(r.name, r.section);
@@ -331,14 +342,7 @@ const StockItem = memo(function StockItem({ r, act, onRemove, onGroup, fresh = f
             else if ((v === "common" || v === "specialty") && r.staple) act.keepSet(r.staple.item, { kind: v });
             else if (r.staple) act.keepMove(r.name, v as Section);
             else if (r.item) act.mealMove(r.item, v as Section);
-          }}>
-          {SECTIONS.map((s) => <option key={s.id} value={s.id} disabled={s.id === r.section}>Move to {s.name}</option>)}
-          {r.staple && <option value="group">{r.staple.group ? "Change group" : "Put in a group"}</option>}
-          {r.staple && (r.staple.kind === "specialty"
-            ? <option value="common">Make common (always shows)</option>
-            : <option value="specialty">Make specialty (shows until bought)</option>)}
-          {r.staple ? <option value="remove">Remove from the list</option> : <option value="keep">Always keep on the list</option>}
-        </MoreMenu>
+          }} />
       ) : <span aria-hidden className="size-9 shrink-0" />}
     </div>
   );

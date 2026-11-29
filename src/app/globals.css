@@ -15,7 +15,7 @@
   --card: #FFFFFF;
   --sunk: #EFE7DF;
   --ink: #000000;
-  --muted: #8A8A8E;
+  --muted: #6E6A66;
   --line: #E8DED4;
   --on-accent: #FFFFFF;
   --warn-bg: #FFF4D6;
@@ -41,7 +41,7 @@
     --card: #1E1815;
     --sunk: #2C2420;
     --ink: #FFFFFF;
-    --muted: #8D8D93;
+    --muted: #A09B96;
     --line: #3A302B;
     --warn-bg: #3A2E10;
     --warn-ink: #FFD60A;
@@ -185,8 +185,15 @@ button, a, [role="button"] {
   animation: shimmer 1.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; }
+  * { animation: none !important; transition: none !important; }
 }
+
+@keyframes sm-screen-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.sm-screen-in { animation: sm-screen-in 180ms cubic-bezier(.2,.9,.25,1); }
+.sm-inset-list > * + * { position: relative; }
+.sm-inset-list > * + *::before { content: ""; position: absolute; top: 0; left: 64px; right: 0; height: 1px; background: var(--line); pointer-events: none; }
+.sm-inset-check > * + * { position: relative; }
+.sm-inset-check > * + *::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 1px; background: var(--line); pointer-events: none; }
 
 
 /*

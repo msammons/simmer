@@ -114,11 +114,33 @@ const began = Date.now();
       await page.route("**/api/safeway/jobs**", onJobs);
       return { cart, signIn: () => { signedOut = false; }, back: () => { away = false; }, stop: async () => { await page.unroute("**/api/safeway/cart", onCart); await page.unroute("**/api/safeway/jobs**", onJobs); } };
     };
-    const settingsHere = async (where) => {
+    const settingsHere = async (where, { tabBar = true } = {}) => {
       await lookForBusy(where);
       const btn = page.getByRole("button", { name: "Settings" });
       ok(`${tag}: Settings at the top of ${where}`, (await btn.count()) === 1 && (await btn.boundingBox()).y < 80);
-      ok(`${tag}: tab bar on ${where}`, await page.getByRole("navigation", { name: "Main" }).isVisible());
+      if (tabBar) ok(`${tag}: tab bar on ${where}`, await page.getByRole("navigation", { name: "Main" }).isVisible());
+      else ok(`${tag}: tab bar hidden on ${where}`, (await page.getByRole("navigation", { name: "Main" }).count()) === 0);
+    };
+    /** Open a ⋯ Action Sheet and tap one option by label (string or RegExp). */
+    const pickMore = async (trigger, option) => {
+      const label = await trigger.getAttribute("aria-label");
+      await trigger.tap();
+      const dlg = page.getByRole("dialog", { name: label });
+      await dlg.waitFor();
+      const btn = typeof option === "string" ? dlg.getByRole("button", { name: option, exact: true }) : dlg.getByRole("button", { name: option });
+      await btn.tap();
+      await gone(dlg);
+    };
+    /** Open a ⋯ Action Sheet, inspect its option buttons (excluding Close and Cancel), and close it. */
+    const readMore = async (trigger) => {
+      const label = await trigger.getAttribute("aria-label");
+      await trigger.tap();
+      const dlg = page.getByRole("dialog", { name: label });
+      await dlg.waitFor();
+      const items = await dlg.locator("section button").evaluateAll((bs) => bs.map((b) => ({ label: b.textContent.trim(), disabled: b.disabled })));
+      await dlg.getByRole("button", { name: "Cancel", exact: true }).tap();
+      await gone(dlg);
+      return items;
     };
     /**
      * A finger held on Settings (the long press that opens Feedback, Nov 24), as real touches, wherever the button is,
@@ -225,11 +247,11 @@ const began = Date.now();
       await kindSheet.getByRole("button", { name: "Close" }).last().tap(); await gone(kindSheet);
       // A meal: tap for its recipe; its ⋯ (Nov 17) takes it off after asking, or moves it to another day.
       const offs = mealMenus(page);
-      ok("meals: each dinner has a ⋯ with Move to another day and Take off the plan", (await offs.count()) === 0 || (await offs.first().locator("option").allInnerTexts()).slice(1, 3).join() === "Move to another day,Take off the plan");
+      ok("meals: each dinner has a ⋯ with Move to another day and Take off the plan", (await offs.count()) === 0 || (await readMore(offs.first())).map((o) => o.label).join() === "Move to another day,Take off the plan");
       let cooked = false;
       if (await offs.count()) {
         const count = await offs.count();
-        await offs.first().selectOption("take");
+        await pickMore(offs.first(), "Take off the plan");
         const confirm = page.getByRole("dialog", { name: /^Take .* off the plan\?$/ });
         ok("meals: taking one off asks first", await seen(confirm, 2000));
         await confirm.getByRole("button", { name: "Cancel" }).tap(); await gone(confirm);
@@ -240,8 +262,7 @@ const began = Date.now();
       if (!cooked) ok("meals: a meal's recipe opens (skipped: no meal with a recipe)", true);
       else {
         ok("meals: a meal's recipe opens, and says it's on the plan", await page.getByText("On the plan.", { exact: false }).isVisible());
-        const nav = page.getByRole("navigation", { name: "Main" });
-        ok("meals: Meals stays lit under the recipe", (await nav.getByRole("button", { name: "Meals" }).getAttribute("aria-current")) === "page");
+        ok("meals: tab bar hides on pushed recipe screen", (await page.getByRole("navigation", { name: "Main" }).count()) === 0);
         await page.locator("header").getByRole("button", { name: "Back to Meals" }).tap();
         ok("meals: back goes to Meals", await seen(page.getByRole("heading", { name: "Meals" }), 3000));
       }
@@ -249,11 +270,11 @@ const began = Date.now();
       // Move to another day: the day picker, and the dinner shows on that day.
       if (await offs.count()) {
         const moving = await offs.first().getAttribute("aria-label");
-        await offs.first().selectOption("move");
+        await pickMore(offs.first(), "Move to another day");
         await page.getByRole("dialog", { name: "Which day" }).getByRole("button", { name: dayOf(5), exact: true }).tap(); await idle();
         ok("meals: Move to another day puts the dinner on the day picked", (await dayGroup(dayOf(5)).getByLabel(moving).count()) === 1);
       }
-      await offs.first().selectOption("take");
+      await pickMore(offs.first(), "Take off the plan");
       await slow("**/api/plan");
       const countBefore = await offs.count();
       await page.getByRole("dialog", { name: /^Take .* off the plan\?$/ }).getByRole("button", { name: "Take it off" }).tap();
@@ -266,8 +287,8 @@ const began = Date.now();
       await toWeek.waitFor(); await idle();
       {
         const more = page.getByLabel(/^More for /).first();
-        ok("recipe: each ingredient has a ⋯ to move it to Fresh, Freezer or Pantry, as on List", (await more.count()) === 1
-          && (await more.locator("option", { hasText: "Move to Fresh" }).count()) === 1 && (await more.locator("option", { hasText: "Move to Freezer" }).count()) === 1 && (await more.locator("option", { hasText: "Move to Pantry" }).count()) === 1);
+        const opts = (await more.count()) === 1 ? (await readMore(more)).map((o) => o.label) : [];
+        ok("recipe: each ingredient has a ⋯ to move it to Fresh, Freezer or Pantry, as on List", opts.includes("Move to Fresh") && opts.includes("Move to Freezer") && opts.includes("Move to Pantry"));
       }
       ok("recipe: not planned, it offers Add to the plan only", (await toWeek.isVisible()) && (await page.getByRole("button", { name: /add to the list/i }).count()) === 0);
       await toWeek.tap();
@@ -315,12 +336,12 @@ const began = Date.now();
       ok("new plan: every dinner stays on Meals, dimmed", mealsBefore > 0 && (await onMeals()) === 0 && (await dimmed().count()) === mealsBefore);
       const kept = await listNow();
       ok("new plan: Keep leaves what wasn't bought on the list; a dinner's things waiting on Stock go", kept.some((x) => x.item === "new-plan hand-added bread") && kept.every((x) => !x.check), kept.map((x) => x.item).join(", "));
-      ok("old meal: its ⋯ switches it back on, and nothing else", (await dimmed().first().getByLabel(/^More for /).locator("option").allInnerTexts()).slice(1).join() === "Switch back on");
+      ok("old meal: its ⋯ switches it back on, and nothing else", (await readMore(dimmed().first().getByLabel(/^More for /))).map((o) => o.label).join() === "Switch back on");
       await page.screenshot({ path: `${dir}/8g-meals-dimmed.png`, fullPage: true });
       // Switching one back on (Nov 24): it shows on at once, and its things go on the list again.
       const switched = ((await dimmed().first().getByLabel(/^More for /).getAttribute("aria-label")) ?? "").replace(/^More for /, "");
       await slow("**/api/plan");
-      await dimmed().first().getByLabel(/^More for /).selectOption("on");
+      await pickMore(dimmed().first().getByLabel(/^More for /), "Switch back on");
       ok("old meal: switched back on shows on within 150 ms", await within150(async () => (await dimmed().count()) === mealsBefore - 1 && (await onMeals()) === 1));
       await idle(); await page.unroute("**/api/plan");
       const again = await listNow();
@@ -502,7 +523,7 @@ const began = Date.now();
       await needOf("Milk").tap(); await idle();
       if ((await answerOf("Eggs")) !== "need") { await needOf("Eggs").tap(); await idle(); }
       // Remove from Stock asks first (the shared confirm); Cancel keeps it.
-      await page.getByLabel("More for Eggs").selectOption("remove");
+      await pickMore(page.getByLabel("More for Eggs"), "Remove from the list");
       const removeAsk = page.getByRole("dialog", { name: "Remove Eggs from the list?" });
       ok("stock: Remove from Stock asks first", (await seen(removeAsk, 2000)) && (await removeAsk.getByRole("button", { name: "Remove from the list" }).isVisible()));
       await removeAsk.getByRole("button", { name: "Cancel" }).tap(); await gone(removeAsk);
@@ -544,18 +565,18 @@ const began = Date.now();
         && (await groupPick.selectOption("").then(() => groupPick.inputValue())) === "" && (await groupPick.selectOption("Smoke cheese").then(() => groupPick.inputValue())) === "Smoke cheese");
       await page.getByRole("button", { name: "Add", exact: true }).first().tap(); await idle();
       const groupMenu = () => page.getByLabel("More for the Smoke cheese group");
-      const startsOpen = async () => (await page.getByRole("button", { name: "Smoke cheese" }).getAttribute("aria-expanded")) === "true";
+      const startsOpen = async () => (await page.getByRole("button", { name: "Smoke cheese", exact: true }).getAttribute("aria-expanded")) === "true";
       if (process.env.SHOT) { await page.locator('[data-group="Smoke cheese"]').scrollIntoViewIfNeeded(); await frames(); await page.screenshot({ path: `${process.env.SHOT}/${tag}-group.png` }); }
       ok("stock: a group's header row is tinted", !/rgba\(0, 0, 0, 0\)|transparent/.test(await page.locator('[data-group="Smoke cheese"]').evaluate((g) => getComputedStyle(g.firstElementChild).backgroundColor)));
-      ok("stock: a group shows from its first thing, open while everything in it is Need", (await page.locator('[data-group="Smoke cheese"]').count()) === 1 && (await page.getByRole("button", { name: "Smoke cheese" }).count()) === 1 && (await startsOpen()));
+      ok("stock: a group shows from its first thing, open while everything in it is Need", (await page.locator('[data-group="Smoke cheese"]').count()) === 1 && (await page.getByRole("button", { name: "Smoke cheese", exact: true }).count()) === 1 && (await startsOpen()));
       await stockField.fill("smoke swiss");
-      await page.getByLabel("More for smoke cheddar").selectOption("household"); await idle();
+      await pickMore(page.getByLabel("More for smoke cheddar"), "Move to Household"); await idle();
       await page.getByLabel("Group", { exact: true }).selectOption({ label: "Smoke cheese" });
       await page.getByRole("button", { name: "Add", exact: true }).first().tap(); await idle();
       // And from ⋯ for something already kept.
       ok("stock: a new thing put in a group lands in the group's section", (await page.locator("section").filter({ has: page.getByRole("heading", { name: "Household", exact: true }) }).getByRole("group", { name: "Have or need smoke swiss" }).count()) === 1);
-      ok("stock: ⋯ can still put a kept thing in a group", (await page.getByLabel("More for smoke swiss").locator("option[value=group]").count()) === 1);
-      const cheese = page.getByRole("button", { name: "Smoke cheese" });
+      ok("stock: ⋯ can still put a kept thing in a group", (await readMore(page.getByLabel("More for smoke swiss"))).some((o) => /group/i.test(o.label)));
+      const cheese = page.getByRole("button", { name: "Smoke cheese", exact: true });
       ok("stock: a group of two, both Need, shows both, open", (await cheese.count()) === 1 && (await startsOpen()) && (await answerOf("smoke cheddar")) === "need" && (await answerOf("smoke swiss")) === "need");
       await cheese.tap();
       ok("stock: and still closes, to its name alone", await until(async () => (await cheese.getAttribute("aria-expanded")) === "false" && (await page.locator('[data-group="Smoke cheese"] [role=group]').count()) === 0, 2000));
@@ -565,7 +586,7 @@ const began = Date.now();
       await haveOf("smoke swiss").tap(); await idle();
       ok("stock: a group stays open when a thing in it changes (one answered Have stays in view)", (await cheese.getAttribute("aria-expanded")) === "true"
         && (await answerOf("smoke swiss")) === "have");
-      ok("stock: the group's ⋯ only renames or removes it", JSON.stringify(await groupMenu().locator("option:not([disabled])").evaluateAll((os) => os.map((o) => o.value))) === '["rename","remove"]');
+      ok("stock: the group's ⋯ only renames or removes it", JSON.stringify((await readMore(groupMenu())).filter((o) => !o.disabled).map((o) => o.label)) === '["Rename group","Remove group"]');
       const outline = await page.locator('[data-group="Smoke cheese"] > span[aria-hidden]').last().evaluate((el) => getComputedStyle(el).borderTopWidth);
       ok("stock: a group has its faint line around it", outline !== "0px", outline);
       await cheese.tap();
@@ -576,24 +597,24 @@ const began = Date.now();
       await cheese.tap(); await until(async () => (await cheese.getAttribute("aria-expanded")) === "false", 2000);
       // The list's own ⋯ by Add: Show all shows every kept thing and opens every group; checked while on.
       const listMenu = page.getByLabel("More for the list");
-      await listMenu.selectOption("all");
-      ok("stock: the list's ⋯ Show all groups opens every group, checked", await until(async () => (await listMenu.locator("option[value=all]").innerText()).trim() === "✓ Show all groups" && (await cheese.getAttribute("aria-expanded")) === "true", 2000));
-      await listMenu.selectOption("all");
-      ok("stock: and off again, unchecked", await until(async () => (await listMenu.locator("option[value=all]").innerText()).trim() === "Show all groups" && (await cheese.getAttribute("aria-expanded")) === "false", 2000));
+      await pickMore(listMenu, /Show all groups$/);
+      ok("stock: the list's ⋯ Show all groups opens every group, checked", (await readMore(listMenu))[0]?.label === "✓ Show all groups" && (await cheese.getAttribute("aria-expanded")) === "true");
+      await pickMore(listMenu, /Show all groups$/);
+      ok("stock: and off again, unchecked", (await readMore(listMenu))[0]?.label === "Show all groups" && (await cheese.getAttribute("aria-expanded")) === "false");
       await cheese.tap(); await until(async () => (await cheese.getAttribute("aria-expanded")) === "true", 2000);
       // A group renamed, then removed (Nov 16, Sam: "remove or rename a category"): its things go with it, and stay.
-      await page.getByLabel("More for the Smoke cheese group").selectOption("rename");
+      await pickMore(page.getByLabel("More for the Smoke cheese group"), "Rename group");
       const rename = page.getByRole("dialog", { name: "Rename group" });
       await rename.getByLabel("Group name").fill("Smoke dairy"); await rename.getByRole("button", { name: "Save" }).tap(); await gone(rename); await idle();
-      ok("stock: a group can be renamed, its things with it", (await page.getByRole("button", { name: "Smoke dairy" }).count()) === 1 && (await page.getByRole("button", { name: "Smoke cheese" }).count()) === 0
+      ok("stock: a group can be renamed, its things with it", (await page.getByRole("button", { name: "Smoke dairy", exact: true }).count()) === 1 && (await page.getByRole("button", { name: "Smoke cheese", exact: true }).count()) === 0
         && (await page.getByRole("group", { name: "Have or need smoke cheddar" }).count()) === 1);
-      await page.getByLabel("More for the Smoke dairy group").selectOption("remove");
+      await pickMore(page.getByLabel("More for the Smoke dairy group"), "Remove group");
       await page.getByRole("dialog", { name: "Remove the Smoke dairy group?" }).getByRole("button", { name: "Remove group" }).tap(); await idle();
-      ok("stock: removing a group asks first and keeps its things on their own", (await page.getByRole("button", { name: "Smoke dairy" }).count()) === 0
+      ok("stock: removing a group asks first and keeps its things on their own", (await page.getByRole("button", { name: "Smoke dairy", exact: true }).count()) === 0
         && (await page.getByRole("group", { name: "Have or need smoke cheddar" }).count()) === 1 && (await page.getByRole("group", { name: "Have or need smoke swiss" }).count()) === 1);
-      await page.getByLabel("More for smoke swiss").selectOption("remove");
+      await pickMore(page.getByLabel("More for smoke swiss"), "Remove from the list");
       await page.getByRole("dialog", { name: "Remove Smoke swiss from the list?" }).getByRole("button", { name: "Remove from the list" }).tap(); await idle();
-      ok("stock: with its group removed, a thing is on its own", (await page.getByRole("button", { name: "Smoke cheese" }).count()) === 0 && (await page.getByRole("group", { name: "Have or need smoke cheddar" }).count()) === 1);
+      ok("stock: with its group removed, a thing is on its own", (await page.getByRole("button", { name: "Smoke cheese", exact: true }).count()) === 0 && (await page.getByRole("group", { name: "Have or need smoke cheddar" }).count()) === 1);
       // A group with no things left stays until Remove group (Sam, Nov 24): Show all groups shows it, its header alone,
       // and Add's group picker lists it.
       await stockField.fill("smoke brie");
@@ -601,23 +622,23 @@ const began = Date.now();
       await page.getByLabel("New group").fill("Smoke empty"); await page.getByLabel("New group").press("Enter");
       await until(async () => (await page.getByLabel("Group", { exact: true }).inputValue()) === "Smoke empty", 2000);
       await page.getByRole("button", { name: "Add", exact: true }).first().tap(); await idle();
-      await page.getByLabel("More for smoke brie").selectOption("remove");
+      await pickMore(page.getByLabel("More for smoke brie"), "Remove from the list");
       await page.getByRole("dialog", { name: "Remove Smoke brie from the list?" }).getByRole("button", { name: "Remove from the list" }).tap(); await idle();
       const emptyGroup = page.locator('[data-group="Smoke empty"]');
       ok("stock: a group whose last thing is removed doesn't show until Show all groups", (await emptyGroup.count()) === 0 && (await page.getByRole("group", { name: "Have or need smoke brie" }).count()) === 0);
-      await listMenu.selectOption("all");
+      await pickMore(listMenu, /Show all groups$/);
       ok("stock: Show all groups shows an emptied group, its header alone", await until(async () => (await emptyGroup.count()) === 1 && (await emptyGroup.locator("[role=group]").count()) === 0, 2000));
       if (process.env.SHOT) { await emptyGroup.scrollIntoViewIfNeeded(); await frames(); await page.screenshot({ path: `${process.env.SHOT}/${tag}-empty-group.png` }); }
       await stockField.fill("smoke camembert");
       const pickerHas = async (name) => (await page.getByLabel("Group", { exact: true }).locator("option").allInnerTexts()).includes(name);
       ok("stock: Add's group picker lists the emptied group", await until(() => pickerHas("Smoke empty"), 2000));
       await stockField.fill("");
-      await page.getByLabel("More for the Smoke empty group").selectOption("remove");
+      await pickMore(page.getByLabel("More for the Smoke empty group"), "Remove group");
       await page.getByRole("dialog", { name: "Remove the Smoke empty group?" }).getByRole("button", { name: "Remove group" }).tap(); await idle();
       await stockField.fill("smoke camembert");
       ok("stock: Remove group takes an empty group off the list and out of the picker", (await emptyGroup.count()) === 0 && !(await pickerHas("Smoke empty")));
       await stockField.fill("");
-      await listMenu.selectOption("all");
+      await pickMore(listMenu, /Show all groups$/);
       await page.screenshot({ path: `${dir}/5-stock-behaviour.png`, fullPage: true });
 
       // Shop (Nov 12): one page grouped by store, with a store filter at the top. What's out in Stock is on the list. Safeway's side is
@@ -642,7 +663,7 @@ const began = Date.now();
         ok("shop: Shop's ⋯ sits above the list, after Check out", Boolean(add && menu && co) && menu.y > add.y + add.height - 2 && menu.x > co.x);
         ok("shop: Check out sits on the left, away from the ⋯ (Nov 17)", Boolean(add && menu && co) && co.x - add.x < 24 && menu.x - (co.x + co.width) > 80);
       }
-      const showCheckedText = async () => (await shopMenu.locator("option[value=checked]").innerText()).trim();
+      const showCheckedText = async () => (await readMore(shopMenu)).find((o) => o.label.endsWith("Show checked"))?.label ?? "";
       const topLine = page.locator("[data-cart-status]").locator("xpath=ancestor::div[1]");
       ok("shop: Show checked in the ⋯ by Add; Check out above the list with no price beside it; Add favorites on that line, a button with no number, nothing beside Safeway's heading", (await page.getByRole("checkbox", { name: "Show checked" }).count()) === 0 && (await showCheckedText()).endsWith("Show checked") && !/\$\d/.test(await topLine.innerText()) && await checkOut.isVisible()
         && (await swGroup.locator("h2 + *").count()) === 0 && (await page.getByRole("button", { name: "Add favorites" }).count()) === 1 && (await page.getByText(/in the cart/).count()) === 0);
@@ -660,7 +681,7 @@ const began = Date.now();
           const r = await page.evaluate(() => {
             const box = (el) => el.getBoundingClientRect(), btns = [...document.querySelectorAll("button")];
             const fav = box(btns.find((x) => x.textContent === "Add favorites")), co = box(btns.find((x) => x.textContent.endsWith("Check out")));
-            const menu = box(document.querySelector("[aria-label='More for Shop']").parentElement), st = document.querySelector("[data-cart-status]");
+            const menu = box(document.querySelector("[aria-label='More for Shop']")), st = document.querySelector("[data-cart-status]");
             const coEl = btns.find((x) => x.textContent.endsWith("Check out")), pic = coEl.querySelector("svg"), picBox = pic && box(pic);
             const mid = (b) => b.top + b.height / 2;
             const ok = Boolean(picBox && picBox.width >= 16 && picBox.left >= co.left) && coEl.scrollWidth <= coEl.clientWidth + 0.5 && co.right <= box(st).left + 0.5 && fav.right <= menu.left + 0.5 && menu.left - fav.right <= 12 && Math.abs(mid(fav) - mid(menu)) <= 1.5 && Math.abs(mid(fav) - mid(co)) <= 1.5
@@ -953,7 +974,7 @@ const began = Date.now();
       ok("list: something added on Shop shows on the List too, Need lit", (await page.getByRole("button", { name: /^Need: smoke basil$/i }).getAttribute("aria-pressed").catch(() => null)) === "true");
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
       // Ordered? asks first; Cancel leaves the list alone.
-      await page.getByLabel("More for Shop").selectOption("bought");
+      await pickMore(page.getByLabel("More for Shop"), "Mark the Safeway cart bought");
       const ordered = page.getByRole("dialog", { name: "Mark the cart bought?" });
       ok("shop: Ordered? asks first", await seen(ordered, 2000));
       await ordered.getByRole("button", { name: "Cancel" }).tap(); await gone(ordered);
@@ -981,12 +1002,12 @@ const began = Date.now();
       await tick("Eggs").tap(); await idle();
       await tick("Coffee").tap(); await idle();
       ok("shop: ticked rows stay, struck through, with Show got on", (await tick("Eggs").getAttribute("aria-checked")) === "true" && (await tick("Coffee").count()) === 1);
-      await shopMenu.selectOption("checked");
+      await pickMore(shopMenu, /Show checked$/);
       ok("shop: Show checked off hides them within 150 ms", await within150(async () => (await page.getByRole("checkbox", { name: /^(Eggs|Coffee)/ }).count()) === 0) && (await tick("Milk").count()) === 1);
       await tabBar.getByRole("button", { name: "List" }).tap(); await idle();
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
       ok("shop: and it stays off on coming back", (await showCheckedText()) === "Show checked" && (await page.getByRole("checkbox", { name: /^(Eggs|Coffee)/ }).count()) === 0);
-      await shopMenu.selectOption("checked");
+      await pickMore(shopMenu, /Show checked$/);
       ok("shop: Show brings them back within 150 ms", await within150(async () => (await tick("Eggs").getAttribute("aria-checked")) === "true" && (await tick("Coffee").count()) === 1));
       // A thing in the cart taken off the list on the List (Sam, Nov 24 night: "isn't removing from list enough signal?"):
       // its cart line comes out too, with no question, so Shop has no loose line. Milk is put back on the list after.
@@ -1141,7 +1162,7 @@ const began = Date.now();
 
       // Adding recipes: Save closes the sheet and the recipe shows at once (one: its page; several: the collection),
       // before the server answers; then it's the saved recipe.
-      await tabBar.getByRole("button", { name: "Recipes" }).tap();
+      await page.locator("header").getByRole("button", { name: "Back to Recipes" }).tap();
       const addRecipes = page.getByRole("dialog", { name: "Add recipe" });
       const typeIn = async (text) => {
         await page.getByRole("button", { name: "Add recipe" }).first().tap();
@@ -1257,8 +1278,9 @@ const began = Date.now();
       const tacos = page.getByRole("button", { name: /^Tacos/ }).first();
       for (const all of await page.getByRole("button", { name: /^All \d+/ }).all()) { if (await tacos.isVisible()) break; await all.tap(); await frames(); }
       await tacos.tap(); await page.getByRole("heading", { name: "Tacos" }).waitFor(); await idle();
-      await settingsHere("a recipe");
+      await settingsHere("a recipe", { tabBar: false });
       await page.screenshot({ path: `${dir}/6-recipe-${tag}.png`, fullPage: true });
+      await page.locator("header").getByRole("button", { name: "Back to Recipes" }).tap();
     }
     ok(`${tag}: no sideways scroll`, (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
 

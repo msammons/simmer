@@ -178,7 +178,7 @@ export function AddMealSheet({ kind, day, plan, recipes, onAdd, onClose }: { kin
         <div role="radiogroup" aria-label="Kind" className="flex flex-wrap gap-2">
           {([["", "All"], ...KIND_ORDER.map((k) => [k, KIND_HEADERS[k]])] as [Kind | "", string][]).map(([k, name]) => (
             <button key={k || "all"} type="button" role="radio" aria-checked={only === k} onClick={() => setOnly(k)}
-              className={`h-9 rounded-full px-4 t-sub font-semibold transition active:scale-95 ${only === k ? "glass-tint text-on-accent" : "bg-sunk text-ink"}`}>{name}</button>
+              className={`relative h-9 rounded-full px-4 t-sub font-semibold transition before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] active:scale-95 ${only === k ? "glass-tint text-on-accent" : "bg-sunk text-ink"}`}>{name}</button>
           ))}
         </div>
         {term || only ? (

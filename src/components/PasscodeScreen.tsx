@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "@/lib/client";
 import { Alert, Brand, Button } from "./ui";
 
@@ -9,6 +9,10 @@ export function PasscodeScreen({ error, onClearError, onDone }: { error: string 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null); // onDone itself failed: said here, never left unhandled
   const shown = error ?? failed;
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (shown) inputRef.current?.blur();
+  }, [shown]);
   return (
     <form
       className="flex min-h-[85dvh] flex-col justify-center gap-8"
@@ -19,12 +23,14 @@ export function PasscodeScreen({ error, onClearError, onDone }: { error: string 
         try { await onDone(code.trim()); } catch (err) { setFailed(errorText(err)); } finally { setBusy(false); }
       }}
     >
-      <div className="flex flex-col items-center gap-4 text-center">
+      <div className="flex flex-col items-center gap-2 text-center">
         <Brand size="md" />
+        <p className="t-sub text-muted">Family meal planner</p>
       </div>
       <div className="space-y-3">
         <input
-          autoFocus
+          ref={inputRef}
+          autoFocus={!shown}
           type="password"
           autoComplete="off"
           value={code}

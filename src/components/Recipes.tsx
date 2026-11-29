@@ -141,7 +141,7 @@ export function RecipeScreen({ r, onBack, backLabel, onEdit, planned, onAddToWee
   const site = (() => { try { return /^https?:\/\//.test(r.source) ? new URL(r.source).hostname.replace(/^www\./, "") : ""; } catch { return ""; } })();
   const link = site ? r.source : "";
   return (
-    <div ref={screen} className="space-y-6">
+    <div ref={screen} className="sm-screen-in space-y-6">
       <TopBar title={r.name} subtitle={[summary(r, true), r.serves && `Serves ${r.serves}`].filter(Boolean).join(" · ")} onBack={onBack} backLabel={backLabel}
         trailing={<IconButton icon="pencil" label="Edit" onClick={onEdit} />} />
       {planned && <p className="t-sub px-1 text-muted">On the plan.</p>}
@@ -158,7 +158,7 @@ export function RecipeScreen({ r, onBack, backLabel, onEdit, planned, onAddToWee
         <Group><Row icon="pencil" title="No ingredients yet" value="Add them" onClick={onEdit} /></Group>
       )}
       {r.steps.length > 0 && (
-        <Group header="Steps">
+        <Group header="Steps" inset>
           {r.steps.map((s, n) => <Row key={n} lead={<span className="t-sub w-6 shrink-0 text-center font-semibold text-muted tabular-nums">{n + 1}</span>} title={<span className="font-normal">{s}</span>} />)}
         </Group>
       )}
@@ -197,10 +197,10 @@ function Editor({ d, onChange }: { d: Draft; onChange: (d: Draft) => void }) {
       </div>
       <Segmented label="Who it's for" value={d.for} onChange={(f) => set({ for: f })} options={[{ value: "everyone", label: "Everyone" }, { value: "kids", label: "Kids" }, { value: "adults", label: "Grown-ups" }]} />
       <Group><Row lead={<Check on={d.makeAhead} />} title="Can be made ahead" role="checkbox" checked={d.makeAhead} onClick={() => set({ makeAhead: !d.makeAhead })} /></Group>
-      <Field label="Ingredients, one per line"><textarea className={`${FIELD} min-h-40`} value={d.ingredients.join("\n")} onChange={(e) => set({ ingredients: e.target.value.split("\n") })} placeholder={"1 lb ground turkey\n1 onion"} /></Field>
-      <Field label="Steps, one per line"><textarea className={`${FIELD} min-h-32`} value={d.steps.join("\n")} onChange={(e) => set({ steps: e.target.value.split("\n") })} placeholder="Optional" /></Field>
+      <Field label="Ingredients, one per line"><textarea className={`${FIELD} min-h-40 resize-none`} value={d.ingredients.join("\n")} onChange={(e) => set({ ingredients: e.target.value.split("\n") })} placeholder={"1 lb ground turkey\n1 onion"} /></Field>
+      <Field label="Steps, one per line"><textarea className={`${FIELD} min-h-32 resize-none`} value={d.steps.join("\n")} onChange={(e) => set({ steps: e.target.value.split("\n") })} placeholder="Optional" /></Field>
       <Field label="Tags"><input className={FIELD} value={d.tags.join(", ")} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trimStart()) })} placeholder="tacos, one-pan" /></Field>
-      <Field label="Notes"><textarea className={`${FIELD} min-h-20`} value={d.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Double the spice for Sam" /></Field>
+      <Field label="Notes"><textarea className={`${FIELD} min-h-20 resize-none`} value={d.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Double the spice for Sam" /></Field>
     </div>
   );
 }
@@ -273,7 +273,7 @@ export function AddRecipesSheet({ recipes, initial, onSave, onClose }: {
   let body: React.ReactNode, footer: React.ReactNode = null;
   if (step.at === "choose") {
     body = (
-      <Group>
+      <Group inset>
         <Row icon="link" title="From a link" onClick={() => setStep({ at: "link" })} />
         <Row icon="camera" title="From a photo" onClick={() => photo.current?.click()} />
         <Row icon="book" title="From my files" onClick={() => files.current?.click()} />
@@ -291,7 +291,7 @@ export function AddRecipesSheet({ recipes, initial, onSave, onClose }: {
   } else if (step.at === "text") {
     body = (
       <Field label="The recipe, or a list of meal ideas">
-        <textarea className={`${FIELD} min-h-56`} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste or type a recipe" />
+        <textarea className={`${FIELD} min-h-56 resize-none`} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste or type a recipe" />
       </Field>
     );
     if (busy) body = <Held groups={[4]} label="Reading the recipe" />;
