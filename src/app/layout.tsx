@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+const appName = process.env.NEXT_PUBLIC_SIMMER_ENV === "dev" ? "Simmer Dev" : "Simmer";
 export const metadata: Metadata = {
-  title: "Simmer",
-  appleWebApp: { capable: true, title: "Simmer", statusBarStyle: "default" },
+  title: appName,
+  appleWebApp: { capable: true, title: appName, statusBarStyle: "default" },
   icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png" }], apple: "/apple-touch-icon.png" },
 };
 

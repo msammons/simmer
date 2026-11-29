@@ -76,8 +76,10 @@ export function Brand({ size = "sm" }: { size?: "sm" | "md" }) {
       <span aria-hidden className={`block shrink-0 overflow-hidden ${s[0]} shadow-[0_4px_14px_color-mix(in_srgb,var(--g2)_30%,transparent)] [&>svg]:size-full [&>svg]:block`} dangerouslySetInnerHTML={{ __html: APP_ICON }} />
       <span className="inline-flex items-center gap-1.5">
         <span className={`font-brand font-extrabold leading-none tracking-[-0.03em] text-ink ${s[1]}`}>Simmer</span>
-        {/* Still being tried out (Sam, Nov 10). */}
-        <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wider text-accent">Alpha</span>
+        {/* Still being tried out (Sam, Nov 10); Preview/dev deployments show DEV so Prod and Dev are unmistakable. */}
+        <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wider text-accent">
+          {process.env.NEXT_PUBLIC_SIMMER_ENV === "dev" ? "Dev" : "Alpha"}
+        </span>
       </span>
     </span>
   );

@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
+  const isDev = process.env.NEXT_PUBLIC_SIMMER_ENV === "dev";
   return {
-    name: "Simmer",
-    short_name: "Simmer",
+    name: isDev ? "Simmer Dev" : "Simmer",
+    short_name: isDev ? "Simmer Dev" : "Simmer",
     start_url: "/",
     display: "standalone",
     background_color: "#FAF6F1",
