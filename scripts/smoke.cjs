@@ -925,6 +925,14 @@ const began = Date.now();
         }
       }
       ok("shop: a Safeway row says its Safeway product and how many under its name", await seen(tick("Milk").getByText(/Lucerne 2% Reduced Fat Milk.* · Need 1 gallon/)));
+      // A product's details (Marcela, Nov 29): from the row's ⋯, the whole name and the picture in a sheet; the row stays as it was.
+      {
+        await pickMore(page.getByRole("button", { name: "More for Milk" }), "Product details");
+        const pd = page.getByRole("dialog", { name: "Product details" });
+        ok("shop: ⋯ Product details opens a sheet with the product's whole name and its picture", await seen(pd.getByRole("heading", { name: "Lucerne 2% Reduced Fat Milk - 1 Gallon" }))
+          && await pd.locator("[data-product-picture]").isVisible());
+        await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
+      }
       ok("shop: a cart thing added on Safeway ends the Safeway group, with its price", (await swGroup.locator("[data-shop-row]").last().innerText()).includes("Sparkling Water"));
       ok("shop: no Done shopping; Show checked starts on (Nov 14)", (await page.getByRole("button", { name: "Done shopping" }).count()) === 0 && (await showCheckedText()) === "✓ Show checked");
       // Add puts the usual in the cart: − n + at once, the helper's answer behind it.
@@ -955,6 +963,12 @@ const began = Date.now();
           const last = await fs.getByText("Safeway Found Thing 12 - 16 Oz").boundingBox(), b = await bar.boundingBox();
           ok("find: scrolled to the end, the bar is still there and the last product sits above it", await inView() && last.y + last.height <= b.y + 1, JSON.stringify([last, b]));
           ok("find: no copy of Next or Skip at the top any more", (await fs.getByRole("button", { name: /^(Skip|Next)/ }).count()) === 1);
+          // A product's picture and name open its details over Find (Marcela, Nov 29); closing them leaves Find as it was.
+          await fs.getByRole("button", { name: "Safeway Found Thing 12 - 16 Oz. Details" }).tap();
+          const pd = page.getByRole("dialog", { name: "Product details" });
+          ok("find: a product's picture and name open its details, the whole name shown", await within150(() => pd.getByRole("heading", { name: "Safeway Found Thing 12 - 16 Oz" }).isVisible()));
+          await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
+          ok("find: closing the details leaves Find open", await fs.isVisible());
           await bar.getByRole("button", { name: "Skip" }).tap();
           ok("find: the next item starts at the top", await until(async () => (await list.evaluate((el) => el.scrollTop)) === 0, 2000));
           await page.keyboard.press("Escape"); await gone(fs);

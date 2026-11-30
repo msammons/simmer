@@ -9,6 +9,7 @@ import { cartRows, heldIds, tiesOf } from "@/lib/stock-rows";
 import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type SafewayOff } from "./Safeway";
 import { Alert, BrandBar, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
+import { ProductSheet, type ProductSeen } from "./Product";
 // Check out isn't loaded on demand (Nov 19): a tap before it arrived opened the sheet late, and it saved only ~3 KB.
 import { CheckoutSheet } from "./Checkout";
 
@@ -55,9 +56,13 @@ function More({ name, options, onPick }: { name: string; options: MoreOption[]; 
   return <MoreMenu label={`More for ${name}`} title={name} options={options} onPick={onPick} />;
 }
 
-/** The ⋯ choices for a list item: pick another Safeway product (when there's one to change), or get it somewhere else. */
-function moreFor(it: Item, inCart: number, canPick: boolean) {
+/**
+ * The ⋯ choices for a list item: its Safeway product's details (Marcela, Nov 29: the whole name, the picture big; the row
+ * itself is the tick, so they're here), pick another Safeway product (when there's one to change), or get it somewhere else.
+ */
+function moreFor(it: Item, inCart: number, canPick: boolean, hasProduct: boolean) {
   return [
+    { value: "details", label: "Product details", off: !hasProduct },
     { value: "pick", label: "Pick another", off: !canPick },
     ...STORES.map((s) => ({ value: s, label: `Get it at ${STORE_NAMES[s]}`, off: s === it.store || inCart > 0 })),
   ];
@@ -162,14 +167,14 @@ const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub 
 /** What a list item's row offers beside its name: − n + (in the cart, or on its way there), Add, Find, or nothing. */
 type Control = "cart" | "wait" | "plus" | "find" | "";
 /** A tap on a row, handed to Shop: tick, a number for − n +, Add, Find (or Pick another), or Get it at another store. */
-type RowTap = { what: "tick" | "plus" | "find" } | { what: "cart" | "wait"; qty: number } | { what: "move"; store: Store };
+type RowTap = { what: "tick" | "plus" | "find" | "details" } | { what: "cart" | "wait"; qty: number } | { what: "move"; store: Store };
 
 /**
  * A list item's row, drawn again only when what it shows changes (a tick redraws its own row, not the list). Everything
  * it gets is plain data and one tap handler that stays the same.
  */
-const ShopItemRow = memo(function ShopItemRow({ it, sub, control, qty, inCart, canPick, onTap }: {
-  it: Item; sub?: string; control: Control; qty: number; inCart: number; canPick: boolean; onTap: (it: Item, tap: RowTap) => void;
+const ShopItemRow = memo(function ShopItemRow({ it, sub, control, qty, inCart, canPick, hasProduct, onTap }: {
+  it: Item; sub?: string; control: Control; qty: number; inCart: number; canPick: boolean; hasProduct: boolean; onTap: (it: Item, tap: RowTap) => void;
 }) {
   const name = cap(it.item);
   const c = control === "cart" || control === "wait" ? <Stepper compact qty={qty} name={name} onChange={(q) => onTap(it, { what: control, qty: q })} />
@@ -178,7 +183,7 @@ const ShopItemRow = memo(function ShopItemRow({ it, sub, control, qty, inCart, c
     : null;
   return (
     <ShopRow title={name} sub={sub} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} control={c}
-      more={<More name={name} options={moreFor(it, inCart, canPick)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : { what: "move", store: v as Store })} />} />
+      more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : { what: "move", store: v as Store })} />} />
   );
 }, sameProps);
 
@@ -192,6 +197,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   useEffect(() => { queueMicrotask(look); }, [look]);
   const [text, setText] = useState("");
   const [finding, setFinding] = useState<string | null>(null); // the Safeway item whose choices are open, by id
+  const [details, setDetails] = useState<ProductSeen | null>(null); // the Safeway product whose details are open
   // Show got (Nov 14): on, ticked things stay, struck through; off, they're hidden. Only the toggle decides; remembered
   // on this phone.
   const [showGot, setShowGotState] = useState(() => store.showGot());
@@ -254,6 +260,11 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     if (t.what === "find") return setFinding(it.id);
     if (t.what === "move") return act.move(it, t.store);
     const f = infos.get(it.id), l = lineOf.get(it.id);
+    if (t.what === "details") {
+      const seen = l ? { id: l.productId, name: l.name, image: l.image, price: l.price } : f?.picked;
+      if (seen) setDetails(seen);
+      return;
+    }
     if (t.what === "cart" && l) void sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, t.qty, l.item || l.name, null, { alt: l.name, on: "cart" });
     else if (t.what === "wait" && f?.picked) void sw.setQty(product(f.picked), t.qty, f.query, f);
     else if (t.what === "plus" && f) addUsual(f);
@@ -281,7 +292,8 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       else if (!it.checked && findable.has(it.id)) control = "find";
     }
     const canPick = it.store === "safeway" && live && findable.has(it.id) && Boolean(f?.picked || l);
-    return <ShopItemRow key={it.id} it={it} sub={sub} control={control} qty={qty} inCart={n} canPick={canPick} onTap={onTap} />;
+    const hasProduct = it.store === "safeway" && Boolean(l || f?.picked);
+    return <ShopItemRow key={it.id} it={it} sub={sub} control={control} qty={qty} inCart={n} canPick={canPick} hasProduct={hasProduct} onTap={onTap} />;
   };
 
   /** The helper's step while Safeway's cart is read (Nov 23), in words; Looking… before its first step and after its
@@ -344,7 +356,8 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               {visible.filter((i) => i.store === s).map(itemRow)}
               {/* Put in the cart on Safeway's own site: in the cart, but not for anything on the list. */}
               {s === "safeway" && loose.map((l) => (
-                <ShopRow key={l.productId} title={l.name} sub={l.price || undefined} more={<More name={l.name} options={[]} onPick={() => {}} />}
+                <ShopRow key={l.productId} title={l.name} sub={l.price || undefined}
+                  more={<More name={l.name} options={[{ value: "details", label: "Product details" }]} onPick={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })} />}
                   control={live && <Stepper compact qty={l.qty} name={l.name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />} />
               ))}
             </Group>
@@ -357,6 +370,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           <FindSheet sw={sw} items={toFind} id={finding} onId={setFinding} onGot={(id) => { const x = items.find((i) => i.id === id); if (x) tickIt(x, true); }} />
         </Sheet>
       )}
+      {details && <ProductSheet p={details} onClose={() => setDetails(null)} />}
       {checkingOut && <CheckoutSheet count={count} total={total} estimate={estimate} onClose={() => { setCheckingOut(false); void sw.refresh(); }} />}
       <ConfirmSheet open={ordering} title="Mark the cart bought?" message="Everything in the cart comes off Shop, as bought." confirm="Mark it bought"
         onConfirm={() => {

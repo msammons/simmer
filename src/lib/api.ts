@@ -55,6 +55,8 @@ export type { Draft, Effort, Ingredient, Recipe };
 import type { NewDish, NewLunch, PlanData } from "./plan";
 import type { CartLine, Pick } from "./safeway";
 export type { CartLine, Pick };
+import type { ProductDetails } from "./product";
+export type { ProductDetails };
 import type { Activity, Job, JobKind } from "./jobs";
 import type { Choices, OrderResult, ReadyView, RunResult, TimesView, Waiting } from "./checkout-run";
 export type { Choices, OrderResult, ReadyView, RunResult, TimesView, Waiting };
@@ -99,6 +101,8 @@ export const api = {
   /** The Google account the helper signs in to Safeway with ("" for none; src/lib/safeway-signin.ts). */
   safewaySignIn: (signal?: AbortSignal) => call<{ account: string }>("/api/safeway/signin", { signal }),
   setSafewaySignIn: (account: string) => call<{ account: string }>("/api/safeway/signin", { method: "POST", body: JSON.stringify({ account }) }),
+  /** A Safeway product's details from its product page (src/lib/product-load.ts); null when there are none. */
+  product: (id: string, signal?: AbortSignal) => call<{ product: ProductDetails | null }>(`/api/safeway/product?id=${encodeURIComponent(id)}`, { signal }),
   checkout: (signal?: AbortSignal) => call<{ settings: CheckoutSettings; server: boolean; faceId: number; adding: { code: string } | null }>("/api/checkout", { signal }),
   /** Face ID for ordering (src/lib/passkeys.ts): start setting it up or a check, then send the phone's answer. */
   // With a phone already set up, setting up needs the token of a request another phone approved (Nov 12).

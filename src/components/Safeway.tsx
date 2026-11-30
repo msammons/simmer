@@ -10,6 +10,7 @@ import { PAGE } from "@/lib/safeway-helper.mjs";
 import { addedFor, askOf, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
 import { stepWords } from "@/lib/steps";
 import { Icon } from "./icons";
+import { ProductSheet, type ProductSeen } from "./Product";
 import { Button, EmptyState, Group, scrollAppTo } from "./ui";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -340,14 +341,30 @@ export function Stepper({ qty, name, off, compact, onChange }: { qty: number; na
   );
 }
 
-function ProductRow({ p, sub, control }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode }) {
+/**
+ * A product's picture and name, as one button that opens its details (Marcela, Nov 29: the whole name, the picture big,
+ * what flavor it is); the row's own control (Add, − n +, Open) stays beside it and never opens them.
+ */
+function ProductOpen({ p, sub, onOpen, tile }: { p: { name: string; image?: string }; sub: React.ReactNode; onOpen?: () => void; tile?: boolean }) {
+  const inner = (
+    <>
+      <ProductImage src={p.image} tile={tile} />
+      <span className="block min-w-0 flex-1">
+        <span className={`block line-clamp-2 t-body${tile ? " min-[640px]:line-clamp-3" : ""}`}>{p.name}</span>
+        <span className="mt-0.5 block t-foot text-muted">{sub}</span>
+      </span>
+    </>
+  );
+  const cls = `flex min-w-0 flex-1 items-center gap-3 text-left${tile ? " min-[640px]:flex-col min-[640px]:items-stretch min-[640px]:gap-2" : ""}`;
+  return onOpen
+    ? <button type="button" onClick={onOpen} aria-label={`${p.name}. Details`} data-product-open className={`${cls} rounded-xl transition active:opacity-60`}>{inner}</button>
+    : <div className={cls}>{inner}</div>;
+}
+
+function ProductRow({ p, sub, control, onOpen }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode; onOpen?: () => void }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3">
-      <ProductImage src={p.image} />
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 t-body">{p.name}</p>
-        <p className="mt-0.5 t-foot text-muted">{sub}</p>
-      </div>
+      <ProductOpen p={p} sub={sub} onOpen={onOpen} />
       {control}
     </div>
   );
@@ -360,14 +377,10 @@ function ProductRow({ p, sub, control }: { p: { name: string; image?: string }; 
 const GRID = "divide-y divide-line overflow-hidden rounded-[1.375rem] bg-card min-[640px]:grid min-[640px]:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] min-[640px]:gap-3 min-[640px]:divide-y-0 min-[640px]:overflow-visible min-[640px]:rounded-none min-[640px]:bg-transparent";
 const TILE = "flex items-center gap-3 px-4 py-3 min-[640px]:flex-col min-[640px]:items-stretch min-[640px]:gap-2 min-[640px]:rounded-[1.375rem] min-[640px]:bg-card min-[640px]:p-3";
 
-function FindProduct({ p, sub, control }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode }) {
+function FindProduct({ p, sub, control, onOpen }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode; onOpen?: () => void }) {
   return (
     <div className={TILE}>
-      <ProductImage src={p.image} tile />
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 t-body min-[640px]:line-clamp-3">{p.name}</p>
-        <p className="mt-0.5 t-foot text-muted">{sub}</p>
-      </div>
+      <ProductOpen p={p} sub={sub} onOpen={onOpen} tile />
       <div className="shrink-0 min-[640px]:flex min-[640px]:justify-center">{control}</div>
     </div>
   );
@@ -390,6 +403,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
   onGot: (id: string) => void;
 }) {
   const it = items[index] ?? null;
+  const [details, setDetails] = useState<ProductSeen | null>(null); // the product whose details are open
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [searches, setSearches] = useState<Record<string, Search>>({});
   const ctl = useRef<AbortController | null>(null);
@@ -507,7 +521,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
           {/* Without the computer: the usual product, and Safeway's own search, to add it there; then tick it off here. */}
           <Group header={`Add it on ${store} instead`} footer={`Opens ${store}. Once it's in the cart there, tap Got it.`}>
             {it.picked && (
-              <ProductRow p={{ name: it.picked.name, image: it.picked.image }} sub={<span className="font-semibold text-accent">Your favorite</span>}
+              <ProductRow p={{ name: it.picked.name, image: it.picked.image }} sub={<span className="font-semibold text-accent">Your favorite</span>} onOpen={() => it.picked && setDetails(it.picked)}
                 control={<a href={productLink(it.picked.id)} target="_blank" rel="noreferrer" className="glass flex h-10 shrink-0 items-center rounded-full px-4 t-sub font-semibold text-accent">Open</a>} />
             )}
             <a href={searchLink(query || it.item)} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3 active:bg-sunk">
@@ -525,7 +539,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
             // For the item showing, unless other words were typed and this is plainly something else.
             const forIt = addedFor(p, it, query);
             return (
-              <FindProduct key={p.id} p={p} sub={<>{p.price}{usual && <span className="font-semibold text-accent">{p.price ? " · " : ""}Your favorite</span>}</>}
+              <FindProduct key={p.id} p={p} onOpen={() => setDetails(p)} sub={<>{p.price}{usual && <span className="font-semibold text-accent">{p.price ? " · " : ""}Your favorite</span>}</>}
                 control={qty > 0
                   ? <Stepper qty={qty} name={p.name} onChange={(n) => sw.setQty(p, n, query, forIt, { on: "cart" })} />
                   : <Button size="md" variant={usual ? "primary" : "secondary"} className="shrink-0 min-[640px]:w-full" disabled={!s.signedIn} onClick={() => sw.setQty(p, 1, query, forIt)}>Add</Button>} />
@@ -553,6 +567,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
               : <button type="button" onClick={() => move(index + 1)} className={`glass ${pill} flex-1 text-accent`}>Skip</button>}
         </div>
       </div>
+      {details && <ProductSheet p={details} onClose={() => setDetails(null)} />}
     </div>
   );
 }
