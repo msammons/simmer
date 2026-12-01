@@ -48,5 +48,5 @@ service-account.json
 public/simmer-helper*.zip
 
 # The helper copies Chrome loads, filled by scripts/release-helper.mjs: Prod's from origin/main, Simmer Dev's from origin/dev
-/extension-prod/
+/extension/
 /extension-dev/
