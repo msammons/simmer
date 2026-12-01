@@ -171,7 +171,7 @@ order Face ID approved, once, when the page says exactly what was approved.
   wait for the push); a search whose panel window has closed uses any window; a failed wake-up subscription is reported
   to Simmer's logs.
 - **Updates itself (26.11.11).** Each check-in, Simmer says which helper it ships. A helper older than that reloads
-  itself once, which picks up the newer files if `node scripts/release-helper.mjs` has already put them in its folder (`extension-prod/` or `extension-dev/`).
+  itself once, which picks up the newer files if `node scripts/release-helper.mjs` has already put them in its folder (`extension/` or `extension-dev/`).
 - **The panel is Simmer.** After the one-time setup (Simmer's address and the household passcode, kept on this computer
   only), the panel shows Simmer itself, opening on Shop. The passcode goes to Simmer by message, never in the address.
   So the computer and the phone are the same experience, and both go through the same jobs.
@@ -192,8 +192,12 @@ switching branches or a half-done edit never reaches a helper in use:
 | Folder | Loaded by | Filled from | Command |
 | --- | --- | --- | --- |
 | `extension-src/` | nobody (edited here) | | |
-| `extension-prod/` | Prod's Chrome profile (the household Safeway account) | origin/main | `node scripts/release-helper.mjs` |
+| `extension/` | Prod's Chrome profile (the household Safeway account) | origin/main | `node scripts/release-helper.mjs` |
 | `extension-dev/` | Simmer Dev's Chrome profile (the Dev Safeway account) | origin/dev | `node scripts/release-helper.mjs dev` |
+
+The Prod copy is the one people use, so it keeps the plain name and shows as Simmer. The command gives the Dev copy's
+manifest the name Simmer Dev and the DEV icon (public/icon-dev-192.png), so the two profiles can't be mixed up in
+Chrome. Only that copy changes; extension-src/ and the checkout fingerprint (a hash of extension-src/) stay as they are.
 
 After a helper change ships, run the command and press reload on Simmer in that profile's `chrome://extensions`.
 Each profile keeps its helper's setup (Simmer's address and passcode) for as long as it loads the same folder. Other
