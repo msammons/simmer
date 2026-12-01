@@ -1,10 +1,11 @@
 import { after } from "next/server";
 import { cancelJob, finishJob, returnJob, helperPush, helperStatus, jobStatus, noteStep, pressJob, waitForJob, JOB_KINDS, queueJob, recentJobs, savePush, takeJob, type Job, type JobKind, HELPER_VERSION } from "@/lib/jobs";
-import { loadSettings, record } from "@/lib/checkout";
+import { record } from "@/lib/checkout";
 import { pushKey, wakeHelper } from "@/lib/push";
 import { PAGE, SETTINGS } from "@/lib/safeway-helper.mjs";
 import { api, body, clean, noStore, refuse } from "@/lib/ops/route";
 import { loadAccount } from "@/lib/safeway-signin";
+import { pickupStore } from "@/lib/pickup-store";
 
 // A job's status can wait for the job to finish (?wait=1, about 20 seconds at most).
 export const maxDuration = 60;
@@ -103,9 +104,10 @@ export const POST = api(async (req) => {
       // `at`: where Simmer would send the push, so a helper whose subscription Chrome dropped (a reload drops it, Nov 12) makes a new one.
       const key = pushKey(), saved = key ? await helperPush() : null, have = saved?.key === key;
       // `version`: the helper this Simmer ships, so a helper whose newer files are already on its computer reloads itself (26.11.11).
-      // `store`: the household's pickup store (learned from checkout), so the helper can switch Safeway to Pickup there
-      // (Sam, Nov 23: "i want this process to be automated"). Never for placing, which doesn't switch (docs/CHECKOUT.md).
-      const store = job && job.kind !== "checkoutPlace" ? (await loadSettings()).store : "";
+      // `store`: the household's pickup store (learned from checkout, else the "Pickup store" tab Dev's clone fills;
+      // src/lib/pickup-store.ts), so the helper can switch Safeway to Pickup there (Sam, Nov 23: "i want this process
+      // to be automated"). Never for placing, which doesn't switch (docs/CHECKOUT.md).
+      const store = job && job.kind !== "checkoutPlace" ? await pickupStore() : "";
       // `google`: the Google account the helper signs in to Safeway with when it finds Safeway signed out (Sam, Nov 24:
       // "Yes build it", then "i want the email to be set in settings"; docs/CHECKOUT.md). Set in Settings (src/lib/
       // safeway-signin.ts), never in this public code; sent with searches, cart reads and Adds only, never checkout. None
