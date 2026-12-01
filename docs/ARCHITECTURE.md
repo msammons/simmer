@@ -307,6 +307,9 @@ Safety that runs on events, never on a schedule, and shows nothing on screen (No
   `${NS}:job-times` (count, median, max, failures by reason, and since Nov 23 the median seconds in each step by kind,
   from each row's `st`, `start` being queued until the first step; the last 500 finished jobs, kept 90 days, written
   by `finishJob`), and whether this checkout's fingerprint (`src/lib/checkout-print.json`) is among the passed test runs.
+  For Dev, pull `--environment=preview --git-branch=dev` and put `SIMMER_DATA_PREFIX=<dev-prefix>` in front: Vercel
+  hides that value, so the pulled file has it empty, and the scripts refuse rather than read the household's data
+  (Dec 1). Every ops script reading a pulled file (`scripts/ops-env.mjs`) does the same.
 - **Backups** (`ops/backup.ts`): New plan, starting the plan over, and Done shopping each keep the tabs as they were
   before the change (read just before it, written once the answer has gone): one key per tab,
   `${NS}:backup:<ISO time>:<tab>`, and an index `${NS}:backup:<ISO time>` written last. The newest 7 are kept, older
