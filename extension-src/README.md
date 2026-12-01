@@ -163,7 +163,7 @@ order Face ID approved, once, when the page says exactly what was approved.
   wait for the push); a search whose panel window has closed uses any window; a failed wake-up subscription is reported
   to Simmer's logs.
 - **Updates itself (26.11.11).** Each check-in, Simmer says which helper it ships. A helper older than that reloads
-  itself once, which picks up the newer files if `node scripts/release-helper.mjs` has already put them in `extension/`.
+  itself once, which picks up the newer files if `node scripts/release-helper.mjs` has already put them in its folder (`extension-prod/` or `extension-dev/`).
 - **The panel is Simmer.** After the one-time setup (Simmer's address and the household passcode, kept on this computer
   only), the panel shows Simmer itself, opening on Shop. The passcode goes to Simmer by message, never in the address.
   So the computer and the phone are the same experience, and both go through the same jobs.
@@ -177,15 +177,23 @@ in her own Chrome, pressing Safeway's own buttons at a person's pace.
 
 ## Where it lives
 
-The code is edited here, in `extension-dev/`. Chrome never loads this folder. On the Safeway computer (Sam's Mac,
-where this repo is checked out) Chrome loads `extension/` next to it: git ignores that folder, and
-`node scripts/release-helper.mjs` fills it with `extension-dev/` as released on origin/main. So switching branches
-or a half-done edit never reaches the helper in use. After a helper change ships, run the script and press reload on
-Simmer in `chrome://extensions`. Other computers use the zip below.
+The code is edited here, in `extension-src/`. Chrome never loads this folder. On the Safeway computer (Sam's Mac,
+where this repo is checked out) Chrome loads a copy next to it, one per Chrome profile. Git ignores both copies, so
+switching branches or a half-done edit never reaches a helper in use:
+
+| Folder | Loaded by | Filled from | Command |
+| --- | --- | --- | --- |
+| `extension-src/` | nobody (edited here) | | |
+| `extension-prod/` | Prod's Chrome profile (the household Safeway account) | origin/main | `node scripts/release-helper.mjs` |
+| `extension-dev/` | Simmer Dev's Chrome profile (the Dev Safeway account) | origin/dev | `node scripts/release-helper.mjs dev` |
+
+After a helper change ships, run the command and press reload on Simmer in that profile's `chrome://extensions`.
+Each profile keeps its helper's setup (Simmer's address and passcode) for as long as it loads the same folder. Other
+computers use the zip below.
 
 ## Installing or updating it (once per computer)
 
-Simmer knows the version it ships (`extension-dev/manifest.json`) and the one that last checked in; when the computer's is
+Simmer knows the version it ships (`extension-src/manifest.json`) and the one that last checked in; when the computer's is
 older, Find and Cart say so and link the zip. Bump the version here whenever the helper's files change: the release date as
 YY.M.D, no leading zeros (26.11.10; a second release that day 26.11.10.1), as every Morales app does since Nov 10.
 

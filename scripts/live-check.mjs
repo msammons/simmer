@@ -1,7 +1,7 @@
 // A read-only check of the helper on the real safeway.com, run by hand before a helper release (never scheduled):
 //   node scripts/live-check.mjs [words to search] | pbcopy
 // It prints a few lines to paste into the helper's own console on the Safeway computer, where Chrome is signed in to
-// Safeway (steps in extension-dev/README.md, "Before a release: the live check"). Pasted there, they open one
+// Safeway (steps in extension-src/README.md, "Before a release: the live check"). Pasted there, they open one
 // Safeway tab behind, load one search and then the cart page, read each with the helper's own page reading (page.js,
 // as released in that Chrome) and Simmer's page details, say whether they read right, and close the tab.
 //

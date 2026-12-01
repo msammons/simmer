@@ -14,7 +14,7 @@ describe("the helper's checkout fingerprint", () => {
     const a = withoutVersion(JSON.stringify({ version: "26.11.19", permissions: ["tabs"] }));
     expect(a).toBe(withoutVersion(JSON.stringify({ version: "26.12.1", permissions: ["tabs"] })));
     expect(a).not.toBe(withoutVersion(JSON.stringify({ version: "26.11.19", permissions: ["tabs", "cookies"] })));
-    expect(covered().find(([n]: string[]) => n === "extension-dev/manifest.json")![1]).not.toContain('"version"');
+    expect(covered().find(([n]: string[]) => n === "extension-src/manifest.json")![1]).not.toContain('"version"');
   });
 
   it("marks only whole marker lines, and stops on nested, unclosed or stray markers", () => {
@@ -28,7 +28,7 @@ describe("the helper's checkout fingerprint", () => {
 
   // What each marked part may hold (outside review, Nov 18): if a part grows over code checkout runs, this fails.
   it("keeps only searching and the Purchases page out, in safeway.js: whole functions, nothing run at load", () => {
-    const ps = parts("extension-dev/safeway.js");
+    const ps = parts("extension-src/safeway.js");
     expect(ps).toHaveLength(2);
     expect(ps.map((p) => [...p.matchAll(/^async function (\w+)\(/gm)].map((m) => m[1]))).toEqual([["searchHere"], ["readOrders"]]);
     for (const p of ps) {
@@ -39,8 +39,8 @@ describe("the helper's checkout fingerprint", () => {
   });
 
   it("keeps only quantities, snapshots, the Purchases page and samples out, in page.js, after every checkout action", () => {
-    const file = covered().find(([n]) => n === "extension-dev/page.js")![1];
-    const ps = parts("extension-dev/page.js");
+    const file = covered().find(([n]) => n === "extension-src/page.js")![1];
+    const ps = parts("extension-src/page.js");
     expect(ps).toHaveLength(2);
     const allowed = ["setQty", "snapshot", "orders", "sample"];
     expect(ps.flatMap((p) => [...p.matchAll(/action === "(\w+)"/g)].map((m) => m[1]))).toEqual(allowed);

@@ -7,7 +7,7 @@ import { LOOKING, STEP_WORDS, WAIT_WORDS, cartReadWords, stepWords, waitWords, t
 
 /** Every step key the helper sends (read from its source, never changed here). */
 const helperSteps = (): string[] => {
-  const src = readFileSync(new URL("../../extension-dev/safeway.js", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../extension-src/safeway.js", import.meta.url), "utf8");
   const keys = new Set<string>();
   for (const m of src.matchAll(/\bstep\(([^)]*)\)/g)) for (const k of m[1].matchAll(/"([a-z][a-z-]*)"/g)) keys.add(k[1]);
   return [...keys];
