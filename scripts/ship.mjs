@@ -6,7 +6,7 @@
 //    yet is never done), and stops on a failure;
 // 3. merges with a merge commit (no squash, no admin override), then checks out main and pulls it (fast-forward only);
 // 4. waits for Vercel's production deployment of that commit to be Ready;
-// 5. if the helper's version in extension-src/ differs from extension-prod/'s, runs scripts/release-helper.mjs.
+// 5. if the helper's version in extension-src/ differs from extension/'s (Prod's loaded copy), runs scripts/release-helper.mjs.
 // A CI script, so it waits by asking again every few seconds, with a limit for each wait.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -99,7 +99,7 @@ try {
 
   await step("Helper", () => {
     const version = (dir) => { try { return JSON.parse(readFileSync(`${ROOT}${dir}/manifest.json`, "utf8")).version; } catch { return ""; } };
-    const working = version("extension-src"), released = version("extension-prod");
+    const working = version("extension-src"), released = version("extension");
     if (working === released) return `unchanged (${released})`;
     execFileSync("node", ["scripts/release-helper.mjs"], { cwd: ROOT, stdio: "inherit" });
     return `released ${working} (was ${released || "none"}); press reload on Simmer in Prod's chrome://extensions`;
