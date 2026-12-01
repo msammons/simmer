@@ -1,4 +1,4 @@
-// Small jobs for the Safeway helper (extension-dev/), queued by Simmer and done by the helper in Chrome on a computer:
+// Small jobs for the Safeway helper (extension-src/), queued by Simmer and done by the helper in Chrome on a computer:
 // search Safeway, set a product's quantity in the cart, read the cart, or go through checkout. Simmer queues a job and
 // pushes the helper a wake-up (push.ts); the helper asks for the oldest waiting job, does it, and reports back, until
 // none are left. The phone and the panel at the computer use the same path, so they behave the same.
@@ -9,7 +9,7 @@
 // read, in one step (kv.ts swap), and two sorted sets index them: every job by when it was queued (the panel's log),
 // and the ones still open (the queue).
 import { NS } from "./store";
-import manifest from "../../extension-dev/manifest.json";
+import manifest from "../../extension-src/manifest.json";
 import { clearCart, loadCart, matchCart, savePick, setCartLine, setCartLines } from "./safeway";
 import { imageFor, orderSince } from "./safeway-helper.mjs";
 import { doneShopping } from "./groceries";
@@ -206,7 +206,7 @@ export async function cartChanging(): Promise<boolean> {
   return open.some((j) => j.kind === "setQty" && !overdue(j, q));
 }
 
-/** The helper's version as this Simmer ships it (extension-dev/manifest.json). */
+/** The helper's version as this Simmer ships it (extension-src/manifest.json). */
 export const HELPER_VERSION: string = manifest.version;
 const parts = (v: string) => v.split(".").map((n) => Number(n) || 0);
 /** Whether version `have` is older than `want`, every part compared: 26.11.10.1 (a second release that day) is newer than 26.11.10. */
