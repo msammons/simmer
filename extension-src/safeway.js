@@ -156,7 +156,9 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
         if (!switched && page.store) { switched = true; const p = await choosePickup(tabId, page); if (p.ok) { i = -1; continue; } pickup = p.why; }
         return { ...gaveUp.last, products: [], signedIn: false, away: true, noPickup: true, ...(pickup && { pickup }) };
       }
-      lastSeen = { why: seenWords(gaveUp), in: gaveUp.last.signedIn === true && Boolean(page.session) && same(s?.user, page.session.customer) };
+      // Looked signed in: no Sign In, the note says a signed-in customer, and no Session Expired box showing (review).
+      const expired = Boolean(page.addProblem?.signedOut) && new RegExp(page.addProblem.signedOut, "i").test(gaveUp.seen?.box ?? "");
+      lastSeen = { why: seenWords(gaveUp), in: gaveUp.last.signedIn === true && Boolean(page.session) && same(s?.user, page.session.customer) && !expired };
       return null;
     }
     if (r || !(await movedOff(tabId, url))) return r;

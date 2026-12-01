@@ -545,6 +545,25 @@ describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be 
     expect(world.shop.presses).toEqual({});
   });
 
+  it("that page showing Session Expired: \"didn't load\", never taken as signed in (review)", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cartStuck = "expired";
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: false, error: "not-loaded" });
+    expect(r.looked).toBeUndefined();
+    expect(r.why).toContain("Session Expired");
+  });
+
+  it("placing on that page never switches: stops \"no pickup chosen\", nothing pressed (review)", async () => {
+    world.note({ userType: "C", preference: "" });
+    world.shop.cartStuck = true;
+    world.shop.box = { selected: "" };
+    world.shop.cart = { "960001": 1 };
+    const r = await runS("checkoutPlace", { windowId: "w1", expect: { cart: "960001x1" } });
+    expect(r.result?.stopped ?? r.error).toBe("no pickup chosen");
+    expect(Object.keys(world.shop.presses).filter((k) => k !== "close")).toEqual([]);
+  });
+
   it("no store known (Simmer sent none): no switch, said as before", async () => {
     noPickupNow();
     expect((await run("cart")).result.noPickup).toBe(true);

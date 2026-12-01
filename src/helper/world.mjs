@@ -384,7 +384,7 @@ function serve(u) {
   }
   // `cartStuck` (Dec 1, a new Dev account): the cart's address stays put, signed in, and shows only a Delivery-or-Pickup
   // box: no products, no "cart is empty", no Sign In. Choosing Pickup at a store clears it.
-  if (p === "/erums/cart" && shop.cartStuck) return { html: `${bar(shop, true, "/erums/cart")}<main><div role="dialog" aria-modal="true"><h2>Please select Delivery or Pickup</h2></div></main>` };
+  if (p === "/erums/cart" && shop.cartStuck) return { html: `${bar(shop, true, "/erums/cart")}<main><div role="dialog" aria-modal="true"><h2>${shop.cartStuck === "expired" ? "Session Expired</h2><p>Your session is expired. Please sign in to continue." : "Please select Delivery or Pickup"}</h2></div></main>` };
   if (p === "/erums/cart") return cartPage(shop);
   if (p === "/erums/checkout") return shop.checkoutFor === "pickup" ? pickupCheckout(shop) : deliveryCheckout(shop);
   if (p === PAGE.orders.path) return ordersPage(shop);

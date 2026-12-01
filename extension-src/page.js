@@ -549,11 +549,11 @@ export async function safewayPage(action, arg, P) {
     // A page that never showed products, "none" or a held sign-out (Dec 1: a new Dev account's cart page read nothing
     // the watch knew, three times, and the record said only "didn't load"): what it showed when the watch gave up, for
     // the helper to judge by Safeway's session note and to keep in the job's record. Under `last`, never `page`, so it's
-    // never taken for a page that loaded. Reads only.
+    // never taken for a page that loaded. Words only from the page's main part (the header can hold a name). Reads only.
     if (!v && arg?.until === "products") {
       const words = (el) => (el?.innerText ?? "").replace(/\s+/g, " ").trim();
       const box = deepAll(document, "[role=dialog], [aria-modal=true]").filter(visible).map(words).filter(Boolean)[0] ?? "";
-      return { ok: false, last: readPage(), seen: { path: location.pathname, title: document.title.slice(0, 60), box: box.slice(0, 100), text: words(document.querySelector("main") ?? document.body).slice(0, 120) } };
+      return { ok: false, last: readPage(), seen: { path: location.pathname, title: document.title.slice(0, 60), box: box.slice(0, 100), text: words(document.querySelector("main")).slice(0, 120) } };
     }
     return v && typeof v === "object" ? v : { ok: Boolean(v) };
   }
