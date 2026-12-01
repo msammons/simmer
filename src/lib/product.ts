@@ -14,6 +14,12 @@ export type ProductDetails = {
   size: string;
   /** Safeway's price at its default store ("$10.99"), shown only when Simmer has no price of its own. */
   price: string;
+  /** What it costs by the unit, when Safeway says ("$7.33 / dozen", "$0.31 / oz"). */
+  unitPrice: string;
+  /** Where Safeway shelves it ("Dairy, Eggs & Cheese › Eggs"). */
+  aisle: string;
+  /** Shoppers' stars out of 5 and how many rated it, or null. */
+  rating: { stars: number; count: number } | null;
   /** Flavor, Type, Size… as Safeway names them ({ name: "Flavor", value: "Strawberry" }). */
   variants: { name: string; value: string }[];
   /** Organic, Vegetarian, Gluten Free… */
@@ -107,8 +113,15 @@ function nutritionOf(panels: unknown): Nutrition | null {
 }
 
 /** Safeway's own heading for a part, or a plainer one ("productAttributes" is a code, not a heading). */
-const HEADINGS: Record<string, string> = { productattributes: "", "product details": "Product details", "manufacturer/distributor": "Made by" };
+// The maker's address and phone are left out (Matt, Dec 1: "too much disclaimer text").
+const HEADINGS: Record<string, string> = { productattributes: "", "product details": "Product details", "manufacturer/distributor": "" };
 const heading = (h: string) => { const k = h.toLowerCase(); return k in HEADINGS ? HEADINGS[k] : /^[a-z]+[A-Z]/.test(h) ? "" : h; };
+
+/** "$7.33 / dozen" from Safeway's price per unit and its unit ("DOZEN", "OZ", "LB", "EACH"); "" when either is missing. */
+export function unitPriceOf(per: unknown, unit: unknown): string {
+  const m = money(per), u = str(unit, 20).toLowerCase();
+  return m && u ? `${m} / ${u === "each" || u === "ea" ? "each" : u}` : "";
+}
 
 function fromData(r: Any, id: string): ProductDetails | null {
   const doc: Any = arr(r?.catalog?.response?.docs).find((d: Any) => str(d?.pid ?? d?.id, 20) === id) ?? arr(r?.catalog?.response?.docs)[0];
@@ -126,9 +139,14 @@ function fromData(r: Any, id: string): ProductDetails | null {
   const label: Any = arr(doc.labels)[0];
   const variants = arr(doc.variantDetails).map((v: Any) => ({ name: str(v?.variantName, 40), value: str(v?.variantValue, 120) })).filter((v) => v.name && v.value);
   const size = str(label?.accessibilityText, 60) || str(label?.labelName, 60) || variants.find((v) => /^size$/i.test(v.name))?.value || "";
+  const rated: Any = arr(r?.reviewrating?.summary)[0];
+  const stars = Number(rated?.avgRating), count = Number(rated?.reviewCount);
   const pictures = arr(r?.images?.items).map((p: Any) => str(p?.image, 60)).filter((p) => /^[A-Za-z0-9_-]+$/.test(p)).slice(0, 12);
   return {
     id, name, size, price: money(doc.price),
+    unitPrice: unitPriceOf(doc.pricePer, doc.unitQuantity),
+    aisle: [str(doc.departmentName, 60), str(doc.shelfName, 60)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" › "),
+    rating: stars > 0 && stars <= 5 && count > 0 ? { stars: Math.round(stars * 10) / 10, count: Math.round(count) } : null,
     variants: variants.filter((v) => !(size && /^size$/i.test(v.name))), // the size is said once
     tags: [...new Set(arr(detail.healthClaimsAndAllergens).map((h: Any) => str(h?.name, 40)).filter(Boolean))].slice(0, 12),
     sections,
@@ -147,7 +165,7 @@ function fromSummary(html: string, id: string): ProductDetails | null {
     if (!name) continue;
     const description = str(j.description, 3000);
     return {
-      id, name, size: "", price: money(j.offers?.price), variants: [], tags: [],
+      id, name, size: "", price: money(j.offers?.price), unitPrice: "", aisle: "", rating: null, variants: [], tags: [],
       sections: description && description !== name ? [{ title: "Description", text: description }] : [],
       nutrition: null, pictures: [id],
     };

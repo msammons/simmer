@@ -3,12 +3,12 @@
 // would also like to click on the image and see it big so I can read the info. Like what flavor of yogurt"). The whole
 // name is the sheet's title and the picture is big under it, both at once; the picture zooms in place (a tap, or two
 // fingers) so a label's small print can be read, and Safeway's other pictures of it (the back, the nutrition label) are
-// a tap away. Below: size, flavor or type, description, ingredients, nutrition and the rest of what Safeway's page says
+// a tap away. Below: price, size, price by the unit, stars, aisle, flavor or type, description, ingredients and nutrition from
+// Safeway's page, all in the app (Matt, Dec 1: no link out to Safeway, and no extra notes)
 // (lib/product.ts), loaded when the sheet opens and kept, so the next open is instant.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, AuthError, type ProductDetails } from "@/lib/client";
-import { PAGE } from "@/lib/safeway-helper.mjs";
 import { bigPicture, pictureFor } from "@/lib/product";
 import { Icon } from "./icons";
 import { Button, Group, Sheet } from "./ui";
@@ -29,7 +29,6 @@ function read(id: string): Promise<ProductDetails | null> {
   return r;
 }
 
-const productLink = (id: string) => `${PAGE.site}${PAGE.productPath.replace("{id}", id)}`;
 const ZOOM = 2.5, MOST = 5;
 
 /**
@@ -172,7 +171,6 @@ export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => vo
       <div className="space-y-5 pb-2" data-product-details>
         <div className="space-y-2">
           <ZoomPicture key={big} src={big} small={pic >= 0 ? pictureFor(pictures[pic], 400) : small} alt={name} />
-          <p className="text-center t-foot text-muted">Tap the picture to zoom in. Pinch to zoom more.</p>
           {pictures.length > 1 && (
             <div data-noswipe className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="More pictures">
               {pictures.map((name2, i) => {
@@ -188,9 +186,17 @@ export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => vo
             </div>
           )}
         </div>
-        {(facts || d?.variants.length || d?.tags.length) ? (
+        {(facts || d?.unitPrice || d?.rating || d?.aisle || d?.variants.length || d?.tags.length) ? (
           <div className="space-y-2 px-1">
             {facts && <p className="t-headline">{facts}</p>}
+            {(d?.unitPrice || d?.rating) && (
+              <p className="t-sub text-muted">
+                {d.unitPrice}
+                {d.unitPrice && d.rating && " · "}
+                {d.rating && <span aria-label={`${d.rating.stars} out of 5 stars from ${d.rating.count} shoppers`}><span className="text-accent">★</span> {d.rating.stars} ({d.rating.count.toLocaleString("en-US")})</span>}
+              </p>
+            )}
+            {d?.aisle && <p className="t-body"><span className="text-muted">Aisle: </span>{d.aisle}</p>}
             {d?.variants.map((v) => <p key={v.name} className="t-body"><span className="text-muted">{v.name}: </span>{v.value}</p>)}
             {d && d.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -216,10 +222,6 @@ export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => vo
             <Button variant="secondary" size="md" onClick={() => { setFailed(false); setTries((n) => n + 1); }}>Try again</Button>
           </div>
         )}
-        {has && !d && <p className="px-1 text-center t-sub text-muted">Safeway has no more details for this one.</p>}
-        <a href={productLink(p.id)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-1 t-sub font-semibold text-accent">
-          See it on Safeway<Icon name="external" className="size-4" strokeWidth={2.2} />
-        </a>
       </div>
     </Sheet>,
     document.body,

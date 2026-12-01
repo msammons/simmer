@@ -7,7 +7,8 @@ import { PAGE } from "./safeway-helper.mjs";
 import { NS } from "./store/tabs";
 import { productId, readProductPage, type ProductDetails } from "./product";
 
-const KEY = `${NS}:product:`;
+// v2 (Dec 1): unit price, aisle and stars added, the maker's address dropped; details kept before then are read afresh.
+const KEY = `${NS}:product2:`;
 const KEEP_S = 14 * 24 * 3600; // a product's details hardly change; two weeks, then read afresh
 const MISS_S = 3600;
 /** Where Safeway lists one product; it sends the page on to the product's own address, which is followed. */

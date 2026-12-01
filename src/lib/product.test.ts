@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resetKv } from "./kv";
-import { bigPicture, pictureFor, plain, productId, readProductPage } from "./product";
+import { bigPicture, pictureFor, plain, productId, readProductPage, unitPriceOf } from "./product";
 import { loadProduct, pageOf } from "./product-load";
 
 // What Safeway's product page carries, cut down from a real one (O Organics eggs, Nov 30): its data is streamed in
@@ -8,6 +8,7 @@ import { loadProduct, pageOf } from "./product-load";
 const data = {
   catalog: { response: { docs: [{
     name: "O Organics Organic Eggs Large Brown - 18 Count", pid: "960096423", id: "960096423", price: 10.99,
+    pricePer: 7.33, unitQuantity: "DOZEN", departmentName: "Dairy, Eggs & Cheese", shelfName: "Eggs",
     productDetail: {
       details: [
         { header: "Ingredients", value: "Eggs" },
@@ -30,6 +31,7 @@ const data = {
     ],
     nutrient: [{ nutritionName: "Iron", uom: "mg", percentage: "4" }],
   } }],
+  reviewrating: { summary: [{ avgRating: "4.8", reviewCount: "362" }] },
   images: { items: [{ image: "960096423-C1N1" }, { image: "960096423-A7N1" }, { image: "bad name<" }] },
 };
 
@@ -48,7 +50,10 @@ describe("readProductPage", () => {
     expect(p.price).toBe("$10.99");
     expect(p.variants).toEqual([{ name: "Type", value: "Organic Brown" }]); // the size is said once
     expect(p.tags).toEqual(["Organic", "Vegetarian"]);
-    expect(p.sections.map((s) => s.title)).toEqual(["Description", "Ingredients", "Product details", "Directions", "Made by"]);
+    expect(p.unitPrice).toBe("$7.33 / dozen");
+    expect(p.aisle).toBe("Dairy, Eggs & Cheese › Eggs");
+    expect(p.rating).toEqual({ stars: 4.8, count: 362 });
+    expect(p.sections.map((s) => s.title)).toEqual(["Description", "Ingredients", "Product details", "Directions"]);
     expect(p.sections[0].text).toBe("O Organics features more than 1,500 products.\nNon-GMO");
     expect(p.sections[2].text).toBe('USDA Organic. Cage free*. {braces} and "quotes".');
     expect(p.sections[3].text).toBe("Keep refrigerated.\nCook until firm.");
@@ -79,7 +84,16 @@ describe("readProductPage", () => {
 
   it("keeps a product with no nutrition or pictures", () => {
     const bare = { catalog: { response: { docs: [{ name: "Paper towels", pid: "555555" }] } } };
-    expect(readProductPage(page(bare), "555555")).toMatchObject({ name: "Paper towels", nutrition: null, pictures: ["555555"], sections: [], variants: [], size: "" });
+    expect(readProductPage(page(bare), "555555")).toMatchObject({ name: "Paper towels", nutrition: null, pictures: ["555555"], sections: [], variants: [], size: "", unitPrice: "", aisle: "", rating: null });
+  });
+});
+
+describe("unitPriceOf", () => {
+  it("says the price by the unit, or nothing", () => {
+    expect(unitPriceOf(0.31, "OZ")).toBe("$0.31 / oz");
+    expect(unitPriceOf("2.5", "EACH")).toBe("$2.50 / each");
+    expect(unitPriceOf(0, "OZ")).toBe("");
+    expect(unitPriceOf(1.2, "")).toBe("");
   });
 });
 

@@ -137,9 +137,10 @@ the whole name, the picture big enough to read, what flavor it is) open from a S
 only the check ticks a row, Matt, Dec 1: "only tapping the check mark should check it"; a row with no Safeway product
 has nothing to open, and Shop rows have no pictures) and from a product's picture or name in Find (`Product.tsx`):
 the whole name as the title, the picture under it (1200 wide from Safeway's picture server, zooming in place by a tap
-or two fingers, the page never zooming), Safeway's other pictures of it, then size, flavor or type, description,
-ingredients, nutrition and the rest. The server reads them from Safeway's public product page, no sign-in and no helper
-(`lib/product.ts`, `lib/product-load.ts`, `/api/safeway/product`), keeps them two weeks under `${NS}:product:<id>` (a
+or two fingers, the page never zooming), Safeway's other pictures of it, then price and size, price by the unit,
+shoppers' stars, aisle, flavor or type, description, ingredients, directions, warnings and nutrition, all in the app (Matt,
+Dec 1: no link out to Safeway, no zoom hint, no maker's address: "too much disclaimer text"). The server reads them from Safeway's public product page, no sign-in and no helper
+(`lib/product.ts`, `lib/product-load.ts`, `/api/safeway/product`), keeps them two weeks under `${NS}:product2:<id>` (a
 page that didn't come back, an hour), and the app keeps them while it's open. Check out always reads "Check out", its state
 shown by colour only (Sam, Nov 24); what's going on is said in the status line beside it, in place, so the line never
 moves ("Changing the cart…" while changes are on their way to Safeway, Nov 24, with an empty cart too: the first thing going
