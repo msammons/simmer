@@ -137,7 +137,7 @@ function fromData(r: Any, id: string): ProductDetails | null {
     if (title && text && !sections.some((s) => s.title === title)) sections.push({ title, text });
   }
   const label: Any = arr(doc.labels)[0];
-  const variants = arr(doc.variantDetails).map((v: Any) => ({ name: str(v?.variantName, 40), value: str(v?.variantValue, 120) })).filter((v) => v.name && v.value);
+  const variants = arr(doc.variantDetails).slice(0, 12).map((v: Any) => ({ name: str(v?.variantName, 40), value: str(v?.variantValue, 120) })).filter((v) => v.name && v.value);
   const size = str(label?.accessibilityText, 60) || str(label?.labelName, 60) || variants.find((v) => /^size$/i.test(v.name))?.value || "";
   const rated: Any = arr(r?.reviewrating?.summary)[0];
   const stars = Number(rated?.avgRating), count = Number(rated?.reviewCount);
@@ -149,7 +149,7 @@ function fromData(r: Any, id: string): ProductDetails | null {
     rating: stars > 0 && stars <= 5 && count > 0 ? { stars: Math.round(stars * 10) / 10, count: Math.round(count) } : null,
     variants: variants.filter((v) => !(size && /^size$/i.test(v.name))), // the size is said once
     tags: [...new Set(arr(detail.healthClaimsAndAllergens).map((h: Any) => str(h?.name, 40)).filter(Boolean))].slice(0, 12),
-    sections,
+    sections: sections.slice(0, 12),
     nutrition: nutritionOf(r?.nutritionPanels),
     pictures: pictures.length ? pictures : [id],
   };

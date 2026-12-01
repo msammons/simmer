@@ -100,7 +100,8 @@ export function useSafeway() {
    * on another job, this one waits behind it and the app keeps following. Ten minutes is only a backstop.
    * `onStep` (Nov 23): hears the helper's step each time it changes (the server answers then too, so no timer).
    */
-  const run = useCallback(async (kind: JobKind, args: Record<string, unknown>, signal?: AbortSignal, onStep?: (step: string | undefined) => void): Promise<JobOutcome> => {
+  // `quiet` (review, Dec 1): a details read that isn't answered says so in its own sheet and leaves Shop as it is.
+  const run = useCallback(async (kind: JobKind, args: Record<string, unknown>, signal?: AbortSignal, onStep?: (step: string | undefined) => void, quiet = false): Promise<JobOutcome> => {
     if (signal?.aborted || !isAlive(life)) return { ok: false, problem: "" };
     let job: Job;
     try {
@@ -116,7 +117,7 @@ export function useSafeway() {
         if (s.job.status === "failed") {
           const error = String(s.job.result?.error ?? "");
           // The helper didn't pick it up: Safeway works as a checklist for the rest of this visit (no timer watches it).
-          if (error === "not-answering" || error === "stuck") setAway(true);
+          if ((error === "not-answering" || error === "stuck") && !quiet) setAway(true);
           return { ok: false, problem: error === "cancelled" ? "" : problemText(error) };
         }
         if ((s.job.stepAt ?? "") !== since) { since = s.job.stepAt ?? ""; onStep?.(s.job.step); }

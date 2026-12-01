@@ -453,7 +453,11 @@ export async function takeJob(version: string, panel: boolean, asker: { helper: 
     if (j.status === "waiting") waiting.push(o);
   }
   waiting.sort((a, b) => a.job.created.localeCompare(b.job.created) || a.job.id.localeCompare(b.job.id));
+  // A product's details wait while any checkout job is open (review, Dec 1): one handed out first would spend the
+  // placing deadline's seconds on a read.
+  const checkingOut = open.some((o) => o.job.kind.startsWith("checkout"));
   for (const w of waiting) {
+    if (w.job.kind === "product" && checkingOut) continue;
     // Test runs and placing only by the helper Simmer ships (Nov 19, review): an older one never asks "may I press?".
     if ((w.job.kind === "checkoutPlace" || w.job.kind === "checkoutDry") && version !== HELPER_VERSION) continue;
     // A placing job is also claimed under its own key first (outside review, Nov 14), which stays even if it's handed back.

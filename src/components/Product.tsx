@@ -32,7 +32,7 @@ function read(id: string, run: Safeway["run"], onStep: (step: string | undefined
     r = (async () => {
       const k = await api.product(id);
       if (k.kept) return k.product;
-      const got = await run("product", { productId: id }, undefined, onStep);
+      const got = await run("product", { productId: id }, undefined, onStep, true);
       if (!got.ok) throw new Error(got.problem || "not read");
       return (got.result.product as ProductDetails | null | undefined) ?? null;
     })().then((p) => { known.set(id, p); return p; }).finally(() => reading.delete(id));

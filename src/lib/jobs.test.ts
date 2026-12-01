@@ -9,6 +9,18 @@ const milk = { productId: "960001", query: "milk", name: "Lucerne Milk 2% - 1/2 
 describe("jobs for the Safeway helper", () => {
   beforeEach(() => { resetJobs(); resetSafeway(); resetKv(); });
 
+  it("holds a product's details read while a checkout job is open, and keeps what it read (Dec 1)", async () => {
+    const product = await queueJob("product", { productId: "960096423" });
+    const look = await queueJob("checkoutLook", {});
+    expect((await takeJob(HELPER_VERSION, true))?.id).toBe(look.id);
+    expect(await takeJob(HELPER_VERSION, true)).toBeNull();
+    await finishJob(look.id, true, { pages: [] });
+    expect((await takeJob(HELPER_VERSION, true))?.id).toBe(product.id);
+    const pdp = JSON.stringify({ catalog: { response: { docs: [{ name: "O Organics Eggs - 18 Count", pid: "960096423", pricePer: 7.33, unitQuantity: "DOZEN" }] } } });
+    const done = await finishJob(product.id, true, { pdp, summary: "" });
+    expect(done?.result).toMatchObject({ product: { name: "O Organics Eggs - 18 Count", unitPrice: "$7.33 / dozen" } });
+  });
+
   it("knows when a cart change is still on its way, so checking out waits (Nov 16)", async () => {
     expect(await cartChanging()).toBe(false);
     const j = await queueJob("setQty", { productId: "1", qty: 2 });

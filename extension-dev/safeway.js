@@ -298,10 +298,15 @@ async function readProduct(tabId, page, args) {
   const id = String(args?.productId ?? "");
   if (!/^\d{4,15}$/.test(id) || !page?.site || !page.productPath) return { ok: false, error: "failed" };
   step("product");
-  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  // A Safeway tab just opened for this has no address for a moment (review, Dec 1): watched for it, up to 10 s.
+  const site = new URL(page.site).origin;
   let here = "";
-  try { here = new URL(tab?.url ?? "").origin; } catch { /* no address yet */ }
-  if (here !== new URL(page.site).origin) return { ok: false, error: "not-loaded", why: "the Safeway tab isn't on Safeway" };
+  for (let i = 0; i < 40 && here !== site; i++) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    try { here = new URL(tab?.url ?? "").origin; } catch { here = ""; }
+    if (here !== site) await sleep(250);
+  }
+  if (here !== site) return { ok: false, error: "not-loaded", why: "the Safeway tab isn't on Safeway" };
   const path = page.productPath.replace("{id}", id);
   const run = chrome.scripting.executeScript({
     target: { tabId },
