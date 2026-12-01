@@ -127,7 +127,7 @@ export const POST = api(async (req) => {
     }
     case "done": case "failed": {
       // A failure keeps the helper's reason (Nov 14: a Get ready came back only "failed"), for reading back.
-      const result = b.result && typeof b.result === "object" ? b.result : { error: text(b.error, 40), ...(text(b.why, 300) && { why: text(b.why, 300) }) };
+      const result = b.result && typeof b.result === "object" ? b.result : { error: text(b.error, 40), ...(text(b.why, 300) && { why: text(b.why, 300) }), ...(b.looked === "in" && { looked: "in" }) };
       const job = await finishJob(text(b.id, 40), b.op === "done", result);
       // A placing report for a job Simmer doesn't have (Nov 19, review: one from before a release) still goes in the
       // checkout record, so it says what the helper saw.

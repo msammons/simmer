@@ -382,6 +382,9 @@ function serve(u) {
     const first = shop.goneShows ? cartPage(shop) : { html: "<p>Loading…</p>" };
     return { html: first.html, run: (t) => { first.run?.(t); t.after(shop.goneAfter ?? 150, () => t.go("/")); } };
   }
+  // `cartStuck` (Dec 1, a new Dev account): the cart's address stays put, signed in, and shows only a Delivery-or-Pickup
+  // box: no products, no "cart is empty", no Sign In. Choosing Pickup at a store clears it.
+  if (p === "/erums/cart" && shop.cartStuck) return { html: `${bar(shop, true, "/erums/cart")}<main><div role="dialog" aria-modal="true"><h2>Please select Delivery or Pickup</h2></div></main>` };
   if (p === "/erums/cart") return cartPage(shop);
   if (p === "/erums/checkout") return shop.checkoutFor === "pickup" ? pickupCheckout(shop) : deliveryCheckout(shop);
   if (p === PAGE.orders.path) return ordersPage(shop);
@@ -493,7 +496,7 @@ function withBox(shop, page) {
       press(shop, `select ${a.dataset.street}`);
       if (b.noTake) return;
       // Signed out for real (`shop.sessionGone`), Safeway takes the choice for a guest, and its cart still sends the tab home.
-      t.after(400, () => { b.selected = a.dataset.street; b.mode = "Dug"; if (!shop.sessionGone) { shop.cartGone = false; if (!b.quietNote) current.note({ userType: "C", preference: "Dug" }); } box.style.display = "none"; });
+      t.after(400, () => { b.selected = a.dataset.street; b.mode = "Dug"; if (!shop.sessionGone) { shop.cartGone = false; shop.cartStuck = false; if (!b.quietNote) current.note({ userType: "C", preference: "Dug" }); } box.style.display = "none"; });
     };
     }
   } };

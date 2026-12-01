@@ -46,6 +46,21 @@ describe("jobs for the Safeway helper", () => {
     expect(await safewaySignedOut()).toBe(true);
   });
 
+  it("a cart page that never settled but showed Safeway signed in takes away signed out, nothing else (Dec 1)", async () => {
+    await setCartLine({ ...milk, qty: 1 });
+    const finish = async (ok: boolean, raw: Record<string, unknown>) => { const j = await queueJob("cart", {}); await takeJob("1.0.0", true); return finishJob(j.id, ok, raw); };
+    await finish(true, { products: [], signedIn: false });
+    expect(await safewaySignedOut()).toBe(true);
+    // Didn't load, with nothing said about how it looked: still signed out.
+    await finish(false, { error: "not-loaded", why: "/erums/cart; sign-in button" });
+    expect(await safewaySignedOut()).toBe(true);
+    const j = await finish(false, { error: "not-loaded", why: "/erums/cart; no sign-in button", looked: "in" });
+    expect(await safewaySignedOut()).toBe(false);
+    expect(await safewayNoPickup()).toBe(false);
+    expect(j?.result).toEqual({ error: "not-loaded", why: "/erums/cart; no sign-in button" });
+    expect((await loadCart()).map((l) => l.productId)).toEqual([milk.productId]);
+  });
+
   it("keeps signed in with Pickup not chosen apart from signed out, and leaves the cart alone (Nov 23)", async () => {
     await setCartLine({ ...milk, qty: 1 });
     const finish = async (kind: "cart" | "search" | "setQty" | "checkoutPrepare", raw: Record<string, unknown>, ok = true) => {

@@ -130,10 +130,11 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
     step(page.onlyInCart ? "cart" : "search");
     await go(tabId, url);
     step("wait");
+    const gaveUp = {};
     // Already sent to Safeway's home or sign-in page by the time the load finished (Nov 24: its cart redirects before
     // any watch can start, and the watch then sat out its whole limit, about 20 s each time): away, without watching.
     const landed = await landedAway(tabId, url);
-    const r = landed ? null : await waitForProducts(tabId, url, page, settings, tries);
+    const r = landed ? null : await waitForProducts(tabId, url, page, settings, tries, gaveUp);
     const away = landed || (r ? r.away === true : await sentAway(tabId, url));
     if (away && i === 0) continue;
     if (away) {
@@ -145,10 +146,34 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
       // Why the switch didn't take, kept in the job's record (Nov 25: it gave up in 0.2 s and nothing said why).
       return { ...(r ?? { cartCount: null, tiles: {}, noResults: false, loading: false }), products: [], signedIn: false, away: true, ...(noPickup(s, page) && { noPickup: true }), ...(pickup && { pickup }) };
     }
+    if (!r && gaveUp.last && !(await movedOff(tabId, url))) {
+      // Signed in with Pickup not chosen, on the page asked for (Dec 1, a new Dev Safeway account: its cart page stayed
+      // put, showed no Sign In, no products and no "cart is empty", three times, "didn't load", and Simmer kept saying
+      // signed out). Safeway's session note says so: Pickup is tried as when Safeway sends the page home, then the page
+      // opened again; not taken, it's Pickup not chosen, said as such.
+      const s = gaveUp.last.session;
+      if (noPickup(s, page)) {
+        if (!switched && page.store) { switched = true; const p = await choosePickup(tabId, page); if (p.ok) { i = -1; continue; } pickup = p.why; }
+        return { ...gaveUp.last, products: [], signedIn: false, away: true, noPickup: true, ...(pickup && { pickup }) };
+      }
+      lastSeen = { why: seenWords(gaveUp), in: gaveUp.last.signedIn === true && Boolean(page.session) && same(s?.user, page.session.customer) };
+      return null;
+    }
     if (r || !(await movedOff(tabId, url))) return r;
   }
   return null;
 }
+/**
+ * What a page that never settled showed, for the job's record (Dec 1): where it was, whether it looked signed in
+ * (no Sign In, and Safeway's note says a signed-in customer), the note's choice, and the start of its box and words.
+ */
+let lastSeen = null;
+function seenWords({ last, seen }) {
+  const s = last?.session;
+  const q = (v) => JSON.stringify(String(v ?? ""));
+  return `${seen?.path ?? "?"}; ${last?.signedIn ? "no sign-in button" : "sign-in button"}; note ${s ? `${q(s.user)}/${q(s.mode)}` : "none"}; title ${q(seen?.title)}; box ${q(seen?.box)}; words ${q(seen?.text)}`.slice(0, 290);
+}
+
 /**
  * Switches Safeway to Pickup at the household's store (page.js "choosePickup"; docs/CHECKOUT.md), on whatever Safeway
  * page the tab is on: { ok } when Select was pressed, else { ok: false, why }. One try; a page reload after Safeway's
@@ -228,13 +253,15 @@ async function sentAway(tabId, url) {
  * (signed out). A page that never got there (it never finished building, or kept changing pages) is null, "didn't load",
  * never an empty search, an empty cart or a sign-out read in passing.
  */
-async function waitForProducts(tabId, url, page, settings, tries = settings.resultsTries ?? 25) {
+async function waitForProducts(tabId, url, page, settings, tries = settings.resultsTries ?? 25, gaveUp = null) {
   // The cart page watched 10 s at least (Nov 19, review: placing's cart read could give up early and stop "cart changed").
   const ms = Math.max(tries * (settings.resultsWait ?? 800), page.onlyInCart ? 10_000 : 0);
   const outHold = settings.signedOutHold ?? 8000;
   const watch = () => onPage(tabId, "waitFor", { until: "products", onlyInCart: Boolean(page.onlyInCart), hold: settings.noResultsHold ?? 4000, outHold, path: new URL(url).pathname, away: AWAY, ms: Math.max(ms, outHold + 2000) }, page);
   // No answer: the page moved on under the watch (Nov 19, review), so it's watched once more on the page it moved to.
   const w = (await watch()) ?? (await watch());
+  // What a watch that gave up last saw (page.js `last`, `seen`), for open() to judge and report (Dec 1).
+  if (gaveUp && w?.last) { gaveUp.last = w.last; gaveUp.seen = w.seen; }
   if (!w?.page) return null;
   // On Safeway's home page or sign-in page instead: none of its products are the page's (open() judges it).
   if (w.away) return { ...w.page, products: [], away: true };
@@ -349,6 +376,7 @@ async function readProduct(tabId, page, args) {
 export async function runJob(job, windowId) {
   stepJob = typeof job.id === "string" ? job.id : null;
   lastStep = "";
+  lastSeen = null;
   try { return await runOne(job, windowId); } finally { stepJob = null; }
 }
 async function runOne(job, windowId) {
@@ -451,6 +479,8 @@ async function typing(tabId) {
   } finally { clearTimeout(t); }
 }
 
+/** "Didn't load", with what the page showed when it never settled (Dec 1), and whether it looked signed in. */
+const notLoaded = () => ({ ok: false, error: "not-loaded", ...(lastSeen && { why: lastSeen.why, ...(lastSeen.in && { looked: "in" }) }) });
 async function doJob(job, tabId) {
   const { settings = {}, args = {} } = job;
   // The household's pickup store (Simmer sends the one checkout learned), for switching Safeway to Pickup there. Placing
@@ -458,12 +488,12 @@ async function doJob(job, tabId) {
   const page = job.kind === "checkoutPlace" ? job.page : { ...job.page, store: typeof job.store === "string" ? job.store : "" };
   if (job.kind === "search") {
     const r = await search(tabId, args.query, page, settings);
-    if (!r) return { ok: false, error: "not-loaded" };
+    if (!r) return notLoaded();
     return { ok: true, result: { products: r.products, signedIn: r.signedIn, noResults: r.noResults, ...(r.noPickup && { noPickup: true }), ...(r.pickup && { pickup: r.pickup }) } };
   }
   if (job.kind === "cart") {
     const r = await cartHere(tabId, page, settings);
-    if (!r) return { ok: false, error: "not-loaded" };
+    if (!r) return notLoaded();
     const empty = Boolean(r.held && r.noResults && !r.products.some((p) => p.inCart));
     // An empty cart may mean the order went through: Safeway's Purchases page (Online) says, and Simmer decides (1.3).
     // Only asked for when Simmer's copy of the cart has something in it (`args.orders`).
