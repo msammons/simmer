@@ -493,7 +493,7 @@ const isUnsure = (r: OrderResult) => !r.ok && r.unsure === true;
 type PlaceReport = { stopped?: string; pressed?: boolean | "unknown"; why?: string; error?: string; landed?: string; after?: { url: string; text: string } | null };
 
 /**
- * Why page.js didn't press, read on Safeway's final page before any click (extension-dev/page.js placeOrder): only
+ * Why page.js didn't press, read on Safeway's final page before any click (extension-src/page.js placeOrder): only
  * these let a job that was allowed to press be "nothing was ordered" (Nov 19, review).
  */
 const PAGE_REASONS = /^(?:not the checkout page|total|items|items subtotal|card|another card|store|pickup time|paid pickup time|bags|asks for card details|place order buttons: \d+|place order turned off|approval ran out)$/;
