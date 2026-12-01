@@ -169,7 +169,7 @@ same time and bags); "not sure the order went through" offers neither. What it o
 `lib/checkout-sheet.ts`, with tests.
 
 Safeway can't be reached from Simmer's server, so searches and cart changes are **jobs** done by the Safeway helper in
-Chrome on a computer (`extension-dev/`): Simmer queues a job (`/api/safeway/jobs`, `lib/jobs.ts`, the "Safeway jobs" rows,
+Chrome on a computer (`extension-src/`): Simmer queues a job (`/api/safeway/jobs`, `lib/jobs.ts`, the "Safeway jobs" rows,
 pruned as it goes), the helper takes it, does it on safeway.com and reports back (the app follows it with one request at a
 time that the server answers once the job's finished, its step changes, or after about 20 s: `waitForJob`, no timer in the app); a quantity set on Safeway goes into
 Simmer's cart ("Safeway cart" rows, `lib/safeway.ts`, with a `cart` column so more carts can be kept later) and a
@@ -199,7 +199,7 @@ or behind another job, before its first step) and while the phone waits on Simme
 Face ID is asked and approved, "Starting the test run…", "Placing the order…"); `waitWords` picks them, and each wait
 starts with `follow`, which drops the last wait's step, so a step never outlives its wait. Shop's status says "Looking…"
 while the cart is read before the helper's first step and after its last (`cartReadWords`), never blank beside a greyed
-Check out. `lib/steps.test.ts` checks that every step key in extension-dev/safeway.js has words. When Simmer has VAPID keys, queuing a job also sends the helper an empty Web Push so it starts at
+Check out. `lib/steps.test.ts` checks that every step key in extension-src/safeway.js has words. When Simmer has VAPID keys, queuing a job also sends the helper an empty Web Push so it starts at
 once (`lib/push.ts`). When Safeway's cart page reads empty, the helper reads the Purchases page (Online) too, and an
 order placed since the cart was filled takes the cart's things off the list (`finishJob` in `lib/jobs.ts`). Mark the Safeway cart bought takes what's in the cart off the list and empties the cart. Simmer may be
 framed only by itself and by the helper's panel (`frame-ancestors` in `next.config.ts`); framed there, it takes the
@@ -256,7 +256,7 @@ passcode by message from its parent, only from a Chrome helper page, never from 
   It pushes the branch (never forced), opens its pull request if there's none, waits for the "check" run on the pushed
   commit to appear and pass (stops on a failure), merges it with a merge commit, checks out and pulls main
   (fast-forward only), waits for Vercel's production deployment of that commit to be Ready, and runs
-  `scripts/release-helper.mjs` when extension-dev/'s helper version differs from extension/'s. Each step prints
+  `scripts/release-helper.mjs` when extension-src/'s helper version differs from extension-prod/'s. Each step prints
   its time.
 - After changing `public/icon.svg`: `npm run icons`.
 

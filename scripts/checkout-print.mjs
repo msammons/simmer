@@ -1,5 +1,5 @@
 // The helper's checkout fingerprint (Nov 18, Sam: "if we make frequent updates you could need a test run all the
-// time"): a hash of the helper (every .js, .html and manifest.json in extension-dev/) and of the page details and
+// time"): a hash of the helper (every .js, .html and manifest.json in extension-src/) and of the page details and
 // settings Simmer sends it (src/lib/safeway-helper.mjs), with the parts marked not-checkout left out, so a test run is
 // needed when anything checkout runs or shares changes, and not for a search or cart-button fix. Written to
 // src/lib/checkout-print.json, which a test keeps in step: node scripts/checkout-print.mjs
@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const dir = path.join(root, "extension-dev");
+const dir = path.join(root, "extension-src");
 const MARK = /^[ \t]*\/\/ not-checkout:(start|end)(?:\s.*)?$/;
 
 /** A file's text split into what counts and its marked parts; throws on anything but clean, unnested markers. */
@@ -39,13 +39,21 @@ export const withoutVersion = (text) => { const m = JSON.parse(text); delete m.v
 /** The files the fingerprint covers, by name, with their text. */
 export function covered() {
   const read = (f) => { const t = readFileSync(path.join(dir, f), "utf8"); return f === "manifest.json" ? withoutVersion(t) : t; };
-  const files = readdirSync(dir).filter((f) => /\.(js|html)$/.test(f) || f === "manifest.json").sort().map((f) => [`extension-dev/${f}`, read(f)]);
+  const files = readdirSync(dir).filter((f) => /\.(js|html)$/.test(f) || f === "manifest.json").sort().map((f) => [`extension-src/${f}`, read(f)]);
   return [...files, ["src/lib/safeway-helper.mjs", readFileSync(path.join(root, "src/lib/safeway-helper.mjs"), "utf8")]];
 }
 
+/**
+ * The name each helper file is hashed under: the source folder's name when the fingerprint was last written (Nov 29).
+ * Renaming the folder to extension-src/ (Dec 1) changes nothing checkout runs, so the hash keeps the old name and the
+ * rename needs no test run. For the same reason src/lib/safeway-helper.mjs's first line, which the hash covers, still
+ * says extension-dev/.
+ */
+const hashedName = (name) => name.replace(/^extension-src\//, "extension-dev/");
+
 export function checkoutPrint() {
   const h = createHash("sha256");
-  for (const [name, text] of covered()) h.update(`${name}\n${split(text, name).kept}\n`);
+  for (const [name, text] of covered()) h.update(`${hashedName(name)}\n${split(text, name).kept}\n`);
   return h.digest("hex").slice(0, 16);
 }
 
