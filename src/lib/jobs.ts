@@ -16,9 +16,11 @@ import { doneShopping } from "./groceries";
 import { recordTrip } from "./plan";
 import { todayIn } from "./time";
 import { json, kv, resetKv, swap } from "./kv";
+import { readProductParts } from "./product";
+import { keepProduct } from "./product-load";
 
 /** `cart`: show Safeway's cart page in the Safeway tab (and read it), for Cart in the panel (helper 1.2 on). */
-export const JOB_KINDS = ["search", "setQty", "cart", "sample", "snapshot", "checkoutLook", "checkoutPrepare", "checkoutDry", "checkoutPlace"] as const;
+export const JOB_KINDS = ["search", "setQty", "cart", "product", "sample", "snapshot", "checkoutLook", "checkoutPrepare", "checkoutDry", "checkoutPlace"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /** `pressing` (Nov 19): a placing job whose helper Simmer has just let press Place Order; it's never given up on. */
 export type JobStatus = "waiting" | "working" | "pressing" | "done" | "failed";
@@ -579,6 +581,13 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
     else if (result.signedIn) await matchCart((result.products as ReturnType<typeof productsOf>).filter((p) => p.inCart));
   }
   if (ok && (j.kind === "sample" || j.kind === "snapshot")) result = { text: str(raw.text, 8000) };
+  // A product's details (Dec 1): read here from what the helper fetched, kept for every phone, and only they go back.
+  if (ok && j.kind === "product") {
+    const id = str(j.args.productId, 20);
+    const product = readProductParts(raw.pdp, raw.summary, id);
+    await keepProduct(id, product);
+    result = { product };
+  }
   // The read-only checkout look (docs/CHECKOUT.md phase 1): each page's words, links and buttons, kept to read once.
   if (ok && j.kind === "checkoutLook") {
     const pages = (Array.isArray(raw.pages) ? raw.pages : []).slice(0, 5).map((p: Record<string, unknown>) => ({

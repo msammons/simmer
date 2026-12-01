@@ -136,11 +136,13 @@ can drop the dollar amount by cart"; the total is on the Check out sheet). A pro
 the whole name, the picture big enough to read, what flavor it is) open from a Safeway row's name or its ⋯ (Product details;
 only the check ticks a row, Matt, Dec 1: "only tapping the check mark should check it"; a row with no Safeway product
 has nothing to open, and Shop rows have no pictures) and from a product's picture or name in Find (`Product.tsx`):
-the whole name as the title, the picture under it (1200 wide from Safeway's picture server, zooming in place by a tap
-or two fingers, the page never zooming), Safeway's other pictures of it, then price and size, price by the unit,
+the whole name as the title, the price, and the picture under it (1200 wide from Safeway's picture server, zooming in place by a tap
+or two fingers, the page never zooming), then a More details button (Matt, Dec 1: "let's not open full details until the user taps a button"), which shows Safeway's other pictures of it, size, price by the unit,
 shoppers' stars, aisle, flavor or type, description, ingredients, directions, warnings and nutrition, all in the app (Matt,
-Dec 1: no link out to Safeway, no zoom hint, no maker's address: "too much disclaimer text"). The server reads them from Safeway's public product page, no sign-in and no helper
-(`lib/product.ts`, `lib/product-load.ts`, `/api/safeway/product`), keeps them two weeks under `${NS}:product2:<id>` (a
+Dec 1: no link out to Safeway, no zoom hint, no maker's address: "too much disclaimer text"). Safeway's bot check turns Simmer's server away (Dec 1: Vercel got "Request unsuccessful"), so More details asks
+the server for kept details (`/api/safeway/product`) and, with none, queues a `product` job: the helper fetches the
+product's page from inside the Safeway tab, without moving it, and sends back only the page's product data and summary,
+which the server reads (`lib/product.ts`), keeps (`lib/product-load.ts`) two weeks under `${NS}:product2:<id>` (a
 page that didn't come back, an hour), and the app keeps them while it's open. Check out always reads "Check out", its state
 shown by colour only (Sam, Nov 24); what's going on is said in the status line beside it, in place, so the line never
 moves ("Changing the cart…" while changes are on their way to Safeway, Nov 24, with an empty cart too: the first thing going

@@ -158,19 +158,36 @@ function fromData(r: Any, id: string): ProductDetails | null {
 /** The page's Product summary for search engines (name, picture, description, price): what's left when its data won't read. */
 function fromSummary(html: string, id: string): ProductDetails | null {
   for (const m of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
-    let j: Any;
-    try { j = JSON.parse(m[1]); } catch { continue; }
-    if (j?.["@type"] !== "Product") continue;
-    const name = str(j.name, 300);
-    if (!name) continue;
-    const description = str(j.description, 3000);
-    return {
-      id, name, size: "", price: money(j.offers?.price), unitPrice: "", aisle: "", rating: null, variants: [], tags: [],
-      sections: description && description !== name ? [{ title: "Description", text: description }] : [],
-      nutrition: null, pictures: [id],
-    };
+    const p = fromSummaryText(m[1], id);
+    if (p) return p;
   }
   return null;
+}
+
+/** One summary for search engines, as its JSON text; null unless it's a Product with a name. */
+function fromSummaryText(text: string, id: string): ProductDetails | null {
+  let j: Any;
+  try { j = JSON.parse(text); } catch { return null; }
+  if (j?.["@type"] !== "Product") return null;
+  const name = str(j.name, 300);
+  if (!name) return null;
+  const description = str(j.description, 3000);
+  return {
+    id, name, size: "", price: money(j.offers?.price), unitPrice: "", aisle: "", rating: null, variants: [], tags: [],
+    sections: description && description !== name ? [{ title: "Description", text: description }] : [],
+    nutrition: null, pictures: [id],
+  };
+}
+
+/**
+ * A product's details from what the helper read off its page (Dec 1: Safeway turns Simmer's server away, so the helper
+ * fetches the page in the Safeway tab): the page's product data and its summary, each as JSON text. Null when neither reads.
+ */
+export function readProductParts(pdp: unknown, summary: unknown, id: string): ProductDetails | null {
+  if (!productId(id)) return null;
+  let data: unknown = null;
+  if (typeof pdp === "string" && pdp) { try { data = JSON.parse(pdp); } catch { data = null; } }
+  return (data ? fromData(data, id) : null) ?? (typeof summary === "string" && summary ? fromSummaryText(summary, id) : null);
 }
 
 /** A product page's details, or null when it isn't one (Safeway's "not found", a page that didn't come back whole). */

@@ -934,6 +934,7 @@ const began = Date.now();
         ok("shop: ⋯ Product details opens a sheet with the product's whole name and its picture", await seen(pd.getByRole("heading", { name: "Lucerne 2% Reduced Fat Milk - 1 Gallon" }))
           && await pd.locator("[data-product-picture]").isVisible());
         ok("shop: the details stay in the app, with no link out to Safeway and no notes about zooming (Matt, Dec 1)", (await pd.getByRole("link").count()) === 0 && (await pd.getByText(/zoom|See it on/i).count()) === 0);
+        ok("shop: nothing more shows until More details is tapped (Matt, Dec 1)", await pd.getByRole("button", { name: "More details" }).isVisible() && (await pd.getByRole("group", { name: "More pictures" }).count()) === 0);
         await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
         // Tapping the name opens them too, and only the check ticks (Matt, Dec 1).
         const was = await tick("Milk").getAttribute("aria-checked");

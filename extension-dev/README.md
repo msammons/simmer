@@ -9,6 +9,14 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **Reads a product's details (26.11.30).** Matt, Dec 1: "let's not open full details until the user taps a button".
+  Safeway's bot check turns Simmer's server away from product pages, so a `product` job, queued only when More details
+  is tapped on Simmer's details sheet, fetches the product's page from inside the Safeway tab (same site, its cookies),
+  without moving the tab or pressing anything, and sends back only the page's product data and its summary for search
+  engines; Simmer reads and keeps them. Runs even while the tab waits on the sign-in page (the page is public). Its
+  function is marked `not-checkout`; the one line that sends a `product` job to it isn't, so this release needs one
+  test run.
+
 - **The box's Pickup tab is waited for (26.11.24.5).** Nov 25 live, 26.11.24.4 stopped "no pickup tab": Safeway shows
   its Delivery-or-Pickup box first and builds its tabs inside it a moment later (seen live: the box at 0.2 s, the Pickup
   tab at 0.4 s), and the switch looked for the tab the moment the box showed. Now the one Pickup tab is watched for too,

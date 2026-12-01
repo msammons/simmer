@@ -102,7 +102,7 @@ export const api = {
   safewaySignIn: (signal?: AbortSignal) => call<{ account: string }>("/api/safeway/signin", { signal }),
   setSafewaySignIn: (account: string) => call<{ account: string }>("/api/safeway/signin", { method: "POST", body: JSON.stringify({ account }) }),
   /** A Safeway product's details from its product page (src/lib/product-load.ts); null when there are none. */
-  product: (id: string, signal?: AbortSignal) => call<{ product: ProductDetails | null }>(`/api/safeway/product?id=${encodeURIComponent(id)}`, { signal }),
+  product: (id: string, signal?: AbortSignal) => call<{ kept: boolean; product: ProductDetails | null }>(`/api/safeway/product?id=${encodeURIComponent(id)}`, { signal }),
   checkout: (signal?: AbortSignal) => call<{ settings: CheckoutSettings; server: boolean; faceId: number; adding: { code: string } | null }>("/api/checkout", { signal }),
   /** Face ID for ordering (src/lib/passkeys.ts): start setting it up or a check, then send the phone's answer. */
   // With a phone already set up, setting up needs the token of a request another phone approved (Nov 12).

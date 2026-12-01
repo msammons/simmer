@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resetKv } from "./kv";
-import { bigPicture, pictureFor, plain, productId, readProductPage, unitPriceOf } from "./product";
-import { loadProduct, pageOf } from "./product-load";
+import { bigPicture, pictureFor, plain, productId, readProductPage, readProductParts, unitPriceOf } from "./product";
+import { keepProduct, keptProduct } from "./product-load";
 
 // What Safeway's product page carries, cut down from a real one (O Organics eggs, Nov 30): its data is streamed in
 // parts, and one value can be split across two of them.
@@ -109,35 +109,26 @@ describe("pictures", () => {
   });
 });
 
-describe("loadProduct", () => {
-  const fake = (body: string, status = 200) => {
-    const asked: string[] = [];
-    const f = (async (url: string) => { asked.push(url); return new Response(body, { status }); }) as unknown as typeof fetch;
-    return { f, asked };
-  };
-
-  it("reads Safeway's page once, then answers from what it kept", async () => {
-    resetKv();
-    const { f, asked } = fake(page(data));
-    expect((await loadProduct("960096423", f))?.size).toBe("18 Count");
-    expect((await loadProduct("960096423", f))?.size).toBe("18 Count");
-    expect(asked).toEqual([pageOf("960096423")]);
-    expect(asked[0]).toBe("https://www.safeway.com/shop/product-details.960096423.html");
+describe("readProductParts", () => {
+  it("reads what the helper sends: the page's product data, else its summary", () => {
+    expect(readProductParts(JSON.stringify(data), "", "960096423")?.unitPrice).toBe("$7.33 / dozen");
+    const summary = JSON.stringify({ "@type": "Product", name: "Sabra Classic Hummus - 8 Oz", offers: { price: "4.99" } });
+    expect(readProductParts("not json", summary, "971321282")).toMatchObject({ name: "Sabra Classic Hummus - 8 Oz", price: "$4.99" });
+    expect(readProductParts("", "", "971321282")).toBeNull();
+    expect(readProductParts(JSON.stringify(data), "", "../x")).toBeNull();
   });
+});
 
-  it("remembers a page that didn't come back, and never asks for a bad id", async () => {
+describe("keptProduct", () => {
+  it("says nothing's kept until the helper's reading is kept, then answers it", async () => {
     resetKv();
-    const { f, asked } = fake("Access denied", 403);
-    expect(await loadProduct("123456", f)).toBeNull();
-    expect(await loadProduct("123456", f)).toBeNull();
-    expect(await loadProduct("12/../x", f)).toBeNull();
-    expect(asked.length).toBe(1);
-  });
-
-  it("answers null when Safeway can't be reached", async () => {
-    resetKv();
-    const f = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
-    expect(await loadProduct("777777", f)).toBeNull();
+    expect(await keptProduct("960096423")).toEqual({ kept: false, product: null });
+    const p = readProductParts(JSON.stringify(data), "", "960096423");
+    await keepProduct("960096423", p);
+    expect(await keptProduct("960096423")).toEqual({ kept: true, product: p });
+    await keepProduct("123456", null);
+    expect(await keptProduct("123456")).toEqual({ kept: true, product: null });
+    expect(await keptProduct("12/../x")).toEqual({ kept: true, product: null });
   });
 });
 

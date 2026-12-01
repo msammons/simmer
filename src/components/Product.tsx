@@ -10,20 +10,32 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, AuthError, type ProductDetails } from "@/lib/client";
 import { bigPicture, pictureFor } from "@/lib/product";
+import { stepWords } from "@/lib/steps";
 import { Icon } from "./icons";
+import { useSafewayCart, type Safeway } from "./Safeway";
 import { Button, Group, Sheet } from "./ui";
 
 /** What a row already knows about a product: enough for the name and picture before the details arrive. */
 export type ProductSeen = { id: string; name: string; image?: string; price?: string };
 
-// Details read this time the app is open (null: Safeway has none to show), and the reads on their way, so a second open
-// shows them at once and two opens never read twice.
+// Details read this time the app is open (null: Safeway has none to show), and the reads on their way, so a second
+// "More details" shows them at once and two taps never read twice.
 const known = new Map<string, ProductDetails | null>();
 const reading = new Map<string, Promise<ProductDetails | null>>();
-function read(id: string): Promise<ProductDetails | null> {
+/**
+ * The details, read only when "More details" is tapped (Matt, Dec 1): kept on the server, else read off Safeway's page by
+ * the helper on the computer (Safeway's bot check turns Simmer's server away). Throws when they didn't come.
+ */
+function read(id: string, run: Safeway["run"], onStep: (step: string | undefined) => void): Promise<ProductDetails | null> {
   let r = reading.get(id);
   if (!r) {
-    r = api.product(id).then((a) => { known.set(id, a.product); return a.product; }).finally(() => reading.delete(id));
+    r = (async () => {
+      const k = await api.product(id);
+      if (k.kept) return k.product;
+      const got = await run("product", { productId: id }, undefined, onStep);
+      if (!got.ok) throw new Error(got.problem || "not read");
+      return (got.result.product as ProductDetails | null | undefined) ?? null;
+    })().then((p) => { known.set(id, p); return p; }).finally(() => reading.delete(id));
     reading.set(id, r);
   }
   return r;
@@ -148,18 +160,24 @@ function Nutrition({ n }: { n: NonNullable<ProductDetails["nutrition"]> }) {
 
 /** The details sheet. `p`: what the row knows; the rest comes from Safeway's page. */
 export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => void }) {
+  const { run } = useSafewayCart();
+  // Opened with what the row knows (the name, the big picture, the price); the rest only on "More details" (Matt, Dec 1).
+  const [asked, setAsked] = useState(false);
   const [, setGot] = useState(0); // a read that finished: draw again from `known`
   const [failed, setFailed] = useState(false);
-  const [tries, setTries] = useState(0);
+  const [step, setStep] = useState<string | undefined>(undefined);
   const [pic, setPic] = useState(-1); // which of Safeway's pictures is big (-1: the one the row has)
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const has = known.has(p.id);
-  const d = known.get(p.id) ?? null;
-  useEffect(() => {
+  const open = asked && has;
+  const d = open ? known.get(p.id) ?? null : null; // nothing more shows until "More details"
+  const more = () => {
+    setAsked(true); setFailed(false); setStep(undefined);
     if (known.has(p.id)) return;
-    let live = true;
-    read(p.id).then(() => { if (live) setGot((n) => n + 1); }, (e) => { if (live && !(e instanceof AuthError)) setFailed(true); });
-    return () => { live = false; };
-  }, [p.id, tries]);
+    read(p.id, run, (s) => { if (live.current) setStep(s); })
+      .then(() => { if (live.current) setGot((n) => n + 1); }, (e) => { if (live.current && !(e instanceof AuthError)) setFailed(true); });
+  };
   const small = p.image ? bigPicture(p.image, 400) : pictureFor(p.id, 400);
   const pictures = d?.pictures ?? [];
   const big = pic >= 0 && pictures[pic] ? pictureFor(pictures[pic], 1200) : p.image ? bigPicture(p.image) : pictureFor(p.id, 1200);
@@ -205,21 +223,26 @@ export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => vo
             )}
           </div>
         ) : null}
-        {!has && !failed && (
-          <div className="space-y-4 rounded-[1.375rem] bg-card px-4 py-4" role="status" aria-label="Loading">
-            {["w-5/6", "w-1/2", "w-2/3", "w-3/4"].map((w) => <div key={w} className={`shimmer h-[15px] rounded-full ${w}`} />)}
-          </div>
+        {!asked && <Button variant="secondary" className="w-full" onClick={more}>More details</Button>}
+        {asked && !has && !failed && (
+          <section className="space-y-1.5">
+            <p className="h-5 truncate px-1 t-sub leading-5 text-muted" role="status">{stepWords(step, "Getting the details from Safeway…")}</p>
+            <div className="space-y-4 rounded-[1.375rem] bg-card px-4 py-4" aria-hidden>
+              {["w-5/6", "w-1/2", "w-2/3", "w-3/4"].map((w) => <div key={w} className={`shimmer h-[15px] rounded-full ${w}`} />)}
+            </div>
+          </section>
         )}
-        {d?.sections.map((s) => (
+        {open && d?.sections.map((s) => (
           <Group key={s.title} header={s.title}>
             <p className="whitespace-pre-line px-4 py-3 t-body">{s.text}</p>
           </Group>
         ))}
-        {d?.nutrition && <Nutrition n={d.nutrition} />}
-        {!has && failed && (
+        {open && d?.nutrition && <Nutrition n={d.nutrition} />}
+        {open && !d && <p className="px-1 text-center t-sub text-muted">Safeway has nothing more on this one.</p>}
+        {asked && !has && failed && (
           <div className="space-y-3 px-1 text-center">
-            <p className="t-sub text-muted">The rest of the details didn&rsquo;t load.</p>
-            <Button variant="secondary" size="md" onClick={() => { setFailed(false); setTries((n) => n + 1); }}>Try again</Button>
+            <p className="t-sub text-muted">The details didn&rsquo;t come from Safeway.</p>
+            <Button variant="secondary" size="md" onClick={more}>Try again</Button>
           </div>
         )}
       </div>

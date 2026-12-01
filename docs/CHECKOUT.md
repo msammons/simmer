@@ -232,7 +232,7 @@ job's status, and nothing in checkout waits on them or decides by them. The phon
      code, its manifest (without its version number: Sam, Nov 19, "I don't want constant test runs") and the page details
      Simmer sends it (`src/lib/safeway-helper.mjs`), with only the parts marked
      `not-checkout` (whole marker lines; a test pins what each part may hold and that they come after every checkout
-     action) (searching, adding, quantities, the Purchases page, samples) left out,
+     action) (searching, adding, quantities, the Purchases page, samples, a product's details) left out,
      so an update that touches anything checkout runs, or anything it shares, needs a new test run, and a search or cart
      fix doesn't. `scripts/checkout-print.mjs` writes it; a test fails if it's stale. A test run counts only when the
      helper that ran it is the one Simmer ships (outside review, Nov 18). Every order is still checked

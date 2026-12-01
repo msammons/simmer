@@ -43,6 +43,8 @@ function argsFor(kind: JobKind, b: Record<string, unknown>): Record<string, unkn
     };
   }
   if (kind === "cart" || kind === "checkoutLook") return {};
+  // A product's details, read off its Safeway page when "More details" is tapped (Dec 1).
+  if (kind === "product") { const productId = text(b.productId, 20); return /^\d{4,15}$/.test(productId) ? { productId } : null; }
   // Getting ready and test runs are asked for by Simmer's own checkout steps (src/lib/checkout.ts), never from here.
   if (kind === "checkoutPrepare" || kind === "checkoutDry" || kind === "checkoutPlace") return null;
   if (kind === "snapshot") return query && /^\d+$/.test(text(b.productId, 20)) ? { query, productId: text(b.productId, 20) } : null;

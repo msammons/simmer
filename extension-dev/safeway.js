@@ -286,6 +286,57 @@ async function readOrders(tabId, page, settings) {
 }
 
 // not-checkout:end
+
+// not-checkout:start (a product's details for Simmer's details sheet: never used by checkout)
+/**
+ * A product's details (Dec 1, Matt: "let's not open full details until the user taps a button"; Safeway's bot check
+ * turns Simmer's server away, so the helper reads them). Safeway's product page is fetched from inside the Safeway tab,
+ * as that tab's own page would (same site, its cookies), without moving the tab or pressing anything; only the page's
+ * product data and its summary for search engines go back, and Simmer reads them (src/lib/product.ts).
+ */
+async function readProduct(tabId, page, args) {
+  const id = String(args?.productId ?? "");
+  if (!/^\d{4,15}$/.test(id) || !page?.site || !page.productPath) return { ok: false, error: "failed" };
+  step("product");
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  let here = "";
+  try { here = new URL(tab?.url ?? "").origin; } catch { /* no address yet */ }
+  if (here !== new URL(page.site).origin) return { ok: false, error: "not-loaded", why: "the Safeway tab isn't on Safeway" };
+  const path = page.productPath.replace("{id}", id);
+  const run = chrome.scripting.executeScript({
+    target: { tabId },
+    func: async (address) => {
+      try {
+        const r = await fetch(address, { credentials: "include", signal: AbortSignal.timeout(12000) });
+        if (!r.ok) return { why: `answered ${r.status}` };
+        const html = await r.text();
+        let t = "";
+        for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) { try { t += JSON.parse(m[1]); } catch { /* left out */ } }
+        const key = '"initialPdpResponse":', at = t.indexOf(key);
+        let pdp = "";
+        if (at >= 0) {
+          let depth = 0, inString = false;
+          for (let i = at + key.length; i < t.length; i++) {
+            const c = t[i];
+            if (inString) { if (c === "\\") i++; else if (c === '"') inString = false; continue; }
+            if (c === '"') inString = true;
+            else if (c === "{" || c === "[") depth++;
+            else if (c === "}" || c === "]") { if (--depth === 0) { pdp = t.slice(at + key.length, i + 1); break; } }
+          }
+        }
+        const summary = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => /"@type"\s*:\s*"Product"/.test(s)) ?? "";
+        return { pdp: pdp.slice(0, 300000), summary: summary.slice(0, 20000) };
+      } catch (e) { return { why: String(e?.name || e).slice(0, 60) }; }
+    },
+    args: [path],
+  }).then(([r]) => r?.result ?? null, () => null);
+  const r = await Promise.race([run, sleep(15000).then(() => null)]);
+  if (!r) return { ok: false, error: "not-loaded", why: "no answer from the page" };
+  if (!r.pdp && !r.summary) return { ok: false, error: "not-loaded", why: r.why || "no product on the page" };
+  return { ok: true, result: { pdp: r.pdp, summary: r.summary } };
+}
+// not-checkout:end
+
 /**
  * Does one job. Answers { ok: true, result } or { ok: false, error } with an error word Simmer turns into plain words
  * ("signed-out", "not-found", "not-loaded", "failed").
@@ -298,6 +349,7 @@ export async function runJob(job, windowId) {
 async function runOne(job, windowId) {
   if (!job.page?.site) return { ok: false, error: "failed" };
   const tabId = await safewayTab(windowId);
+  if (job.kind === "product") return readProduct(tabId, job.page, job.args); // reads only; never moves the tab
   // Signed out (Sam, Nov 17: "why does the app not open the page?"): the Safeway tab waits on Safeway's sign-in page for
   // him, and jobs leave it alone there, so nothing reloads it while he types. Signing in takes Safeway off that page,
   // and the jobs carry on. It only opens the page; it never types or presses anything on it.
