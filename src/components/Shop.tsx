@@ -136,26 +136,31 @@ function TopLine({ cart, menu, add }: { cart: CartButton | null; menu: React.Rea
 }
 
 /**
- * One row, the same everywhere: one fixed height with room for two lines (as Stock's rows), so rows are even. `tick`:
- * the check, the name and the small line are one button; without it (a cart thing that isn't on the list) the check's
- * space stays, so the names line up.
+ * One row, the same everywhere: one fixed height with room for two lines (as Stock's rows), so rows are even. `onTick`:
+ * the check is its own button, and only it ticks (Matt, Dec 1: "only tapping the check mark should check it"). `onOpen`:
+ * the name and the small line are one button opening the product's details (Marcela, Nov 29); with nothing to open they
+ * do nothing. Without `onTick` (a cart thing that isn't on the list) the check's space stays, so the names line up.
  */
-function ShopRow({ title, sub, checked, onTick, control, more }: {
-  title: string; sub?: string; checked?: boolean; onTick?: () => void; control?: React.ReactNode; more: React.ReactNode;
+function ShopRow({ title, sub, checked, onTick, onOpen, control, more }: {
+  title: string; sub?: string; checked?: boolean; onTick?: () => void; onOpen?: () => void; control?: React.ReactNode; more: React.ReactNode;
 }) {
-  const words = (
-    <span className="min-w-0 flex-1">
+  const lines = (
+    <>
       {/* One line, cut short with …, so a long name never pushes the line under it (a price) out of the row: every row is
-          one height. The whole name is still the row's text (read out, and in Find). */}
+          one height. The whole name is in its details. */}
       <span data-row-name className={`block truncate t-body ${checked ? "text-muted line-through" : ""}`}>{title}</span>
       {sub && <span data-row-sub className="block truncate t-foot text-muted">{sub}</span>}
-    </span>
+    </>
   );
   return (
     <div className="flex h-[3.75rem] items-center gap-2 pr-2" data-shop-row>
       {onTick
-        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} className="flex h-full min-w-0 flex-1 items-center gap-3 pl-4 text-left active:bg-sunk"><Check on={Boolean(checked)} />{words}</button>
-        : <div className="flex h-full min-w-0 flex-1 items-center gap-3 pl-4"><span aria-hidden className="size-6 shrink-0" />{words}</div>}
+        // The whole height and a wide strip, so the check is easy to hit (48 points across).
+        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={title} data-row-tick className="flex h-full shrink-0 items-center pl-4 pr-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
+        : <span aria-hidden className="h-full w-12 shrink-0" />}
+      {onOpen
+        ? <button type="button" onClick={onOpen} aria-label={`${title}. Details`} data-row-open className="flex h-full min-w-0 flex-1 flex-col justify-center pl-1 text-left active:bg-sunk">{lines}</button>
+        : <span className="flex h-full min-w-0 flex-1 flex-col justify-center pl-1">{lines}</span>}
       {control}
       {more}
     </div>
@@ -182,7 +187,7 @@ const ShopItemRow = memo(function ShopItemRow({ it, sub, control, qty, inCart, c
     : control === "find" ? <button onClick={() => onTap(it, { what: "find" })} aria-label={`Find ${name} at Safeway`} className={`${pill} glass text-accent`}>Find</button>
     : null;
   return (
-    <ShopRow title={name} sub={sub} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} control={c}
+    <ShopRow title={name} sub={sub} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
       more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : { what: "move", store: v as Store })} />} />
   );
 }, sameProps);
@@ -356,7 +361,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               {visible.filter((i) => i.store === s).map(itemRow)}
               {/* Put in the cart on Safeway's own site: in the cart, but not for anything on the list. */}
               {s === "safeway" && loose.map((l) => (
-                <ShopRow key={l.productId} title={l.name} sub={l.price || undefined}
+                <ShopRow key={l.productId} title={l.name} sub={l.price || undefined} onOpen={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })}
                   more={<More name={l.name} options={[{ value: "details", label: "Product details" }]} onPick={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })} />}
                   control={live && <Stepper compact qty={l.qty} name={l.name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />} />
               ))}

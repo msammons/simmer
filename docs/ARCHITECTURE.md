@@ -133,8 +133,9 @@ the cart), Find (Safeway's choices with pictures, in a sheet, one item at a time
 line above the list has an Add favorites button just left of Shop's ⋯ (no count, styled like the row +; Sam, Nov 24) when more than one favorite product (Find shows it as "Your favorite"; Sam, Nov 24: "Yes update usual to favorite") is not in the cart yet, on All or Safeway; Check out always has its cart picture and the line fits whole at 375 and 390 wide, the status words being what give way; and things put in the cart on Safeway's own site end the Safeway group. On the line above the list,
 Check out and a small status line sit on the left and Shop's ⋯ on the right. There's no price there (Sam, Nov 24: "We
 can drop the dollar amount by cart"; the total is on the Check out sheet). A product's details (Marcela, Nov 29:
-the whole name, the picture big enough to read, what flavor it is) open from a Safeway row's ⋯ (Product details; the
-row itself is the tick, and Shop rows have no pictures) and from a product's picture or name in Find (`Product.tsx`):
+the whole name, the picture big enough to read, what flavor it is) open from a Safeway row's name or its ⋯ (Product details;
+only the check ticks a row, Matt, Dec 1: "only tapping the check mark should check it"; a row with no Safeway product
+has nothing to open, and Shop rows have no pictures) and from a product's picture or name in Find (`Product.tsx`):
 the whole name as the title, the picture under it (1200 wide from Safeway's picture server, zooming in place by a tap
 or two fingers, the page never zooming), Safeway's other pictures of it, then size, flavor or type, description,
 ingredients, nutrition and the rest. The server reads them from Safeway's public product page, no sign-in and no helper

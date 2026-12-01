@@ -109,6 +109,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* No zooming the page (Matt, Dec 1): scrolling only, so neither a pinch nor a double tap zooms it. The product picture
+   zooms by itself (Product.tsx); App also stops iPhone's own pinch. */
+html { touch-action: pan-x pan-y; }
+
 /* iPhone: no double-tap zoom delay, no grey flash or callout on long press, no text selection on buttons. */
 button, a, [role="button"] {
   cursor: pointer;
