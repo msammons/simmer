@@ -9,6 +9,12 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **A sign-in Safeway does by itself is read in the same job (26.12.2.1).** Matt's cold start on Dev, Dec 2: the cart
+  page showed Sign In for the whole hold, then Safeway's sign-in page signed him in by itself and sent the tab home
+  (its sign-in service still knew him; Google wasn't used). 26.12.2 read the page again only after a Pickup switch it
+  had put off, so the job said signed out and the next one, 2 s later, signed in. Now Safeway's sign-in page sending
+  the tab home always means the job runs once more, signed in. Simmer also lets a second cart read join one already
+  being read (the phone reloading into a newer version had asked twice).
 - **Fewer pages getting Safeway ready; Pickup switched in every state with the store known (26.12.2).** Matt, Dec 2:
   "do i still have to manually select pickup? I also see pages loading multiple times … does it work well from a cold
   start?" Counted on the stand-in Safeway (`src/helper/pages.test.mjs`, every page 1.2 s; `SHOW_PAGES=1` prints the
