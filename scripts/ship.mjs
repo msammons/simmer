@@ -4,7 +4,8 @@
 //    the body must end with the Claude Code line);
 // 2. waits for GitHub's "check" to pass on the pushed commit: it waits for the check to appear (no checks reported
 //    yet is never done), and stops on a failure;
-// 3. merges with a merge commit (no squash, no admin override), then checks out main and pulls it (fast-forward only);
+// 3. merges with a merge commit (no squash, no admin override), then checks out main and pulls it (fast-forward only;
+//    from a worktree, where main is checked out elsewhere, it only fetches);
 // 4. waits for Vercel's production deployment of that commit to be Ready;
 // 5. if the helper's version on origin/main differs from extension/'s (Prod's loaded copy), runs scripts/release-helper.mjs.
 //
@@ -221,15 +222,17 @@ try {
 
   await step(`Check on ${sha.slice(0, 7)}`, () => waitForCheck(sha));
 
+  let merged;
   await step(`Merge #${pr.number}`, () => {
     // --match-head-commit: merges only the commit that was checked, never one pushed meanwhile.
     run("gh", ["pr", "merge", String(pr.number), "--merge", "--match-head-commit", sha], { quiet: true });
-    run("git", ["checkout", "-q", "main"], { quiet: true });
-    run("git", ["pull", "-q", "--ff-only"], { quiet: true });
-    return `main is at ${run("git", ["rev-parse", "--short", "HEAD"])}`;
+    merged = run("gh", ["pr", "view", String(pr.number), "--json", "mergeCommit", "--jq", ".mergeCommit.oid"], { quiet: true });
+    // From a worktree, main is checked out in the main folder and can't be here too: then only fetch.
+    if (tryRun("git", ["checkout", "-q", "main"]) !== null) run("git", ["pull", "-q", "--ff-only"], { quiet: true });
+    else run("git", ["fetch", "-q", "origin"], { quiet: true });
+    return `main is at ${merged.slice(0, 7)}`;
   });
 
-  const merged = run("git", ["rev-parse", "HEAD"]);
   await step("Vercel production", () => waitForProduction(merged));
 
   await step("Helper", () => {
