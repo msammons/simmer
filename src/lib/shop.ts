@@ -9,6 +9,16 @@ export type Product = { id: string; name: string; price: string; image: string; 
 /** One list item to find: what to search for first, how many, and its remembered product. */
 export type FindItem = { id: string; item: string; quantity: string; usual: string; picked: { id: string; name: string; image?: string } | null; query: string; want: number };
 
+/**
+ * The picks left once a product Safeway is out of is removed (Matt, Dec 2: "it should automatically reset so i have to
+ * find again"): every item that had that product, and the row's own item, lose their remembered product, so the row
+ * shows Find and nothing puts the product back in the cart.
+ */
+export function withoutPicks<P extends { item: string; id: string }>(picks: P[], productId: string, item = ""): P[] {
+  const k = item ? norm(item) : "";
+  return picks.filter((p) => p.id !== productId && !(k && norm(p.item) === k));
+}
+
 /** The Safeway items Find goes through, in the list's order: unchecked, leaving out the "check you have these" ones. */
 export function findItems(items: Item[], staples: Staple[], picks: Pick[]): FindItem[] {
   return prepare({ items, staples }, picks) as FindItem[];
@@ -64,6 +74,8 @@ export function priceOf(s: string): number | null {
 export function cartTotal(cart: CartLine[]): { total: number; estimate: boolean } {
   let total = 0, estimate = false;
   for (const l of cart) {
+    // A product Safeway can't fill (its cart page says "Out of Stock", Dec 2) isn't charged.
+    if (l.unavailable) continue;
     const p = priceOf(l.price);
     if (p === null) { estimate = true; continue; }
     if (/lb|per\b|\/\s*oz/i.test(l.price)) estimate = true;
@@ -106,6 +118,17 @@ export function askOf(was: Ask | undefined, now: Ask): Ask {
   const how = was.how || now.how ? { ...was.how, ...now.how, ...(on && { on: "cart" as const }) } : undefined;
   return { ...now, query: now.query || was.query, forItem: now.forItem ?? was.forItem, how };
 }
+
+/**
+ * An add the helper couldn't do because Safeway didn't show the product (Matt, Dec 2: a remembered almond milk Safeway
+ * was out of didn't come up on its search, and three + taps failed with only "Try again"): searched for from a list
+ * item's row, Find or Add favorites (not on the cart page, where it's listed), the product is gone from Safeway for now.
+ * Its row forgets it and shows Find, and the alert says so by name.
+ */
+export function goneFromSafeway(error: string, ask: { qty: number; how?: Ask["how"] }): boolean {
+  return error === "not-found" && ask.qty > 0 && ask.how?.on !== "cart";
+}
+export const goneText = (name: string) => `Safeway doesn't sell ${name.trim() || "that product"} any more, so it wasn't added. Tap Find to choose another.`;
 
 /**
  * Plain words for a change Safeway didn't take (Nov 23: an Add left the cart as it was and the phone said only that it

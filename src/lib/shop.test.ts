@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedFor, askOf, notTaken, shownAmount, cartTotal, findItems, nextAfter, priceOf, rankResults } from "./shop";
+import { addedFor, askOf, goneFromSafeway, goneText, notTaken, shownAmount, cartTotal, findItems, nextAfter, priceOf, rankResults, withoutPicks } from "./shop";
 import type { Item } from "./groceries";
 import type { CartLine } from "./safeway";
 
@@ -51,6 +51,8 @@ describe("the cart", () => {
     expect(priceOf("about")).toBeNull();
     expect(cartTotal([line("1", "a", 2, "$3.49"), line("2", "b", 1, "$1.00")])).toEqual({ total: 7.98, estimate: false });
     expect(cartTotal([line("1", "a", 1, "$4.99 /lb")]).estimate).toBe(true);
+    // Out of stock on Safeway (Dec 2): not charged, so not counted.
+    expect(cartTotal([line("1", "a", 2, "$3.49"), { ...line("2", "b", 1, "$1.00"), unavailable: "Out of Stock" }])).toEqual({ total: 6.98, estimate: false });
   });
 
 });
@@ -90,5 +92,36 @@ describe("Cart changes on their way", () => {
     expect(notTaken({ qty: 1, reached: false }, 0)).toBe("Safeway still has it in the cart: taking it out didn't go through. Try again.");
     expect(notTaken({ qty: 1, reached: false, why: "said", said: "Try later" }, 0)).toContain("It said: “Try later”");
     expect(notTaken({ qty: 1, reached: false }, 2)).toBe("Safeway didn't take all of that. The cart shows what's there now.");
+  });
+});
+
+describe("Remove on a product Safeway is out of (Dec 2)", () => {
+  const picks = [{ item: "Milk", id: "111", name: "Lucerne Milk" }, { item: "eggs", id: "222", name: "Eggs" }, { item: "half and half", id: "111", name: "Lucerne Milk" }, { item: "bread", id: "333", name: "Bread" }];
+
+  it("forgets the product for every item, and the row's own pick, so the row shows Find", () => {
+    const left = withoutPicks(picks, "111", "bread");
+    expect(left.map((p) => p.item)).toEqual(["eggs"]);
+    const milk = item("m", "milk");
+    expect(findItems([milk], [], left)[0].picked).toBeNull();
+    expect(findItems([milk], [], picks)[0].picked?.id).toBe("111");
+  });
+
+  it("keeps the rest, the row's item matched however it's written", () => {
+    expect(withoutPicks(picks, "999").length).toBe(4);
+    expect(withoutPicks(picks, "999", "  MILK ").map((p) => p.item)).toEqual(["eggs", "half and half", "bread"]);
+  });
+});
+
+describe("an add Safeway didn't show the product for", () => {
+  it("counts as gone only for an add searched for, never a take-out or a change on the cart page", () => {
+    expect(goneFromSafeway("not-found", { qty: 1 })).toBe(true);
+    expect(goneFromSafeway("not-found", { qty: 2, how: { alt: "x" } })).toBe(true);
+    expect(goneFromSafeway("not-found", { qty: 0 })).toBe(false);
+    expect(goneFromSafeway("not-found", { qty: 1, how: { on: "cart" } })).toBe(false);
+    expect(goneFromSafeway("not-loaded", { qty: 1 })).toBe(false);
+  });
+  it("says which product and what to do", () => {
+    expect(goneText("Blue Diamond Almond Milk")).toBe("Safeway doesn't sell Blue Diamond Almond Milk any more, so it wasn't added. Tap Find to choose another.");
+    expect(goneText(" ")).toContain("that product");
   });
 });

@@ -650,6 +650,8 @@ const began = Date.now();
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await page.getByLabel("Add item", { exact: true }).waitFor(); await idle();
       await lookForBusy("Shop");
       const tick = (n) => page.getByRole("checkbox", { name: new RegExp(`^${n}`) }).first();
+      /** The whole row a list item's check is on (its name and small line sit beside the check, Dec 1). */
+      const rowOf = (n) => page.locator("[data-shop-row]").filter({ has: tick(n) }).first();
       ok("shop: the tab is named Shop, lit, with the add field", (await page.getByRole("heading", { name: "Shop" }).count()) === 1 && (await tabBar.getByRole("button", { name: "Shop" }).getAttribute("aria-current")) === "page" && (await page.getByLabel("Add item").isVisible()));
       ok("shop: grouped by store, Safeway first, then Trader Joe's, Costco", (await page.locator("main section h2").allInnerTexts()).join() === "Safeway,Trader Joe's,Costco", (await page.locator("main section h2").allInnerTexts()).join());
       ok("shop: what's out in Stock is on the list", await seen(tick("Milk")));
@@ -924,7 +926,24 @@ const began = Date.now();
           await page.unroute("**/api/checkout"); await page.unroute("**/api/checkout/passkey");
         }
       }
-      ok("shop: a Safeway row says its Safeway product and how many under its name", await seen(tick("Milk").getByText(/Lucerne 2% Reduced Fat Milk.* · Need 1 gallon/)));
+      ok("shop: a Safeway row says its Safeway product and how many under its name", await seen(rowOf("Milk").getByText(/Lucerne 2% Reduced Fat Milk.* · Need 1 gallon/)));
+      // A product's details (Marcela, Nov 29): from the row's ⋯, the whole name and the picture in a sheet; the row stays as it was.
+      {
+        await pickMore(page.getByRole("button", { name: "More for Milk" }), "Product details");
+        const pd = page.getByRole("dialog", { name: "Product details" });
+        ok("shop: ⋯ Product details opens a sheet with the product's whole name and its picture", await seen(pd.getByRole("heading", { name: "Lucerne 2% Reduced Fat Milk - 1 Gallon" }))
+          && await pd.locator("[data-product-picture]").isVisible());
+        ok("shop: the details stay in the app, with no link out to Safeway and no notes about zooming (Matt, Dec 1)", (await pd.getByRole("link").count()) === 0 && (await pd.getByText(/zoom|See it on/i).count()) === 0);
+        ok("shop: nothing more shows until More details is tapped (Matt, Dec 1)", await pd.getByRole("button", { name: "More details" }).isVisible() && (await pd.getByRole("group", { name: "More pictures" }).count()) === 0);
+        await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
+        // Tapping the name opens them too, and only the check ticks (Matt, Dec 1).
+        const was = await tick("Milk").getAttribute("aria-checked");
+        await page.getByRole("button", { name: /^Milk\. Details$/ }).tap();
+        ok("shop: tapping a Safeway row's name opens its details within 150 ms and doesn't tick it", await within150(() => pd.isVisible()) && (await tick("Milk").getAttribute("aria-checked")) === was);
+        await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
+        ok("app: the page itself never zooms (Matt, Dec 1: scrolling only; the product picture zooms by itself)", (await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "pan-x pan-y");
+        ok("shop: a row without a Safeway product has no details to open", (await tick("Coffee").count()) === 1 && (await page.getByRole("button", { name: /^Coffee\. Details$/ }).count()) === 0);
+      }
       ok("shop: a cart thing added on Safeway ends the Safeway group, with its price", (await swGroup.locator("[data-shop-row]").last().innerText()).includes("Sparkling Water"));
       ok("shop: no Done shopping; Show checked starts on (Nov 14)", (await page.getByRole("button", { name: "Done shopping" }).count()) === 0 && (await showCheckedText()) === "✓ Show checked");
       // Add puts the usual in the cart: − n + at once, the helper's answer behind it.
@@ -955,6 +974,12 @@ const began = Date.now();
           const last = await fs.getByText("Safeway Found Thing 12 - 16 Oz").boundingBox(), b = await bar.boundingBox();
           ok("find: scrolled to the end, the bar is still there and the last product sits above it", await inView() && last.y + last.height <= b.y + 1, JSON.stringify([last, b]));
           ok("find: no copy of Next or Skip at the top any more", (await fs.getByRole("button", { name: /^(Skip|Next)/ }).count()) === 1);
+          // A product's picture and name open its details over Find (Marcela, Nov 29); closing them leaves Find as it was.
+          await fs.getByRole("button", { name: "Safeway Found Thing 12 - 16 Oz. Details" }).tap();
+          const pd = page.getByRole("dialog", { name: "Product details" });
+          ok("find: a product's picture and name open its details, the whole name shown", await within150(() => pd.getByRole("heading", { name: "Safeway Found Thing 12 - 16 Oz" }).isVisible()));
+          await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
+          ok("find: closing the details leaves Find open", await fs.isVisible());
           await bar.getByRole("button", { name: "Skip" }).tap();
           ok("find: the next item starts at the top", await until(async () => (await list.evaluate((el) => el.scrollTop)) === 0, 2000));
           await page.keyboard.press("Escape"); await gone(fs);
@@ -962,7 +987,7 @@ const began = Date.now();
       }
       await slow("**/api/list");
       await tick("Milk").tap();
-      ok("shop: a tick shows within 150 ms, struck through", await within150(async () => (await tick("Milk").getAttribute("aria-checked")) === "true" && (await tick("Milk").locator(".line-through").count()) === 1));
+      ok("shop: a tick shows within 150 ms, struck through", await within150(async () => (await tick("Milk").getAttribute("aria-checked")) === "true" && (await rowOf("Milk").locator(".line-through").count()) === 1));
       ok("shop: with Show got on, a ticked row stays", (await tick("Milk").count()) === 1);
       // Added by hand: on the list at once, as a stand-in row until the server's list comes back.
       await page.getByLabel("Add item").fill("smoke basil"); await page.keyboard.press("Enter");

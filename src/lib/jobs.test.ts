@@ -9,6 +9,18 @@ const milk = { productId: "960001", query: "milk", name: "Lucerne Milk 2% - 1/2 
 describe("jobs for the Safeway helper", () => {
   beforeEach(() => { resetJobs(); resetSafeway(); resetKv(); });
 
+  it("holds a product's details read while a checkout job is open, and keeps what it read (Dec 1)", async () => {
+    const product = await queueJob("product", { productId: "960096423" });
+    const look = await queueJob("checkoutLook", {});
+    expect((await takeJob(HELPER_VERSION, true))?.id).toBe(look.id);
+    expect(await takeJob(HELPER_VERSION, true)).toBeNull();
+    await finishJob(look.id, true, { pages: [] });
+    expect((await takeJob(HELPER_VERSION, true))?.id).toBe(product.id);
+    const pdp = JSON.stringify({ catalog: { response: { docs: [{ name: "O Organics Eggs - 18 Count", pid: "960096423", pricePer: 7.33, unitQuantity: "DOZEN" }] } } });
+    const done = await finishJob(product.id, true, { pdp, summary: "" });
+    expect(done?.result).toMatchObject({ product: { name: "O Organics Eggs - 18 Count", unitPrice: "$7.33 / dozen" } });
+  });
+
   it("knows when a cart change is still on its way, so checking out waits (Nov 16)", async () => {
     expect(await cartChanging()).toBe(false);
     const j = await queueJob("setQty", { productId: "1", qty: 2 });
@@ -32,6 +44,21 @@ describe("jobs for the Safeway helper", () => {
     expect(await safewaySignedOut()).toBe(false);
     await finish("checkoutPrepare", { stopped: "signed out", chosen: null, final: null });
     expect(await safewaySignedOut()).toBe(true);
+  });
+
+  it("a cart page that never settled but showed Safeway signed in takes away signed out, nothing else (Dec 1)", async () => {
+    await setCartLine({ ...milk, qty: 1 });
+    const finish = async (ok: boolean, raw: Record<string, unknown>) => { const j = await queueJob("cart", {}); await takeJob("1.0.0", true); return finishJob(j.id, ok, raw); };
+    await finish(true, { products: [], signedIn: false });
+    expect(await safewaySignedOut()).toBe(true);
+    // Didn't load, with nothing said about how it looked: still signed out.
+    await finish(false, { error: "not-loaded", why: "/erums/cart; sign-in button" });
+    expect(await safewaySignedOut()).toBe(true);
+    const j = await finish(false, { error: "not-loaded", why: "/erums/cart; no sign-in button", looked: "in" });
+    expect(await safewaySignedOut()).toBe(false);
+    expect(await safewayNoPickup()).toBe(false);
+    expect(j?.result).toEqual({ error: "not-loaded", why: "/erums/cart; no sign-in button" });
+    expect((await loadCart()).map((l) => l.productId)).toEqual([milk.productId]);
   });
 
   it("keeps signed in with Pickup not chosen apart from signed out, and leaves the cart alone (Nov 23)", async () => {
@@ -83,6 +110,56 @@ describe("jobs for the Safeway helper", () => {
     j = await finish("setQty", { error: "signed-out", why: "google: not the sign-in page" }, false);
     expect(j?.result).toEqual({ error: "no-pickup" });
     expect(await seen()).toEqual([false, true]);
+  });
+
+  it("a cart read with a product Safeway can't fill keeps Safeway's words on the line, signed in (Dec 2)", async () => {
+    const j = await queueJob("cart", {});
+    await takeJob("1.0.0", true);
+    const done = await finishJob(j.id, true, { products: [{ id: milk.productId, name: milk.name, price: milk.price, image: "", inCart: true, qty: 1, unavailable: "Out of Stock" }], signedIn: true, empty: false });
+    expect(done?.result).toMatchObject({ signedIn: true, products: [{ id: milk.productId, unavailable: "Out of Stock" }] });
+    expect(await safewaySignedOut()).toBe(false);
+    expect(await safewayNoPickup()).toBe(false);
+    expect((await loadCart()).map((l) => [l.productId, l.qty, l.unavailable])).toEqual([[milk.productId, 1, "Out of Stock"]]);
+    // In stock again: the words go.
+    const k = await queueJob("cart", {});
+    await takeJob("1.0.0", true);
+    await finishJob(k.id, true, { products: [{ id: milk.productId, name: milk.name, price: milk.price, image: "", inCart: true, qty: 1 }], signedIn: true, empty: false });
+    expect((await loadCart())[0].unavailable).toBeUndefined();
+  });
+
+  it("a Remove Safeway didn't take keeps the product's out-of-stock words; one it took takes the line out (Dec 2)", async () => {
+    const j = await queueJob("cart", {});
+    await takeJob("1.0.0", true);
+    await finishJob(j.id, true, { products: [{ id: milk.productId, name: milk.name, price: milk.price, image: "", inCart: true, qty: 1, unavailable: "Out of Stock" }], signedIn: true, empty: false });
+    const k = await queueJob("setQty", { productId: milk.productId, qty: 0, name: milk.name, on: "cart" });
+    await takeJob("1.0.0", true);
+    await finishJob(k.id, true, { ok: false, qty: 1, why: "no-remove", name: milk.name, price: milk.price });
+    expect((await loadCart()).map((l) => [l.productId, l.qty, l.unavailable])).toEqual([[milk.productId, 1, "Out of Stock"]]);
+    const m = await queueJob("setQty", { productId: milk.productId, qty: 0, name: milk.name, on: "cart" });
+    await takeJob("1.0.0", true);
+    await finishJob(m.id, true, { ok: true, qty: 0, name: milk.name, price: milk.price });
+    expect(await loadCart()).toEqual([]);
+  });
+
+  it("a Remove Safeway didn't take doesn't bring back the pick Remove forgot (Dec 2)", async () => {
+    const j = await queueJob("setQty", { productId: milk.productId, qty: 0, name: milk.name, itemId: milk.itemId, item: milk.item, on: "cart" });
+    await takeJob("1.0.0", true);
+    await finishJob(j.id, true, { ok: false, qty: 1, why: "no-remove", name: milk.name, price: milk.price });
+    expect(await loadPicks()).toEqual([]);
+    const k = await queueJob("setQty", { productId: milk.productId, qty: 1, name: milk.name, itemId: milk.itemId, item: milk.item });
+    await takeJob("1.0.0", true);
+    await finishJob(k.id, true, { ok: true, qty: 1, name: milk.name, price: milk.price });
+    expect((await loadPicks()).map((p) => p.id)).toEqual([milk.productId]);
+  });
+
+  it("an add Safeway doesn't show the product for forgets it as the pick; a take-out or cart-page change doesn't (Dec 2)", async () => {
+    const add = async (args: Record<string, unknown>) => { const j = await queueJob("setQty", { productId: milk.productId, name: milk.name, itemId: milk.itemId, item: milk.item, ...args }); await takeJob("1.0.0", true); return finishJob(j.id, true, { ok: true, qty: 1, name: milk.name, price: milk.price }); };
+    const fail = async (args: Record<string, unknown>) => { const j = await queueJob("setQty", { productId: milk.productId, name: milk.name, itemId: milk.itemId, item: milk.item, ...args }); await takeJob("1.0.0", true); return finishJob(j.id, false, { error: "not-found" }); };
+    await add({ qty: 1 });
+    await fail({ qty: 2, on: "cart" });
+    expect((await loadPicks()).map((p) => p.id)).toEqual([milk.productId]);
+    expect((await fail({ qty: 1 }))?.result).toEqual({ error: "not-found" });
+    expect(await loadPicks()).toEqual([]);
   });
 
   it("never guesses the helper's away from when it last checked in (Nov 11: no timer keeps that fresh)", async () => {

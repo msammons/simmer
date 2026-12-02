@@ -7,9 +7,10 @@ import { useNote } from "@/lib/feedback";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, errorText, type CartLine, type Job, type JobKind, type Pick } from "@/lib/client";
 import { PAGE } from "@/lib/safeway-helper.mjs";
-import { addedFor, askOf, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
+import { addedFor, askOf, goneFromSafeway, goneText, withoutPicks, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
 import { stepWords } from "@/lib/steps";
 import { Icon } from "./icons";
+import { ProductSheet, type ProductSeen } from "./Product";
 import { Button, EmptyState, Group, scrollAppTo } from "./ui";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -28,7 +29,7 @@ function problemText(error: string): string {
 /** The hook is still there (its life's controller set and not stopped). */
 const isAlive = (life: React.RefObject<AbortController | null>) => Boolean(life.current && !life.current.signal.aborted);
 
-type JobOutcome = { ok: true; result: Record<string, unknown> } | { ok: false; problem: string };
+type JobOutcome = { ok: true; result: Record<string, unknown> } | { ok: false; problem: string; error?: string };
 /** One product's number for the cart, as Add favorites sends it. */
 export type CartWant = { p: Product; qty: number; query: string; forItem?: { id: string; item: string } | null };
 /** Why Safeway can't be shopped from here: signed out, signed in with Pickup not chosen, or the computer not answering. */
@@ -99,7 +100,8 @@ export function useSafeway() {
    * on another job, this one waits behind it and the app keeps following. Ten minutes is only a backstop.
    * `onStep` (Nov 23): hears the helper's step each time it changes (the server answers then too, so no timer).
    */
-  const run = useCallback(async (kind: JobKind, args: Record<string, unknown>, signal?: AbortSignal, onStep?: (step: string | undefined) => void): Promise<JobOutcome> => {
+  // `quiet` (review, Dec 1): a details read that isn't answered says so in its own sheet and leaves Shop as it is.
+  const run = useCallback(async (kind: JobKind, args: Record<string, unknown>, signal?: AbortSignal, onStep?: (step: string | undefined) => void, quiet = false): Promise<JobOutcome> => {
     if (signal?.aborted || !isAlive(life)) return { ok: false, problem: "" };
     let job: Job;
     try {
@@ -115,8 +117,8 @@ export function useSafeway() {
         if (s.job.status === "failed") {
           const error = String(s.job.result?.error ?? "");
           // The helper didn't pick it up: Safeway works as a checklist for the rest of this visit (no timer watches it).
-          if (error === "not-answering" || error === "stuck") setAway(true);
-          return { ok: false, problem: error === "cancelled" ? "" : problemText(error) };
+          if ((error === "not-answering" || error === "stuck") && !quiet) setAway(true);
+          return { ok: false, problem: error === "cancelled" ? "" : problemText(error), error };
         }
         if ((s.job.stepAt ?? "") !== since) { since = s.job.stepAt ?? ""; onStep?.(s.job.step); }
       } catch (e) {
@@ -168,6 +170,16 @@ export function useSafeway() {
     pressedIn.current = offNow();
     look();
   }, [look, offNow]);
+
+  /**
+   * Remove on a product Safeway is out of (Matt, Dec 2), or an add Safeway didn't show it for: its row loses the product
+   * at once and shows Find; the server forgets the pick behind it. A cart read already on its way is older than this, so it's dropped.
+   */
+  const forgetPick = useCallback((productId: string, item: string) => {
+    cartAt.current++;
+    setPicks((ps) => withoutPicks(ps, productId, item));
+    api.forgetPick(productId, item).catch((e) => { if (!(e instanceof AuthError) && isAlive(life)) setProblem(errorText(e)); });
+  }, []);
 
   /**
    * Sets how many of a product are in the Safeway cart (0 takes it out), for a list item when it's from Find. `query`:
@@ -222,9 +234,13 @@ export function useSafeway() {
         return [...c, { cart: "safeway", productId: p.id, name: p.name, price: p.price, image: p.image, qty: now, itemId: forItemNow?.id ?? "", item: forItemNow?.item ?? "", updated: "" }];
       });
       if (r.result.reached === false) setProblem(notTaken(r.result, ask.qty));
+    } else if (goneFromSafeway(r.error ?? "", ask)) {
+      // Safeway didn't show the product (Dec 2): its row forgets it and shows Find, and the alert names it.
+      forgetPick(p.id, "");
+      setProblem(goneText(p.name));
     } else if (r.problem) setProblem(r.problem);
     settle();
-  }, [run, settle]);
+  }, [run, settle, forgetPick]);
 
   /**
    * The cart as it stands with the changes on their way (a + not answered yet comes in as a line for its list item), for
@@ -260,7 +276,7 @@ export function useSafeway() {
   /** How many of a product are in the cart, counting a change on its way. */
   const qtyOf = (productId: string, fallback = 0) => pending[productId] ?? cart.find((l) => l.productId === productId)?.qty ?? (removed.current.has(productId) ? 0 : fallback);
 
-  return { cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, setProblem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, linesNow };
+  return { cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, setProblem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, forgetPick, linesNow };
 }
 export type Safeway = ReturnType<typeof useSafeway>;
 
@@ -340,14 +356,30 @@ export function Stepper({ qty, name, off, compact, onChange }: { qty: number; na
   );
 }
 
-function ProductRow({ p, sub, control }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode }) {
+/**
+ * A product's picture and name, as one button that opens its details (Marcela, Nov 29: the whole name, the picture big,
+ * what flavor it is); the row's own control (Add, − n +, Open) stays beside it and never opens them.
+ */
+function ProductOpen({ p, sub, onOpen, tile }: { p: { name: string; image?: string }; sub: React.ReactNode; onOpen?: () => void; tile?: boolean }) {
+  const inner = (
+    <>
+      <ProductImage src={p.image} tile={tile} />
+      <span className="block min-w-0 flex-1">
+        <span className={`block line-clamp-2 t-body${tile ? " min-[640px]:line-clamp-3" : ""}`}>{p.name}</span>
+        <span className="mt-0.5 block t-foot text-muted">{sub}</span>
+      </span>
+    </>
+  );
+  const cls = `flex min-w-0 flex-1 items-center gap-3 text-left${tile ? " min-[640px]:flex-col min-[640px]:items-stretch min-[640px]:gap-2" : ""}`;
+  return onOpen
+    ? <button type="button" onClick={onOpen} aria-label={`${p.name}. Details`} data-product-open className={`${cls} rounded-xl transition active:opacity-60`}>{inner}</button>
+    : <div className={cls}>{inner}</div>;
+}
+
+function ProductRow({ p, sub, control, onOpen }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode; onOpen?: () => void }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3">
-      <ProductImage src={p.image} />
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 t-body">{p.name}</p>
-        <p className="mt-0.5 t-foot text-muted">{sub}</p>
-      </div>
+      <ProductOpen p={p} sub={sub} onOpen={onOpen} />
       {control}
     </div>
   );
@@ -360,14 +392,10 @@ function ProductRow({ p, sub, control }: { p: { name: string; image?: string }; 
 const GRID = "divide-y divide-line overflow-hidden rounded-[1.375rem] bg-card min-[640px]:grid min-[640px]:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] min-[640px]:gap-3 min-[640px]:divide-y-0 min-[640px]:overflow-visible min-[640px]:rounded-none min-[640px]:bg-transparent";
 const TILE = "flex items-center gap-3 px-4 py-3 min-[640px]:flex-col min-[640px]:items-stretch min-[640px]:gap-2 min-[640px]:rounded-[1.375rem] min-[640px]:bg-card min-[640px]:p-3";
 
-function FindProduct({ p, sub, control }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode }) {
+function FindProduct({ p, sub, control, onOpen }: { p: { name: string; image?: string }; sub: React.ReactNode; control: React.ReactNode; onOpen?: () => void }) {
   return (
     <div className={TILE}>
-      <ProductImage src={p.image} tile />
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 t-body min-[640px]:line-clamp-3">{p.name}</p>
-        <p className="mt-0.5 t-foot text-muted">{sub}</p>
-      </div>
+      <ProductOpen p={p} sub={sub} onOpen={onOpen} tile />
       <div className="shrink-0 min-[640px]:flex min-[640px]:justify-center">{control}</div>
     </div>
   );
@@ -390,6 +418,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
   onGot: (id: string) => void;
 }) {
   const it = items[index] ?? null;
+  const [details, setDetails] = useState<ProductSeen | null>(null); // the product whose details are open
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [searches, setSearches] = useState<Record<string, Search>>({});
   const ctl = useRef<AbortController | null>(null);
@@ -507,7 +536,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
           {/* Without the computer: the usual product, and Safeway's own search, to add it there; then tick it off here. */}
           <Group header={`Add it on ${store} instead`} footer={`Opens ${store}. Once it's in the cart there, tap Got it.`}>
             {it.picked && (
-              <ProductRow p={{ name: it.picked.name, image: it.picked.image }} sub={<span className="font-semibold text-accent">Your favorite</span>}
+              <ProductRow p={{ name: it.picked.name, image: it.picked.image }} sub={<span className="font-semibold text-accent">Your favorite</span>} onOpen={() => it.picked && setDetails(it.picked)}
                 control={<a href={productLink(it.picked.id)} target="_blank" rel="noreferrer" className="glass flex h-10 shrink-0 items-center rounded-full px-4 t-sub font-semibold text-accent">Open</a>} />
             )}
             <a href={searchLink(query || it.item)} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3 active:bg-sunk">
@@ -525,7 +554,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
             // For the item showing, unless other words were typed and this is plainly something else.
             const forIt = addedFor(p, it, query);
             return (
-              <FindProduct key={p.id} p={p} sub={<>{p.price}{usual && <span className="font-semibold text-accent">{p.price ? " · " : ""}Your favorite</span>}</>}
+              <FindProduct key={p.id} p={p} onOpen={() => setDetails(p)} sub={<>{p.price}{usual && <span className="font-semibold text-accent">{p.price ? " · " : ""}Your favorite</span>}</>}
                 control={qty > 0
                   ? <Stepper qty={qty} name={p.name} onChange={(n) => sw.setQty(p, n, query, forIt, { on: "cart" })} />
                   : <Button size="md" variant={usual ? "primary" : "secondary"} className="shrink-0 min-[640px]:w-full" disabled={!s.signedIn} onClick={() => sw.setQty(p, 1, query, forIt)}>Add</Button>} />
@@ -553,6 +582,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
               : <button type="button" onClick={() => move(index + 1)} className={`glass ${pill} flex-1 text-accent`}>Skip</button>}
         </div>
       </div>
+      {details && <ProductSheet p={details} onClose={() => setDetails(null)} />}
     </div>
   );
 }

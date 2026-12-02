@@ -62,7 +62,9 @@ describe("reading a page", () => {
 
   it("a page that never finishes building is \"didn't load\", never an empty search", async () => {
     const { value, ms } = await timed("search", { query: "slowpoke" });
-    expect(value).toEqual({ ok: false, error: "not-loaded" });
+    expect(value).toMatchObject({ ok: false, error: "not-loaded" });
+    // What the page showed when the watch gave up, for the job's record (Dec 1).
+    expect(value.why).toMatch(/^\/shop\/search-results/);
     expect(ms).toBeLessThan(120_000);
   });
 
@@ -510,6 +512,145 @@ describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be 
     expect(r.result.noPickup).toBeUndefined();
     expect(world.shop.presses[`select ${OUR_STREET}`]).toBe(1);
     expect(world.onSignIn()).toBe(true);
+  });
+
+  it("a new account's cart page that stays put with a Delivery-or-Pickup box (Dec 1): picks the household's store, then reads the cart", async () => {
+    world.note({ userType: "C", preference: "" });
+    world.shop.cartStuck = true;
+    world.shop.box = { selected: "" };
+    world.shop.cart = { "960001": 1 };
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: true, result: { signedIn: true } });
+    expect(ids_(r)).toEqual(["960001"]);
+    expect(world.shop.presses[`select ${OUR_STREET}`]).toBe(1);
+    expect(world.shop.presses["delivery tab"]).toBeUndefined();
+  });
+
+  it("that page with no store known: Pickup not chosen, said as such, never \"didn't load\" or signed out", async () => {
+    world.note({ userType: "C", preference: "" });
+    world.shop.cartStuck = true;
+    const r = await run("cart");
+    expect(r.result).toMatchObject({ noPickup: true, signedIn: false });
+    expect(world.shop.presses).toEqual({});
+    expect(world.onSignIn()).toBe(false);
+  });
+
+  it("that page with the note saying Pickup: \"didn't load\", with what it showed and that it looked signed in", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cartStuck = true;
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: false, error: "not-loaded", looked: "in" });
+    expect(r.why).toContain("/erums/cart; no sign-in button; note \"C\"/\"Dug\"");
+    expect(r.why).toContain("Please select Delivery or Pickup");
+    expect(world.shop.presses).toEqual({});
+  });
+
+  it("that page showing Session Expired: \"didn't load\", never taken as signed in (review)", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cartStuck = "expired";
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: false, error: "not-loaded" });
+    expect(r.looked).toBeUndefined();
+    expect(r.why).toContain("Session Expired");
+  });
+
+  it("placing on that page never switches: stops \"no pickup chosen\", nothing pressed (review)", async () => {
+    world.note({ userType: "C", preference: "" });
+    world.shop.cartStuck = true;
+    world.shop.box = { selected: "" };
+    world.shop.cart = { "960001": 1 };
+    const r = await runS("checkoutPlace", { windowId: "w1", expect: { cart: "960001x1" } });
+    expect(r.result?.stopped ?? r.error).toBe("no pickup chosen");
+    expect(Object.keys(world.shop.presses).filter((k) => k !== "close")).toEqual([]);
+  });
+
+  it("Pickup already chosen by Safeway's note (Dec 2): sent home twice, the switch presses nothing at all", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cartGone = true;
+    world.shop.box = { selected: OUR_STREET, mode: "Dug" };
+    const r = await runS("cart");
+    expect(r.result.pickup).toBe("already pickup");
+    expect(world.shop.presses).toEqual({});
+  });
+
+  it("no note, the household's store already Selected: the box may open, but no Select is pressed (Dec 2)", async () => {
+    world.note(null);
+    world.shop.cartGone = true;
+    world.shop.box = { selected: OUR_STREET, mode: "Dug" };
+    const r = await runS("cart");
+    expect(r.result.pickup).toBe("already selected");
+    expect(Object.keys(world.shop.presses).filter((k) => k.startsWith("select") || k.includes("tab") && k !== "pickup tab")).toEqual([]);
+  });
+
+  it("an out-of-stock suggestion below the cart, outside its list, isn't taken for something in the cart", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 2 };
+    world.shop.suggest = "960090";
+    const r = await runS("cart");
+    expect(r.result.products.filter((p) => p.inCart).map((p) => [p.id, p.qty, p.unavailable ?? ""])).toEqual([["960001", 2, ""]]);
+  });
+
+  it("a cart whose one product is out of stock (Dec 2, the Dev cart): read, signed in, with Safeway's words; nothing pressed", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.box = { selected: OUR_STREET, mode: "Dug" };
+    world.shop.cart = { "960001": 1 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    world.shop.suggest = "960090";
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: true, result: { signedIn: true, empty: false } });
+    expect(r.result.noPickup).toBeUndefined();
+    expect(r.result.products.map((p) => [p.id, p.inCart, p.qty, p.unavailable])).toEqual([["960001", true, 1, "Out of Stock"]]);
+    expect(world.shop.presses).toEqual({});
+  });
+
+  it("an out-of-stock product beside one that's in stock: both read, only the one marked", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1, "960090": 2 };
+    world.shop.outOfStock = { "960001": "This item is out of stock" };
+    const r = await runS("cart");
+    expect(r.result.products.map((p) => [p.id, p.qty, p.unavailable ?? ""])).toEqual([["960001", 1, "This item is out of stock"], ["960090", 2, ""]]);
+  });
+
+  it("Remove on an out-of-stock product (Matt, Dec 2): only that row's Remove is pressed, and it's out of the cart", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1, "960090": 2 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    const r = await setQty("960001", 0, "milk", "Lucerne Milk Reduced Fat 2% - 1/2 Gallon", { on: "cart" });
+    expect(r.result).toMatchObject({ ok: true, qty: 0 });
+    expect(world.shop.cart).toEqual({ "960090": 2 });
+    expect(world.shop.presses).toEqual({ "remove 960001": 1 });
+  });
+
+  it("Remove on the cart's only product, out of stock: Safeway's Are you sure answered yes, the cart empty", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    world.shop.suggest = "960090";
+    const r = await setQty("960001", 0, "milk", "Lucerne Milk Reduced Fat 2% - 1/2 Gallon", { on: "cart" });
+    expect(r.result).toMatchObject({ ok: true, qty: 0 });
+    expect(world.shop.cart).toEqual({});
+    expect(world.shop.presses).toEqual({ "remove 960001": 1 });
+  });
+
+  it("an out-of-stock product can't be set to another number: nothing is pressed", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1, "960090": 2 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    const r = await setQty("960001", 2, "milk", "Lucerne Milk Reduced Fat 2% - 1/2 Gallon", { on: "cart" });
+    expect(r.result).toMatchObject({ ok: false, qty: 1 });
+    expect(world.shop.cart).toEqual({ "960001": 1, "960090": 2 });
+    expect(world.shop.presses).toEqual({});
+  });
+
+  it("a cart page that never settles says how its rows read, in the job's record (Dec 2)", async () => {
+    world.note(null);
+    world.shop.cart = { "960001": 1 };
+    world.shop.outOfStock = { "960001": "Backordered" };
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: false, error: "not-loaded" });
+    expect(r.why).toContain("links 1; rows 960001 add0 qty0");
+    expect(r.why).toContain("Backordered");
+    expect(world.shop.presses).toEqual({});
   });
 
   it("no store known (Simmer sent none): no switch, said as before", async () => {

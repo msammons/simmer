@@ -11,6 +11,7 @@ export const STEP_WORDS: Record<string, string> = {
   google: "Signing in to Safeway…",
   add: "Changing the cart…",
   orders: "Reading your Safeway orders…",
+  product: "Getting the details from Safeway…",
   checkout: "Starting Safeway's checkout…",
   times: "Reading pickup times…",
   day: "Reading that day's times…",

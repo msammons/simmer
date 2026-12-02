@@ -117,6 +117,12 @@ async function pickupBox(page, f) {
   await page.reload({ waitUntil: "load" });
   const b = await run(page, "choosePickup", { store: `Safeway ${mine.street} Somewhere, CA 00000` }, PAGE);
   expect(b.result?.why === "already selected" && !b.clicked.some((c) => /select/i.test(c)), `pickup box (${f}): the store already Selected isn't pressed (${b.result?.why}; ${b.clicked.join(" | ")})`);
+  // Already Pickup by Safeway's note (Dec 2): nothing pressed at all, not even the box's button.
+  await page.reload({ waitUntil: "load" });
+  await page.evaluate((C) => { document.querySelector(C.box).style.display = "none"; document.cookie = `${C.cookie}=${encodeURIComponent(JSON.stringify({ COMMON: { userType: "C", preference: C.pickup } }))}; path=/`; }, { ...PAGE.pickupBox, ...PAGE.session });
+  const d = await run(page, "choosePickup", { store: `Safeway ${mine.street} Somewhere, CA 00000` }, PAGE);
+  expect(d.result?.why === "already pickup" && d.clicked.length === 0, `pickup box (${f}): Pickup by Safeway's note, nothing pressed (${d.result?.why}; ${d.clicked.join(" | ")})`);
+  await page.evaluate((C) => { document.cookie = `${C.cookie}=; path=/; max-age=0`; }, PAGE.session);
   await page.reload({ waitUntil: "load" });
   const c = await run(page, "choosePickup", { store: "Safeway 1 Nowhere Lane Somewhere, CA 00000" }, PAGE);
   expect(c.result?.why === "store not found" && !c.clicked.some((x) => /select/i.test(x)), `pickup box (${f}): a store not listed presses no Select (${c.result?.why})`);
@@ -297,6 +303,31 @@ for (const f of pages) {
       expect(up.clicked.length === 1 && /^increase\b/i.test(up.clicked[0]), `${tag}: + presses Increase (${up.clicked.join(" | ")})`);
       const down = await run(page, "setQty", { id: one.id, qty: Math.max(0, one.qty - 1), wait: 300 }, P);
       expect(down.clicked.length >= 1 && /^(decrease|remove)\b/i.test(down.clicked[0]) && !down.clicked.some((c) => /^yes/i.test(c)), `${tag}: − presses Decrease, and never Safeway's "Yes, remove" unasked (${down.clicked.join(" | ")})`);
+      // The same row out of stock (Dec 2, the Dev cart): Safeway's page code draws "Out of Stock" in place of the + / −.
+      // Made so on this saved page; read in the cart, with those words, and the page read at once, never "didn't load".
+      await page.reload({ waitUntil: "load" });
+      await page.evaluate((id) => {
+        const box = [...document.querySelectorAll(".stepper-container")].find((b) => b.querySelector(`[id$='${id}-4'], [id*='${id}']`)) ?? document.querySelector(".stepper-container");
+        const group = box.closest(".input-group") ?? box;
+        for (const el of [...group.parentElement.querySelectorAll(".stepper-container, .mp-quantity-stepper-sm")]) el.remove();
+        group.insertAdjacentHTML("beforeend", '<span class="small text-danger">Out of Stock</span>');
+      }, one.id);
+      const gone = (await run(page, "read", null, P)).result;
+      const it = gone?.products.find((p) => p.id === one.id);
+      expect(it?.inCart === true && it.unavailable === "Out of Stock" && it.qty >= 1 && !gone.noResults, `${tag} out of stock: read in the cart, with Safeway's words (${it?.unavailable}, ${it?.qty})`);
+      const gw = (await run(page, "waitFor", { until: "products", onlyInCart: true, hold, outHold, path: "/erums/cart", away: [...AWAY, here], ms: 3000 }, P)).result;
+      expect(gw?.ok === true && !gw.held && gw.page?.signedIn === true, `${tag} out of stock: watching for the cart's products answers at once, signed in`);
+      // Taking it out (Matt, Dec 2, "remove only"): Safeway's own Remove on that row, as read on the real Dev cart page
+      // (a role=button span "Remove" with "unavailable item <name> from cart" for screen readers), pressed once; never
+      // Empty cart, "Yes, remove" unasked, or anything else on the page.
+      await page.evaluate(({ id, name }) => {
+        const words = [...document.querySelectorAll("span")].find((s) => s.textContent.trim() === "Out of Stock" && s.closest(".input-group"));
+        words.insertAdjacentHTML("afterend", `<div><span tabindex="0" role="button" class="remove-button"> Remove <span class="sr-only"> unavailable item ${name.replace(/[<&"]/g, "")} from cart </span></span></div>`);
+        void id;
+      }, { id: one.id, name: it?.name ?? "" });
+      const drop = `(el) => { if (/^remove\\s+unavailable\\s+item/i.test((el.innerText ?? "").trim())) document.querySelectorAll("a[href*='${one.id}']").forEach((a) => a.remove()); }`;
+      const rm = await run(page, "setQty", { id: one.id, qty: 0, wait: 1500, ready: 0, still: 0 }, P, drop);
+      expect(rm.result?.ok === true && rm.clicked.length === 1 && /^remove unavailable item\b/i.test(rm.clicked[0]), `${tag} out of stock: Remove presses only that row's Remove (${rm.clicked.join(" | ")})`);
     }
   } else if (kind === "empty cart") {
     // An empty cart: nothing in it, whatever past purchases it lists with Add (Nov 16), and Safeway saying so.

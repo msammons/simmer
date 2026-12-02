@@ -15,6 +15,12 @@ export function fromEnvFile(path) {
   const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL;
   const token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) { console.error("That env file has no Redis address and token."); process.exit(2); }
+  // Dev's prefix is a hidden value in Vercel, so a pulled preview file carries the name with nothing after it (Dec 1:
+  // a Dev read fell back to "simmer" and printed the household's helper as Dev's). Named but empty: refuse.
+  if (!process.env.SIMMER_DATA_PREFIX && "SIMMER_DATA_PREFIX" in env && !env.SIMMER_DATA_PREFIX) {
+    console.error("This env file names SIMMER_DATA_PREFIX but it came through empty (Vercel hides its value). Run again with SIMMER_DATA_PREFIX=<dev-prefix> in front.");
+    process.exit(2);
+  }
   const ns = process.env.SIMMER_DATA_PREFIX || env.SIMMER_DATA_PREFIX || "simmer";
   /** One Redis command, e.g. redis("LRANGE", key, 0, -1). */
   const redis = async (...cmd) => {

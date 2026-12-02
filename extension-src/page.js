@@ -185,6 +185,21 @@ export async function safewayPage(action, arg, P) {
     return "";
   }
 
+  /**
+   * Safeway's words for a cart row it can't fill ("Out of Stock"), only on the cart page (`P.onlyInCart`), only inside
+   * its cart list when the page has one (`P.cartList`: so a suggestion further down that's out of stock isn't taken for
+   * something in the cart), and only the shortest piece of the row that says so (`P.unavailable`). "" otherwise.
+   */
+  function unavailableOf(card) {
+    if (!P.onlyInCart || !P.unavailable || !P.cartList) return "";
+    const lists = deepAll(document, P.cartList);
+    if (!lists.some((l) => l.contains(card))) return "";
+    const says = new RegExp(`^(?:${P.unavailable})$`, "i");
+    return deepAll(card, "*").filter((el) => visible(el)).map((el) => (el.innerText ?? "").replace(/\s+/g, " ").trim()).find((t) => t && t.length <= 60 && says.test(t)) ?? "";
+  }
+  /** Product rows in the cart's list not read yet: no Add, no + / −, no words saying it can't be had (still building). */
+  const unread = () => !P.onlyInCart || !P.cartList ? 0 : deepAll(document, P.cartList).flatMap((l) => links(l)).filter((a) => { const c = cardFor(a); return c && visible(a) && !addButton(c) && !inCartNow(c) && !unavailableOf(c); }).length;
+
   function products() {
     const seen = new Map();
     for (const { id, card, title } of cards()) {
@@ -193,9 +208,12 @@ export async function safewayPage(action, arg, P) {
       const name = fullName(card, title, img);
       if (!name) continue;
       const add = addButton(card), inCart = inCartNow(card);
-      if (!add && !inCart) continue;
+      // In Safeway's cart but out of stock (Dec 2, the Dev cart: its one item out of stock, and the cart read "didn't
+      // load"): such a row has no Add and no + / −, only Safeway's words for it. Counted in the cart with those words.
+      const gone = !add && !inCart ? unavailableOf(card) : "";
+      if (!add && !inCart && !gone) continue;
       const price = (deepAll(card, P.price.selector)[0]?.innerText ?? card.innerText).match(re(P.price.pattern))?.[0] ?? "";
-      seen.set(id, { id, name, price, image: picture(img), inCart, qty: inCart ? qtyOf(card) : 0, card });
+      seen.set(id, { id, name, price, image: picture(img), inCart: inCart || Boolean(gone), qty: inCart ? qtyOf(card) : gone ? qtyOf(card) : 0, card, ...(gone && { unavailable: gone }) });
     }
     return [...seen.values()];
   }
@@ -230,7 +248,7 @@ export async function safewayPage(action, arg, P) {
     return `cart count: ${cartCount()}\n${copy.outerHTML.replace(/\s+/g, " ").slice(0, 6000)}`;
   }
 
-  const strip = (p) => ({ id: p.id, name: p.name, price: p.price, image: p.image, inCart: p.inCart, qty: p.qty });
+  const strip = (p) => ({ id: p.id, name: p.name, price: p.price, image: p.image, inCart: p.inCart, qty: p.qty, ...(p.unavailable && { unavailable: p.unavailable }) });
 
   /**
    * What Safeway's own session note says (Nov 23, read on the real site after signing in and choosing Pickup): a cookie
@@ -302,6 +320,10 @@ export async function safewayPage(action, arg, P) {
     const shown = (sel, root = document) => deepAll(root, sel).filter(visible);
     // Safeway builds its header a moment after its home page loads (live, Nov 25: In Store, the switch looked 0.2 s after
     // being sent home, found no button, and gave up), so the one button is watched for, up to the limit.
+    // Already Pickup by Safeway's own note (Dec 2: the switch must press nothing on an account with Pickup chosen): no
+    // press at all, not even the header's button. Without the note, the box may be opened and closed, but a store already
+    // "Selected" is never pressed (below), so a chosen Pickup is never changed.
+    if (P.session && session()?.mode && String(session().mode).toLowerCase() === String(P.session.pickup).toLowerCase()) return { done: false, why: "already pickup" };
     let box = shown(C.box)[0];
     if (!box) {
       const found = await watch(() => (shown(C.box)[0] ? { box: true } : shown(C.open).length === 1 ? { open: shown(C.open)[0] } : null), wait);
@@ -533,7 +555,9 @@ export async function safewayPage(action, arg, P) {
           return false;
         }
         outSince = 0;
-        if (arg?.onlyInCart ? r.products.some((x) => x.inCart) : r.products.length) return { ok: true, page: r };
+        // On the cart page, a row still being built holds the answer (Dec 2, review: an out-of-stock row read first
+        // could answer before the others' + / − were drawn, and their lines would leave Simmer's cart).
+        if (arg?.onlyInCart ? r.products.some((x) => x.inCart) && !unread() : r.products.length) return { ok: true, page: r };
         if (!r.noResults) { noneSince = 0; return false; }
         noneSince ||= Date.now();
         const hold = Number(arg?.hold) || 4000;
@@ -546,6 +570,22 @@ export async function safewayPage(action, arg, P) {
     };
     const ok = checks[arg?.until] ?? (() => false);
     const v = await watch((soon) => ok(soon), arg?.ms);
+    // A page that never showed products, "none" or a held sign-out (Dec 1: a new Dev account's cart page read nothing
+    // the watch knew, three times, and the record said only "didn't load"): what it showed when the watch gave up, for
+    // the helper to judge by Safeway's session note and to keep in the job's record. Under `last`, never `page`, so it's
+    // never taken for a page that loaded. Words only from the page's main part (the header can hold a name). Reads only.
+    if (!v && arg?.until === "products") {
+      const words = (el) => (el?.innerText ?? "").replace(/\s+/g, " ").trim();
+      const box = deepAll(document, "[role=dialog], [aria-modal=true]").filter(visible).map(words).filter(Boolean)[0] ?? "";
+      // No main part (Safeway's cart page has none, Dec 2): the cart list's words, else the page's.
+      const part = document.querySelector("main") ?? (P.cartList ? deepAll(document, P.cartList)[0] : null);
+      // Each product link on the page, how its row reads (Dec 2: the Dev cart read nothing, and nothing said why): its
+      // number, whether it has an Add, a + / −, and the start of the row's words.
+      // The row's words only from inside the cart's list (never the header, which can hold a name).
+      const inList = (el) => P.cartList && deepAll(document, P.cartList).some((l) => l.contains(el));
+      const rows = links(document).slice(0, 4).map((a) => { const c = cardFor(a) ?? a; return `${idOf(a)} add${addButton(c) ? 1 : 0} qty${inCartNow(c) ? 1 : 0} ${inList(c) ? JSON.stringify(words(c).slice(0, 70)) : "outside the cart list"}`; });
+      return { ok: false, last: readPage(), seen: { path: location.pathname, title: document.title.slice(0, 60), box: box.slice(0, 100), text: words(part).slice(0, 120), links: links(document).length, rows } };
+    }
     return v && typeof v === "object" ? v : { ok: Boolean(v) };
   }
 
@@ -674,6 +714,28 @@ export async function safewayPage(action, arg, P) {
       }
       return settle((x) => !x || (x.inCart ? x.qty || 1 : 0) !== before);
     };
+    // Out of stock in the cart (Matt, Dec 2: "remove only"): such a row has no − / +, only Safeway's own Remove ("Remove
+    // unavailable item <name> from cart", read on the Dev cart page Dec 2). Taking it out presses that, once, and only
+    // when it's the row's one such button, says this product's name, and sits inside the cart's own list; anything else
+    // presses nothing. Taking the cart's last thing out can ask "Are you sure?", answered yes as for −.
+    if (p && want === 0 && p.unavailable) {
+      const says = /^remove\s+unavailable item\s+(.+?)(?:\s+from (?:your )?cart)?$/i;
+      const own = (b) => { const m = label(b).match(says); return m && m[1].toLowerCase().startsWith(p.name.split(/\.{3}|…/)[0].trim().toLowerCase().slice(0, 40)); };
+      const inList = (el) => Boolean(P.cartList) && deepAll(document, P.cartList).some((l) => l.contains(el));
+      const found = buttons(p.card).filter((b) => says.test(label(b)));
+      if (found.length !== 1 || !own(found[0]) || !inList(found[0])) return { ok: false, why: "no-remove", qty: now(), ...about };
+      found[0].click();
+      if (P.confirmRemove) {
+        await watch(() => {
+          const yes = buttons(document).find((b) => re(P.confirmRemove).test(label(b)));
+          if (yes) { yes.click(); return true; }
+          return !find();
+        }, 3000);
+      }
+      await settle((x) => !x);
+      p = find();
+      return { ok: now() === 0, qty: now(), ...about };
+    }
     let again = false;
     for (let n = 0; n < 40 && p && now() !== want; n++) {
       const before = now();

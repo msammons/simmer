@@ -11,7 +11,8 @@ helper 26.11.23.4): "Safeway is set to delivery. Switch it to Pickup on Safeway,
 Since helper 26.11.23.5 the helper switches Safeway to Pickup itself first, once per job (Sam, Nov 23, approving these
 presses: "i want this process to be automated. ideally i never touch safeway while building testing or running"):
 on Safeway's home page, the header's Delivery/Pickup button, the box's Pickup tab, and the "Select" of the one store
-card whose street is the household's pickup store (the one checkout learned; Simmer sends it with each job). Each only
+card whose street is the household's pickup store (the one checkout learned; Simmer sends it with each job; where checkout
+hasn't learned one, the "Pickup store" tab, which only Dev's clone fills, Dec 1: src/lib/pickup-store.ts). Each only
 when exactly one fits; never Delivery, In Store or another store; a store already "Selected" isn't pressed; no store
 known, no switch. Searches, cart reads, Adds, getting ready and test runs switch; placing never does (it stops as before,
 on exactly what Face ID approved). Only if the switch doesn't take does Simmer show the words above.
@@ -22,6 +23,11 @@ header's button a moment after its home page loads, so each part is watched for 
 store's card is read only from the Pickup tab's own pane, once that tab is chosen (the In Store pane lists the store as
 "Selected"). Why a switch didn't take is kept in the job's record. The box shows before its tabs are built in it, so
 its one Pickup tab is watched for too (helper 26.11.24.5).
+A cart page or search that stays on its own address and never settles (no products, no "cart is empty", no Sign In
+held) is judged by Safeway's session note the same way (helper 26.12.1, Dec 1: a new Dev Safeway account's cart page
+did that three times and read "didn't load"): a signed-in customer with Pickup not chosen gets the same one switch, by
+the same three presses, then the page opened again; not taken, or no store known, it's "Choose Pickup on Safeway".
+Placing still never switches (its page carries no store), and stops "no pickup chosen" as before.
 
 Signing in through Google (helper 26.11.24.2; Sam, Nov 24, asked directly about exactly these presses: "Yes build it").
 When a search, cart read or Add finds Safeway signed out, the helper signs Sam in once per job: on Safeway's sign-in
@@ -232,7 +238,7 @@ job's status, and nothing in checkout waits on them or decides by them. The phon
      code, its manifest (without its version number: Sam, Nov 19, "I don't want constant test runs") and the page details
      Simmer sends it (`src/lib/safeway-helper.mjs`), with only the parts marked
      `not-checkout` (whole marker lines; a test pins what each part may hold and that they come after every checkout
-     action) (searching, adding, quantities, the Purchases page, samples) left out,
+     action) (searching, adding, quantities, the Purchases page, samples, a product's details) left out,
      so an update that touches anything checkout runs, or anything it shares, needs a new test run, and a search or cart
      fix doesn't. `scripts/checkout-print.mjs` writes it; a test fails if it's stale. A test run counts only when the
      helper that ran it is the one Simmer ships (outside review, Nov 18). Every order is still checked

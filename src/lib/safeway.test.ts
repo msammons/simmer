@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearCart, loadCart, loadPicks, resetSafeway, savePick, setCartLine } from "./safeway";
+import { clearCart, forgetPicks, loadCart, loadPicks, resetSafeway, savePick, setCartLine } from "./safeway";
 
 describe("the Safeway picks", () => {
   beforeEach(resetSafeway);
@@ -20,6 +20,21 @@ describe("the Safeway picks", () => {
     expect((await loadPicks())[0].image).toBe("https://images.example/m.jpg");
     await savePick({ item: "milk", id: "999", name: "Other milk", image: "javascript:alert(1)" });
     expect((await loadPicks())[0].image).toBeUndefined();
+  });
+});
+
+describe("forgetting a product Safeway is out of (Dec 2)", () => {
+  beforeEach(resetSafeway);
+
+  it("takes it out of the picks for every item and the row's own, leaving the rest", async () => {
+    await savePick({ item: "milk", id: "222", name: "Milk" });
+    await savePick({ item: "half and half", id: "222", name: "Milk" });
+    await savePick({ item: "Bread", id: "444", name: "Bread" });
+    await savePick({ item: "eggs", id: "555", name: "Eggs" });
+    await forgetPicks("222", "bread");
+    expect((await loadPicks()).map((p) => p.item)).toEqual(["eggs"]);
+    await forgetPicks("999");
+    expect((await loadPicks()).map((p) => p.item)).toEqual(["eggs"]);
   });
 });
 

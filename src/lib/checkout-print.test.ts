@@ -27,14 +27,14 @@ describe("the helper's checkout fingerprint", () => {
   });
 
   // What each marked part may hold (outside review, Nov 18): if a part grows over code checkout runs, this fails.
-  it("keeps only searching and the Purchases page out, in safeway.js: whole functions, nothing run at load", () => {
+  it("keeps only searching, the Purchases page and a product's details out, in safeway.js: whole functions, nothing run at load", () => {
     const ps = parts("extension-src/safeway.js");
-    expect(ps).toHaveLength(2);
-    expect(ps.map((p) => [...p.matchAll(/^async function (\w+)\(/gm)].map((m) => m[1]))).toEqual([["searchHere"], ["readOrders"]]);
+    expect(ps).toHaveLength(3);
+    expect(ps.map((p) => [...p.matchAll(/^async function (\w+)\(/gm)].map((m) => m[1]))).toEqual([["searchHere"], ["readOrders"], ["readProduct"]]);
     for (const p of ps) {
       expect(braces(p)).toBe(0);
       // At the left edge only comments, the one function's first line and its closing brace: nothing that runs at load.
-      for (const line of p.split("\n").filter((l) => l && !/^\s/.test(l))) expect(line).toMatch(/^(\/\/|\/\*\*|\*|\s*\*|async function (searchHere|readOrders)\(|\})/);
+      for (const line of p.split("\n").filter((l) => l && !/^\s/.test(l))) expect(line).toMatch(/^(\/\/|\/\*\*|\*|\s*\*|async function (searchHere|readOrders|readProduct)\(|\})/);
     }
   });
 

@@ -132,7 +132,18 @@ product name and "Need …"; otherwise the amount. While Safeway can be reached,
 the cart), Find (Safeway's choices with pictures, in a sheet, one item at a time) or − n + once it's in the cart; the
 line above the list has an Add favorites button just left of Shop's ⋯ (no count, styled like the row +; Sam, Nov 24) when more than one favorite product (Find shows it as "Your favorite"; Sam, Nov 24: "Yes update usual to favorite") is not in the cart yet, on All or Safeway; Check out always has its cart picture and the line fits whole at 375 and 390 wide, the status words being what give way; and things put in the cart on Safeway's own site end the Safeway group. On the line above the list,
 Check out and a small status line sit on the left and Shop's ⋯ on the right. There's no price there (Sam, Nov 24: "We
-can drop the dollar amount by cart"; the total is on the Check out sheet). Check out always reads "Check out", its state
+can drop the dollar amount by cart"; the total is on the Check out sheet). A product's details (Marcela, Nov 29:
+the whole name, the picture big enough to read, what flavor it is) open from a Safeway row's name or its ⋯ (Product details;
+only the check ticks a row, Matt, Dec 1: "only tapping the check mark should check it"; a row with no Safeway product
+has nothing to open, and Shop rows have no pictures) and from a product's picture or name in Find (`Product.tsx`):
+the whole name as the title, the price, and the picture under it (1200 wide from Safeway's picture server, zooming in place by a tap
+or two fingers, the page never zooming), then a More details button (Matt, Dec 1: "let's not open full details until the user taps a button"), which shows Safeway's other pictures of it, size, price by the unit,
+shoppers' stars, aisle, flavor or type, description, ingredients, directions, warnings and nutrition, all in the app (Matt,
+Dec 1: no link out to Safeway, no zoom hint, no maker's address: "too much disclaimer text"). Safeway's bot check turns Simmer's server away (Dec 1: Vercel got "Request unsuccessful"), so More details asks
+the server for kept details (`/api/safeway/product`) and, with none, queues a `product` job: the helper fetches the
+product's page from inside the Safeway tab, without moving it, and sends back only the page's product data and summary,
+which the server reads (`lib/product.ts`), keeps (`lib/product-load.ts`) two weeks under `${NS}:product2:<id>` (a
+page that didn't come back, an hour), and the app keeps them while it's open. Check out always reads "Check out", its state
 shown by colour only (Sam, Nov 24); what's going on is said in the status line beside it, in place, so the line never
 moves ("Changing the cart…" while changes are on their way to Safeway, Nov 24, with an empty cart too: the first thing going
 in and the last going out). Shop's ⋯ holds Show checked (on unless
@@ -296,6 +307,9 @@ Safety that runs on events, never on a schedule, and shows nothing on screen (No
   `${NS}:job-times` (count, median, max, failures by reason, and since Nov 23 the median seconds in each step by kind,
   from each row's `st`, `start` being queued until the first step; the last 500 finished jobs, kept 90 days, written
   by `finishJob`), and whether this checkout's fingerprint (`src/lib/checkout-print.json`) is among the passed test runs.
+  For Dev, pull `--environment=preview --git-branch=dev` and put `SIMMER_DATA_PREFIX=<dev-prefix>` in front: Vercel
+  hides that value, so the pulled file has it empty, and the scripts refuse rather than read the household's data
+  (Dec 1). Every ops script reading a pulled file (`scripts/ops-env.mjs`) does the same.
 - **Backups** (`ops/backup.ts`): New plan, starting the plan over, and Done shopping each keep the tabs as they were
   before the change (read just before it, written once the answer has gone): one key per tab,
   `${NS}:backup:<ISO time>:<tab>`, and an index `${NS}:backup:<ISO time>` written last. The newest 7 are kept, older

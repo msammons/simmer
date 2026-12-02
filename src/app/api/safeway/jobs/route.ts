@@ -1,10 +1,11 @@
 import { after } from "next/server";
 import { cancelJob, finishJob, returnJob, helperPush, helperStatus, jobStatus, noteStep, pressJob, waitForJob, JOB_KINDS, queueJob, recentJobs, savePush, takeJob, type Job, type JobKind, HELPER_VERSION } from "@/lib/jobs";
-import { loadSettings, record } from "@/lib/checkout";
+import { record } from "@/lib/checkout";
 import { pushKey, wakeHelper } from "@/lib/push";
 import { PAGE, SETTINGS } from "@/lib/safeway-helper.mjs";
 import { api, body, clean, noStore, refuse } from "@/lib/ops/route";
 import { loadAccount } from "@/lib/safeway-signin";
+import { pickupStore } from "@/lib/pickup-store";
 
 // A job's status can wait for the job to finish (?wait=1, about 20 seconds at most).
 export const maxDuration = 60;
@@ -43,6 +44,8 @@ function argsFor(kind: JobKind, b: Record<string, unknown>): Record<string, unkn
     };
   }
   if (kind === "cart" || kind === "checkoutLook") return {};
+  // A product's details, read off its Safeway page when "More details" is tapped (Dec 1).
+  if (kind === "product") { const productId = text(b.productId, 20); return /^\d{4,15}$/.test(productId) ? { productId } : null; }
   // Getting ready and test runs are asked for by Simmer's own checkout steps (src/lib/checkout.ts), never from here.
   if (kind === "checkoutPrepare" || kind === "checkoutDry" || kind === "checkoutPlace") return null;
   if (kind === "snapshot") return query && /^\d+$/.test(text(b.productId, 20)) ? { query, productId: text(b.productId, 20) } : null;
@@ -101,9 +104,10 @@ export const POST = api(async (req) => {
       // `at`: where Simmer would send the push, so a helper whose subscription Chrome dropped (a reload drops it, Nov 12) makes a new one.
       const key = pushKey(), saved = key ? await helperPush() : null, have = saved?.key === key;
       // `version`: the helper this Simmer ships, so a helper whose newer files are already on its computer reloads itself (26.11.11).
-      // `store`: the household's pickup store (learned from checkout), so the helper can switch Safeway to Pickup there
-      // (Sam, Nov 23: "i want this process to be automated"). Never for placing, which doesn't switch (docs/CHECKOUT.md).
-      const store = job && job.kind !== "checkoutPlace" ? (await loadSettings()).store : "";
+      // `store`: the household's pickup store (learned from checkout, else the "Pickup store" tab Dev's clone fills;
+      // src/lib/pickup-store.ts), so the helper can switch Safeway to Pickup there (Sam, Nov 23: "i want this process
+      // to be automated"). Never for placing, which doesn't switch (docs/CHECKOUT.md).
+      const store = job && job.kind !== "checkoutPlace" ? await pickupStore() : "";
       // `google`: the Google account the helper signs in to Safeway with when it finds Safeway signed out (Sam, Nov 24:
       // "Yes build it", then "i want the email to be set in settings"; docs/CHECKOUT.md). Set in Settings (src/lib/
       // safeway-signin.ts), never in this public code; sent with searches, cart reads and Adds only, never checkout. None
@@ -123,7 +127,7 @@ export const POST = api(async (req) => {
     }
     case "done": case "failed": {
       // A failure keeps the helper's reason (Nov 14: a Get ready came back only "failed"), for reading back.
-      const result = b.result && typeof b.result === "object" ? b.result : { error: text(b.error, 40), ...(text(b.why, 300) && { why: text(b.why, 300) }) };
+      const result = b.result && typeof b.result === "object" ? b.result : { error: text(b.error, 40), ...(text(b.why, 300) && { why: text(b.why, 300) }), ...(b.looked === "in" && { looked: "in" }) };
       const job = await finishJob(text(b.id, 40), b.op === "done", result);
       // A placing report for a job Simmer doesn't have (Nov 19, review: one from before a release) still goes in the
       // checkout record, so it says what the helper saw.

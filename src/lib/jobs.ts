@@ -10,15 +10,18 @@
 // and the ones still open (the queue).
 import { NS } from "./store";
 import manifest from "../../extension-src/manifest.json";
-import { clearCart, loadCart, matchCart, savePick, setCartLine, setCartLines } from "./safeway";
+import { clearCart, forgetPicks, loadCart, matchCart, savePick, setCartLine, setCartLines } from "./safeway";
+import { goneFromSafeway } from "./shop";
 import { imageFor, orderSince } from "./safeway-helper.mjs";
 import { doneShopping } from "./groceries";
 import { recordTrip } from "./plan";
 import { todayIn } from "./time";
 import { json, kv, resetKv, swap } from "./kv";
+import { readProductParts } from "./product";
+import { keepProduct } from "./product-load";
 
 /** `cart`: show Safeway's cart page in the Safeway tab (and read it), for Cart in the panel (helper 1.2 on). */
-export const JOB_KINDS = ["search", "setQty", "cart", "sample", "snapshot", "checkoutLook", "checkoutPrepare", "checkoutDry", "checkoutPlace"] as const;
+export const JOB_KINDS = ["search", "setQty", "cart", "product", "sample", "snapshot", "checkoutLook", "checkoutPrepare", "checkoutDry", "checkoutPlace"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /** `pressing` (Nov 19): a placing job whose helper Simmer has just let press Place Order; it's never given up on. */
 export type JobStatus = "waiting" | "working" | "pressing" | "done" | "failed";
@@ -451,7 +454,11 @@ export async function takeJob(version: string, panel: boolean, asker: { helper: 
     if (j.status === "waiting") waiting.push(o);
   }
   waiting.sort((a, b) => a.job.created.localeCompare(b.job.created) || a.job.id.localeCompare(b.job.id));
+  // A product's details wait while any checkout job is open (review, Dec 1): one handed out first would spend the
+  // placing deadline's seconds on a read.
+  const checkingOut = open.some((o) => o.job.kind.startsWith("checkout"));
   for (const w of waiting) {
+    if (w.job.kind === "product" && checkingOut) continue;
     // Test runs and placing only by the helper Simmer ships (Nov 19, review): an older one never asks "may I press?".
     if ((w.job.kind === "checkoutPlace" || w.job.kind === "checkoutDry") && version !== HELPER_VERSION) continue;
     // A placing job is also claimed under its own key first (outside review, Nov 14), which stays even if it's handed back.
@@ -468,7 +475,7 @@ export async function takeJob(version: string, panel: boolean, asker: { helper: 
 const productsOf = (r: Record<string, unknown>) => (Array.isArray(r.products) ? r.products : []).slice(0, 40).flatMap((p) => {
   const id = str(p?.id, 20);
   // A picture Safeway hadn't loaded yet (further down its page) is Safeway's picture for that product number.
-  return /^\d+$/.test(id) && str(p?.name) ? [{ id, name: str(p.name, 160), price: str(p.price, 40), image: imageFor(id, str(p.image, 500)), inCart: p.inCart === true, qty: Math.max(0, Math.min(99, Math.round(Number(p.qty) || 0))) }] : [];
+  return /^\d+$/.test(id) && str(p?.name) ? [{ id, name: str(p.name, 160), price: str(p.price, 40), image: imageFor(id, str(p.image, 500)), inCart: p.inCart === true, qty: Math.max(0, Math.min(99, Math.round(Number(p.qty) || 0))), ...(str(p.unavailable, 60) && { unavailable: str(p.unavailable, 60) }) }] : [];
 });
 
 /** Whether a report counts: not for a job already finished, except a placing job's own report (it's what happened on Safeway). */
@@ -538,7 +545,8 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
   const ok = reported || gone;
   await noteTime(j, at, ok, str(reportedRaw.error, 40) || str(reportedRaw.stopped, 40));
   const raw: Record<string, unknown> = gone ? { ok: true, qty: 0 } : reportedRaw;
-  let result: Record<string, unknown> = ok ? {} : { error: str(raw.error, 40) || "failed", ...(str(raw.why, 300) && { why: str(raw.why, 300) }) };
+  // A cart page's why can carry how its rows read (Dec 2), so it's kept longer.
+  let result: Record<string, unknown> = ok ? {} : { error: str(raw.error, 40) || "failed", ...(str(raw.why, 600) && { why: str(raw.why, 600) }) };
   if (ok && j.kind === "search") {
     const noPickup = raw.noPickup === true || signedInAfterAll(raw);
     result = { products: noPickup ? [] : productsOf(raw), signedIn: !noPickup && raw.signedIn !== false, noResults: raw.noResults === true, ...(noPickup && { noPickup }), ...(str(raw.pickup, 40) && { pickup: str(raw.pickup, 40) }) };
@@ -565,7 +573,15 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
     result = { qty, reached, ...(why && { why }), ...(why === "said" && str(raw.said, 200) && { said: str(raw.said, 200) }) };
     const name = str(raw.name, 160) || str(a.name, 160), image = imageFor(str(a.productId, 20), str(raw.image, 500) || str(a.image, 500));
     await setCartLine({ productId: str(a.productId, 20), qty, name, price: str(raw.price, 40) || str(a.price, 40), image, itemId: str(a.itemId, 40), item: str(a.item, 80) });
-    if (qty > 0 && str(a.item, 80)) await savePick({ item: str(a.item, 80), id: str(a.productId, 20), name, image }).catch((e) => console.error("couldn't keep the pick", e));
+    // Only an add keeps the pick: a Remove Safeway didn't take (Dec 2) leaves the product in the cart, and would bring
+    // back the pick that Remove forgot.
+    if (qty > 0 && Number(a.qty) > 0 && str(a.item, 80)) await savePick({ item: str(a.item, 80), id: str(a.productId, 20), name, image }).catch((e) => console.error("couldn't keep the pick", e));
+  }
+  // An add for a product Safeway doesn't show any more (Matt, Dec 2: "the almond milk was no longer valid so adding
+  // didnt work"): forgotten as the pick everywhere, as Remove does, so its row shows Find even if the app that asked
+  // was closed before the answer came.
+  if (!ok && j.kind === "setQty" && goneFromSafeway(str(raw.error, 40), { qty: Number(j.args.qty), how: { on: j.args.on === "cart" ? "cart" : undefined } })) {
+    await forgetPicks(str(j.args.productId, 20)).catch((e) => console.error("couldn't forget the pick", e));
   }
   if (ok && j.kind === "cart") {
     // Safeway's cart page: Simmer's cart becomes what's there (added on Safeway itself too; gone if no longer there).
@@ -579,6 +595,13 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
     else if (result.signedIn) await matchCart((result.products as ReturnType<typeof productsOf>).filter((p) => p.inCart));
   }
   if (ok && (j.kind === "sample" || j.kind === "snapshot")) result = { text: str(raw.text, 8000) };
+  // A product's details (Dec 1): read here from what the helper fetched, kept for every phone, and only they go back.
+  if (ok && j.kind === "product") {
+    const id = str(j.args.productId, 20);
+    const product = readProductParts(raw.pdp, raw.summary, id);
+    await keepProduct(id, product);
+    result = { product };
+  }
   // The read-only checkout look (docs/CHECKOUT.md phase 1): each page's words, links and buttons, kept to read once.
   if (ok && j.kind === "checkoutLook") {
     const pages = (Array.isArray(raw.pages) ? raw.pages : []).slice(0, 5).map((p: Record<string, unknown>) => ({
@@ -607,6 +630,10 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
   if (!ok && j.kind === "setQty" && raw.error === "signed-out" && signedInAfterAll(raw)) { result = { error: "no-pickup" }; await noteSafeway("no-pickup"); }
   else if (!ok && j.kind === "setQty" && raw.error === "signed-out") await noteSignedIn(false);
   if (!ok && j.kind === "setQty" && raw.error === "no-pickup") await noteSafeway("no-pickup");
+  // A cart read whose page never settled but plainly showed Safeway signed in (Dec 1: a new Dev account's cart page read
+  // "didn't load" three times, and Simmer kept saying signed out from a read an hour before): not signed out any more.
+  // Not "signed in" either, as the cart wasn't read: only the signed-out note goes.
+  if (!ok && j.kind === "cart" && raw.error === "not-loaded" && raw.looked === "in") await kv().del(SIGNED_OUT_KEY);
   if (ok && (j.kind === "checkoutPrepare" || j.kind === "checkoutDry")) {
     const c = raw.chosen && typeof raw.chosen === "object" ? raw.chosen as Record<string, unknown> : null;
     const f = raw.final && typeof raw.final === "object" ? raw.final as Record<string, unknown> : null;

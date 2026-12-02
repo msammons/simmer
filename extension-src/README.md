@@ -9,6 +9,47 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **Remove on an out-of-stock product (26.12.1.2).** Matt, Dec 2: "lets add support for out of stock. remove only."
+  On Shop, a cart thing Safeway is out of has one control, Remove, which asks first; then it's gone from Shop at once and
+  a `setQty` job to 0 (from the cart page) follows. Such a row has no − / +, only Safeway's own Remove, read on the real
+  Dev cart page Dec 2: a `role=button` span "Remove" with "unavailable item <name> from cart" for screen readers. page.js
+  presses it once, and only when it's the row's one such button, names this product and sits inside the cart's own list;
+  otherwise nothing is pressed (`no-remove`). Taking the cart's last thing out may ask "Are you sure?", answered yes as
+  for −. Any other number for such a product presses nothing. All inside `setQty` (not-checkout): the checkout
+  fingerprint is unchanged, so no test run or review is needed for it.
+- **Out of stock in the cart; Pickup already chosen presses nothing (26.12.1.1).** Dec 2, the Dev cart held one product,
+  out of stock, and every cart read said "didn't load" (the page's title "Full Cart", no products, no "cart is empty"),
+  and one in between said Pickup not chosen. A cart row Safeway can't fill has no Add and no + / −, and the helper only
+  counted rows with them. Now a row inside the cart page's own list (`PAGE.cartItems.cartList`) with a piece of its
+  words saying it can't be had, whole (`PAGE.unavailable`: "Out of Stock", "This item is out of stock" and the like),
+  counts as in the cart with Safeway's words (`unavailable`); a page without that list marks nothing so. Simmer keeps
+  the words on the line, shows them in place of the price on Shop with no + / −, leaves the product out of the total
+  and the order's highlights, and doesn't mark it bought after an order. A row still being built (no Add, no + / −, no
+  such words) holds the answer, so lines aren't dropped mid-build. A cart page that still never settles says how each
+  product row reads in the job's record (`why`: its number, Add or not, + / − or not, the start of its words, only from
+  inside the cart's list). And the Pickup switch presses nothing at all when Safeway's note says Pickup (Dec 2); without
+  the note it may open and close the box but never presses a store already "Selected", as before. Shared with checkout
+  and Pickup switching: the independent review (Dec 2; its six findings fixed) and a test run.
+- **A page that stays put and never settles is judged by Safeway's note (26.12.1).** Dec 1, after Matt signed in to a
+  new Dev Safeway account by hand, three cart reads in a row (15:26, 15:41, 16:52 UTC) each watched the cart page its
+  full 10 s and said "didn't load": Safeway kept the tab on the cart address, showed no Sign In, no products and no
+  "cart is empty", and the record said nothing more. Simmer kept saying signed out from a read an hour before. Now a
+  products watch that gives up answers what the page last showed, and when Safeway's session note says a signed-in
+  customer with Pickup not chosen, the helper switches to Pickup once at the household's store (the same three presses
+  as when Safeway sends the page home) and opens the page again; not taken, or no store known, it's `noPickup` ("Choose
+  Pickup on Safeway"). Otherwise it's "didn't load" as before, and the job's record (`why`) says where the page was,
+  whether a Sign In showed, what the note says, and the start of any box and of the page's words; a cart read that
+  looked signed in that way (`looked: "in"`) takes away Simmer's "signed out", nothing else. Shared with checkout and
+  Pickup switching, so this needs the independent review and a test run.
+
+- **Reads a product's details (26.11.30).** Matt, Dec 1: "let's not open full details until the user taps a button".
+  Safeway's bot check turns Simmer's server away from product pages, so a `product` job, queued only when More details
+  is tapped on Simmer's details sheet, fetches the product's page from inside the Safeway tab (same site, its cookies),
+  without moving the tab or pressing anything, and sends back only the page's product data and its summary for search
+  engines; Simmer reads and keeps them. Runs even while the tab waits on the sign-in page (the page is public). Its
+  function is marked `not-checkout`; the one line that sends a `product` job to it isn't, so this release needs one
+  test run.
+
 - **The box's Pickup tab is waited for (26.11.24.5).** Nov 25 live, 26.11.24.4 stopped "no pickup tab": Safeway shows
   its Delivery-or-Pickup box first and builds its tabs inside it a moment later (seen live: the box at 0.2 s, the Pickup
   tab at 0.4 s), and the switch looked for the tab the moment the box showed. Now the one Pickup tab is watched for too,

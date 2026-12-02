@@ -163,6 +163,13 @@ let cartGone = false;
 await ctx.route("https://www.safeway.com/**", async (route) => {
   const u = new URL(route.request().url());
   if (u.pathname.startsWith("/img/")) return route.fulfill({ contentType: "image/png", body: PNG });
+  // A product's page as Safeway streams it (Dec 1): its data in parts, as the helper's product job reads it.
+  if (u.pathname === "/shop/product-details.960001.html") {
+    const data = { catalog: { response: { docs: [{ name: "Lucerne Milk 1/2 Gallon", pid: "960001", price: 3.99, pricePer: 0.06, unitQuantity: "FL OZ", productDetail: { details: [{ header: "Ingredients", value: "Milk" }] } }] } } };
+    const text = `9:["$","$L1",null,{"initialPdpResponse":${JSON.stringify(data)}}]\n`, cut = text.length >> 1;
+    const push = (x) => `<script>self.__next_f.push([1,${JSON.stringify(x)}])</script>`;
+    return route.fulfill({ contentType: "text/html", body: `<html><body>${push(text.slice(0, cut))}${push(text.slice(cut))}</body></html>` });
+  }
   if (u.pathname.startsWith("/shop/search-results")) return route.fulfill({ contentType: "text/html", body: searchPage(u.searchParams.get("q") ?? "", signedIn) });
   if ((u.pathname === "/erums/cart" || u.pathname === "/erums/checkout") && cartGone) return route.fulfill({ contentType: "text/html", body: '<html><body><p>Loading…</p><script>setTimeout(() => location.replace("/"), 150)</script></body></html>' });
   if (u.pathname === "/erums/cart") return route.fulfill({ contentType: "text/html", body: cartPage(signedIn) });
@@ -240,7 +247,7 @@ await findBtn.click();
 const add = sim.getByRole("dialog").getByRole("button", { name: "Add", exact: true });
 const found = await add.first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
 expect(found && await sim.locator("img[src^='https://www.safeway.com/img/']").count() >= 2, "Find: a search comes back with products and Safeway's pictures");
-const pid = (await sim.locator("p.line-clamp-2").first().innerText()).includes("1/2") ? "960001" : "960002";
+const pid = (await sim.locator(".line-clamp-2").first().innerText()).includes("1/2") ? "960001" : "960002";
 await add.first().click();
 expect(await until(async () => (await safewayQty(pid)) === 1 && (await cartQty(pid)) === 1) && (await api("/api/safeway/cart")).cart.find((l) => l.productId === pid)?.itemId === milkId,
   "Add puts one in the Safeway cart and in Simmer's cart, for the right list item");
@@ -252,6 +259,15 @@ const searchesBefore = queries.length;
 await sim.getByRole("button", { name: /^One less/ }).click();
 expect(await until(async () => (await safewayQty(pid)) === 1 && (await cartQty(pid)) === 1) && queries.length === searchesBefore && new URL(safeway.url()).pathname === "/erums/cart",
   "− takes one off on Safeway's cart page");
+
+// ---- a product's details (Dec 1): read off its page in the Safeway tab, which doesn't move, and kept for the next ask
+{
+  const before = safeway.url();
+  const j = await run({ kind: "product", productId: "960001" });
+  const kept = await api("/api/safeway/product?id=960001");
+  expect(j?.status === "done" && j.result?.product?.name === "Lucerne Milk 1/2 Gallon" && j.result.product.unitPrice === "$0.06 / fl oz" && kept.kept === true && kept.product?.sections?.[0]?.text === "Milk" && safeway.url() === before,
+    "a product job reads the product's page from the Safeway tab without moving it, and Simmer keeps the details", say(j));
+}
 
 // ---- the phone path: with the panel closed, a search is done by the background
 await panel.close();
