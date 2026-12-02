@@ -120,6 +120,17 @@ export function askOf(was: Ask | undefined, now: Ask): Ask {
 }
 
 /**
+ * An add the helper couldn't do because Safeway didn't show the product (Matt, Dec 2: a remembered almond milk Safeway
+ * was out of didn't come up on its search, and three + taps failed with only "Try again"): searched for from a list
+ * item's row, Find or Add favorites (not on the cart page, where it's listed), the product is gone from Safeway for now.
+ * Its row forgets it and shows Find, and the alert says so by name.
+ */
+export function goneFromSafeway(error: string, ask: { qty: number; how?: Ask["how"] }): boolean {
+  return error === "not-found" && ask.qty > 0 && ask.how?.on !== "cart";
+}
+export const goneText = (name: string) => `Safeway isn't showing ${name.trim() || "that product"} right now, so it wasn't added. Tap Find to choose another.`;
+
+/**
  * Plain words for a change Safeway didn't take (Nov 23: an Add left the cart as it was and the phone said only that it
  * didn't take all): Safeway's own words when it said something, or that nothing changed.
  */

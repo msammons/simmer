@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedFor, askOf, notTaken, shownAmount, cartTotal, findItems, nextAfter, priceOf, rankResults, withoutPicks } from "./shop";
+import { addedFor, askOf, goneFromSafeway, goneText, notTaken, shownAmount, cartTotal, findItems, nextAfter, priceOf, rankResults, withoutPicks } from "./shop";
 import type { Item } from "./groceries";
 import type { CartLine } from "./safeway";
 
@@ -109,5 +109,19 @@ describe("Remove on a product Safeway is out of (Dec 2)", () => {
   it("keeps the rest, the row's item matched however it's written", () => {
     expect(withoutPicks(picks, "999").length).toBe(4);
     expect(withoutPicks(picks, "999", "  MILK ").map((p) => p.item)).toEqual(["eggs", "half and half", "bread"]);
+  });
+});
+
+describe("an add Safeway didn't show the product for", () => {
+  it("counts as gone only for an add searched for, never a take-out or a change on the cart page", () => {
+    expect(goneFromSafeway("not-found", { qty: 1 })).toBe(true);
+    expect(goneFromSafeway("not-found", { qty: 2, how: { alt: "x" } })).toBe(true);
+    expect(goneFromSafeway("not-found", { qty: 0 })).toBe(false);
+    expect(goneFromSafeway("not-found", { qty: 1, how: { on: "cart" } })).toBe(false);
+    expect(goneFromSafeway("not-loaded", { qty: 1 })).toBe(false);
+  });
+  it("says which product and what to do", () => {
+    expect(goneText("Blue Diamond Almond Milk")).toBe("Safeway isn't showing Blue Diamond Almond Milk right now, so it wasn't added. Tap Find to choose another.");
+    expect(goneText(" ")).toContain("that product");
   });
 });

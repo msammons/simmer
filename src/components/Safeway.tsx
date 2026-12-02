@@ -7,7 +7,7 @@ import { useNote } from "@/lib/feedback";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, errorText, type CartLine, type Job, type JobKind, type Pick } from "@/lib/client";
 import { PAGE } from "@/lib/safeway-helper.mjs";
-import { addedFor, askOf, withoutPicks, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
+import { addedFor, askOf, goneFromSafeway, goneText, withoutPicks, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
 import { stepWords } from "@/lib/steps";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
@@ -29,7 +29,7 @@ function problemText(error: string): string {
 /** The hook is still there (its life's controller set and not stopped). */
 const isAlive = (life: React.RefObject<AbortController | null>) => Boolean(life.current && !life.current.signal.aborted);
 
-type JobOutcome = { ok: true; result: Record<string, unknown> } | { ok: false; problem: string };
+type JobOutcome = { ok: true; result: Record<string, unknown> } | { ok: false; problem: string; error?: string };
 /** One product's number for the cart, as Add favorites sends it. */
 export type CartWant = { p: Product; qty: number; query: string; forItem?: { id: string; item: string } | null };
 /** Why Safeway can't be shopped from here: signed out, signed in with Pickup not chosen, or the computer not answering. */
@@ -118,7 +118,7 @@ export function useSafeway() {
           const error = String(s.job.result?.error ?? "");
           // The helper didn't pick it up: Safeway works as a checklist for the rest of this visit (no timer watches it).
           if ((error === "not-answering" || error === "stuck") && !quiet) setAway(true);
-          return { ok: false, problem: error === "cancelled" ? "" : problemText(error) };
+          return { ok: false, problem: error === "cancelled" ? "" : problemText(error), error };
         }
         if ((s.job.stepAt ?? "") !== since) { since = s.job.stepAt ?? ""; onStep?.(s.job.step); }
       } catch (e) {
@@ -170,6 +170,16 @@ export function useSafeway() {
     pressedIn.current = offNow();
     look();
   }, [look, offNow]);
+
+  /**
+   * Remove on a product Safeway is out of (Matt, Dec 2), or an add Safeway didn't show it for: its row loses the product
+   * at once and shows Find; the server forgets the pick behind it. A cart read already on its way is older than this, so it's dropped.
+   */
+  const forgetPick = useCallback((productId: string, item: string) => {
+    cartAt.current++;
+    setPicks((ps) => withoutPicks(ps, productId, item));
+    api.forgetPick(productId, item).catch((e) => { if (!(e instanceof AuthError) && isAlive(life)) setProblem(errorText(e)); });
+  }, []);
 
   /**
    * Sets how many of a product are in the Safeway cart (0 takes it out), for a list item when it's from Find. `query`:
@@ -224,9 +234,13 @@ export function useSafeway() {
         return [...c, { cart: "safeway", productId: p.id, name: p.name, price: p.price, image: p.image, qty: now, itemId: forItemNow?.id ?? "", item: forItemNow?.item ?? "", updated: "" }];
       });
       if (r.result.reached === false) setProblem(notTaken(r.result, ask.qty));
+    } else if (goneFromSafeway(r.error ?? "", ask)) {
+      // Safeway didn't show the product (Dec 2): its row forgets it and shows Find, and the alert names it.
+      forgetPick(p.id, "");
+      setProblem(goneText(p.name));
     } else if (r.problem) setProblem(r.problem);
     settle();
-  }, [run, settle]);
+  }, [run, settle, forgetPick]);
 
   /**
    * The cart as it stands with the changes on their way (a + not answered yet comes in as a line for its list item), for
@@ -255,16 +269,6 @@ export function useSafeway() {
     }
     settle();
   }, [setQty, settle]);
-
-  /**
-   * Remove on a product Safeway is out of (Matt, Dec 2): its row loses the product at once and shows Find; the server
-   * forgets the pick behind it. A cart read already on its way is older than this, so it's dropped.
-   */
-  const forgetPick = useCallback((productId: string, item: string) => {
-    cartAt.current++;
-    setPicks((ps) => withoutPicks(ps, productId, item));
-    api.forgetPick(productId, item).catch((e) => { if (!(e instanceof AuthError) && isAlive(life)) setProblem(errorText(e)); });
-  }, []);
 
   /** The order went through: the cart shows empty at once (the server's answer follows with `refresh`). */
   const forget = useCallback(() => { cartAt.current++; setCart([]); }, []);
