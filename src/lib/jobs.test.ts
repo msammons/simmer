@@ -152,6 +152,16 @@ describe("jobs for the Safeway helper", () => {
     expect((await loadPicks()).map((p) => p.id)).toEqual([milk.productId]);
   });
 
+  it("an add Safeway doesn't show the product for forgets it as the pick; a take-out or cart-page change doesn't (Dec 2)", async () => {
+    const add = async (args: Record<string, unknown>) => { const j = await queueJob("setQty", { productId: milk.productId, name: milk.name, itemId: milk.itemId, item: milk.item, ...args }); await takeJob("1.0.0", true); return finishJob(j.id, true, { ok: true, qty: 1, name: milk.name, price: milk.price }); };
+    const fail = async (args: Record<string, unknown>) => { const j = await queueJob("setQty", { productId: milk.productId, name: milk.name, itemId: milk.itemId, item: milk.item, ...args }); await takeJob("1.0.0", true); return finishJob(j.id, false, { error: "not-found" }); };
+    await add({ qty: 1 });
+    await fail({ qty: 2, on: "cart" });
+    expect((await loadPicks()).map((p) => p.id)).toEqual([milk.productId]);
+    expect((await fail({ qty: 1 }))?.result).toEqual({ error: "not-found" });
+    expect(await loadPicks()).toEqual([]);
+  });
+
   it("never guesses the helper's away from when it last checked in (Nov 11: no timer keeps that fresh)", async () => {
     expect(await helperStatus()).toMatchObject({ away: false });
     expect(await takeJob("1.0.0", false)).toBeNull();

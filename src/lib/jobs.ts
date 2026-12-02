@@ -10,7 +10,8 @@
 // and the ones still open (the queue).
 import { NS } from "./store";
 import manifest from "../../extension-src/manifest.json";
-import { clearCart, loadCart, matchCart, savePick, setCartLine, setCartLines } from "./safeway";
+import { clearCart, forgetPicks, loadCart, matchCart, savePick, setCartLine, setCartLines } from "./safeway";
+import { goneFromSafeway } from "./shop";
 import { imageFor, orderSince } from "./safeway-helper.mjs";
 import { doneShopping } from "./groceries";
 import { recordTrip } from "./plan";
@@ -575,6 +576,12 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
     // Only an add keeps the pick: a Remove Safeway didn't take (Dec 2) leaves the product in the cart, and would bring
     // back the pick that Remove forgot.
     if (qty > 0 && Number(a.qty) > 0 && str(a.item, 80)) await savePick({ item: str(a.item, 80), id: str(a.productId, 20), name, image }).catch((e) => console.error("couldn't keep the pick", e));
+  }
+  // An add for a product Safeway doesn't show any more (Matt, Dec 2: "the almond milk was no longer valid so adding
+  // didnt work"): forgotten as the pick everywhere, as Remove does, so its row shows Find even if the app that asked
+  // was closed before the answer came.
+  if (!ok && j.kind === "setQty" && goneFromSafeway(str(raw.error, 40), { qty: Number(j.args.qty), how: { on: j.args.on === "cart" ? "cart" : undefined } })) {
+    await forgetPicks(str(j.args.productId, 20)).catch((e) => console.error("couldn't forget the pick", e));
   }
   if (ok && j.kind === "cart") {
     // Safeway's cart page: Simmer's cart becomes what's there (added on Safeway itself too; gone if no longer there).
