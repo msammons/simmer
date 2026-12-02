@@ -355,6 +355,18 @@ describe("showing Safeway's cart", () => {
     // The cart page decides: milk takes its quantity and bread, no longer there, goes.
     expect((await loadCart()).map((l) => [l.productId, l.qty, l.item])).toEqual([["960001", 1, "milk"]]);
   });
+  it("one being read is enough too: a page reloaded mid-read follows that read, and the next look after it reads again (Dec 2)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const a = await queueJob("cart", {});
+      await takeJob("26.12.2", true);
+      // The phone reloads into a newer version and its new page looks again, 1.3 s later.
+      vi.setSystemTime(Date.now() + 1300);
+      expect((await queueJob("cart", {})).id).toBe(a.id);
+      await finishJob(a.id, true, { products: [], signedIn: true });
+      expect((await queueJob("cart", {})).id).not.toBe(a.id);
+    } finally { vi.useRealTimers(); }
+  });
   it("brings in what was added on Safeway, keeps item links, and an empty read changes nothing", async () => {
     await setCartLine({ ...milk, qty: 2 });
     const a = await queueJob("cart", {});

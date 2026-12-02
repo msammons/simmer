@@ -296,7 +296,8 @@ function cartPage(shop) {
       misbehave(shop, t);
       doc.getElementById("checkout")?.addEventListener("click", () => { press(shop, "checkout"); t.go("/erums/checkout"); });
       const draw = () => {
-        const ids = Object.keys(shop.cart);
+        // `quietSignIn` (Dec 2 cold start): Safeway's own pages signed out, so the cart shows Sign In and none of its rows.
+        const ids = shop.quietSignIn ? [] : Object.keys(shop.cart);
         // `shop.outOfStock` (Dec 2, the Dev cart): those products' rows have no − / quantity / +, only Safeway's words
         // and Safeway's Remove, as read on the real Dev cart page (Dec 2): a `role=button` span "Remove" with "unavailable
         // item <name> from cart" for screen readers. `shop.suggest`: an out-of-stock suggestion below the cart's list, which isn't in the cart.
@@ -419,6 +420,9 @@ function serve(u) {
   // `shop.forgets` (a cold start, Nov 23–25): signed in again, Safeway has forgotten Pickup, so its note says a signed-in
   // customer with no choice and the cart still sends the tab home until Pickup is chosen.
   if (p.startsWith("/bin/")) return { html: "<p>Signing in…</p>", run: (t) => { if (u.searchParams.get("code") === "ok") { shop.signedIn = true; shop.sessionGone = false; shop.cartGone = Boolean(shop.forgets); if (shop.forgets) { current.note({ userType: "C", preference: "" }); if (shop.box) Object.assign(shop.box, { selected: "", mode: "" }); } } t.after(200, () => t.go("/")); } };
+  // `quietSignIn` (Dec 2, Matt's cold start on Dev): signed out of Safeway's pages, but its sign-in service still knows
+  // him, so Safeway's sign-in address signs him in by itself and its server answers with the home page.
+  if (p === "/account/sign-in.html" && shop.quietSignIn) { shop.quietSignIn = false; shop.signedIn = true; shop.sessionGone = false; return { redirect: "/" }; }
   // `signInAtOnce` (live, Nov 25): signed in, Safeway's server answers its sign-in address with its home page.
   if (p === "/account/sign-in.html" && shop.signInAtOnce && shop.signedIn && !shop.sessionGone) return { redirect: "/" };
   if (p === "/account/sign-in.html") return signInPage(shop);
