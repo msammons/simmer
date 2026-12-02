@@ -444,7 +444,9 @@ describe("signed in, set to In Store (live, Nov 25)", () => {
     const { value } = await drive(helper.runJob(j, null));
     expect(value.result).toMatchObject({ signedIn: false, products: [], pickup: "no box button", google: "not the sign-in page" });
     expect(world.shop.presses).toEqual({});
-    expect(stepsOf(j.id)).toEqual(["cart", "wait", "cart", "wait", "pickup", "signin"]);
+    // Dec 2: Safeway's sign-in page first (it sends a signed-in tab home), then the cart once more and the switch, which
+    // pressed nothing, so the cart isn't opened again for it.
+    expect(stepsOf(j.id)).toEqual(["cart", "wait", "signin", "cart", "wait", "pickup"]);
   });
 });
 

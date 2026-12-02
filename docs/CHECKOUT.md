@@ -28,6 +28,14 @@ held) is judged by Safeway's session note the same way (helper 26.12.1, Dec 1: a
 did that three times and read "didn't load"): a signed-in customer with Pickup not chosen gets the same one switch, by
 the same three presses, then the page opened again; not taken, or no store known, it's "Choose Pickup on Safeway".
 Placing still never switches (its page carries no store), and stops "no pickup chosen" as before.
+When the switch comes (helper 26.12.2, Dec 2, Matt: "do i still have to manually select pickup? I also see pages loading
+multiple times"): sent home with the note saying a signed-in customer with Pickup not chosen, at once (not after opening
+the page a second time); with nothing saying signed in and Google sign-in still to come for the job, after Google, whose
+sign-in page tells signed in (Safeway sends a signed-in tab home) from signed out, so no switch is made as a guest and then
+undone by signing in. A switch that pressed nothing doesn't reopen the page. Getting ready and test runs now switch too
+on a cart page that stays put with no Checkout while the note says a signed-in customer with Pickup not chosen (Dec 1);
+sent home without that note they still stop, pressing nothing (it may be signed out). The same three presses, once per
+job, counting the job's run after Google. Placing: unchanged.
 
 Signing in through Google (helper 26.11.24.2; Sam, Nov 24, asked directly about exactly these presses: "Yes build it").
 When a search, cart read or Add finds Safeway signed out, the helper signs Sam in once per job: on Safeway's sign-in
