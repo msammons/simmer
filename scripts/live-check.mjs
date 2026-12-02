@@ -30,8 +30,7 @@ export function liveCheck(query = "milk") {
   };
   const go = (tabId, url) => new Promise((done) => {
     const finish = () => { clearTimeout(t); chrome.tabs.onUpdated.removeListener(on); done(); };
-    // The blank tab's own load finishing isn't this one (it ran the read on about:blank, about 1 run in 3).
-    const on = (id, info, t) => { if (id === tabId && info.status === "complete" && !String(t?.url ?? "").startsWith("about:")) finish(); };
+    const on = (id, info) => { if (id === tabId && info.status === "complete") finish(); };
     const t = setTimeout(finish, 30000);
     chrome.tabs.onUpdated.addListener(on);
     chrome.tabs.update(tabId, { url });
