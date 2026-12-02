@@ -7,7 +7,8 @@
 // 3. merges with a merge commit (no squash, no admin override), then checks out main and pulls it (fast-forward only;
 //    from a worktree, where main is checked out elsewhere, it only fetches);
 // 4. waits for Vercel's production deployment of that commit to be Ready;
-// 5. if the helper's version on origin/main differs from extension/'s (Prod's loaded copy), runs scripts/release-helper.mjs.
+// 5. if the helper's version on origin/main differs from extension/'s (Prod's loaded copy), runs scripts/release-helper.mjs
+//    (only from the main folder: a worktree has no extension/).
 //
 // Promotes Dev to Prod (Dec 2: done by hand the first time), from the main checkout (it has .vercel/ and extension/):
 //   node scripts/ship.mjs --promote [--dry-run]
@@ -236,6 +237,8 @@ try {
   await step("Vercel production", () => waitForProduction(merged));
 
   await step("Helper", () => {
+    // Chrome loads Prod's helper from the main folder's extension/; a worktree has none and must not make one.
+    if (!existsSync(`${ROOT}extension`)) return "not released from here: this checkout has no extension/ (run release-helper.mjs in the main folder if the version changed)";
     run("git", ["fetch", "-q", "origin"], { quiet: true });
     const { released, said } = releaseHelper();
     return released ? `${said}; press reload on Simmer in Prod's chrome://extensions` : said;
