@@ -564,6 +564,64 @@ describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be 
     expect(Object.keys(world.shop.presses).filter((k) => k !== "close")).toEqual([]);
   });
 
+  it("Pickup already chosen by Safeway's note (Dec 2): sent home twice, the switch presses nothing at all", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cartGone = true;
+    world.shop.box = { selected: OUR_STREET, mode: "Dug" };
+    const r = await runS("cart");
+    expect(r.result.pickup).toBe("already pickup");
+    expect(world.shop.presses).toEqual({});
+  });
+
+  it("no note, the household's store already Selected: the box may open, but no Select is pressed (Dec 2)", async () => {
+    world.note(null);
+    world.shop.cartGone = true;
+    world.shop.box = { selected: OUR_STREET, mode: "Dug" };
+    const r = await runS("cart");
+    expect(r.result.pickup).toBe("already selected");
+    expect(Object.keys(world.shop.presses).filter((k) => k.startsWith("select") || k.includes("tab") && k !== "pickup tab")).toEqual([]);
+  });
+
+  it("an out-of-stock suggestion below the cart, outside its list, isn't taken for something in the cart", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 2 };
+    world.shop.suggest = "960090";
+    const r = await runS("cart");
+    expect(r.result.products.filter((p) => p.inCart).map((p) => [p.id, p.qty, p.unavailable ?? ""])).toEqual([["960001", 2, ""]]);
+  });
+
+  it("a cart whose one product is out of stock (Dec 2, the Dev cart): read, signed in, with Safeway's words; nothing pressed", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.box = { selected: OUR_STREET, mode: "Dug" };
+    world.shop.cart = { "960001": 1 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    world.shop.suggest = "960090";
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: true, result: { signedIn: true, empty: false } });
+    expect(r.result.noPickup).toBeUndefined();
+    expect(r.result.products.map((p) => [p.id, p.inCart, p.qty, p.unavailable])).toEqual([["960001", true, 1, "Out of Stock"]]);
+    expect(world.shop.presses).toEqual({});
+  });
+
+  it("an out-of-stock product beside one that's in stock: both read, only the one marked", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1, "960090": 2 };
+    world.shop.outOfStock = { "960001": "This item is out of stock" };
+    const r = await runS("cart");
+    expect(r.result.products.map((p) => [p.id, p.qty, p.unavailable ?? ""])).toEqual([["960001", 1, "This item is out of stock"], ["960090", 2, ""]]);
+  });
+
+  it("a cart page that never settles says how its rows read, in the job's record (Dec 2)", async () => {
+    world.note(null);
+    world.shop.cart = { "960001": 1 };
+    world.shop.outOfStock = { "960001": "Backordered" };
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: false, error: "not-loaded" });
+    expect(r.why).toContain("links 1; rows 960001 add0 qty0");
+    expect(r.why).toContain("Backordered");
+    expect(world.shop.presses).toEqual({});
+  });
+
   it("no store known (Simmer sent none): no switch, said as before", async () => {
     noPickupNow();
     expect((await run("cart")).result.noPickup).toBe(true);

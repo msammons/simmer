@@ -51,6 +51,8 @@ describe("the cart", () => {
     expect(priceOf("about")).toBeNull();
     expect(cartTotal([line("1", "a", 2, "$3.49"), line("2", "b", 1, "$1.00")])).toEqual({ total: 7.98, estimate: false });
     expect(cartTotal([line("1", "a", 1, "$4.99 /lb")]).estimate).toBe(true);
+    // Out of stock on Safeway (Dec 2): not charged, so not counted.
+    expect(cartTotal([line("1", "a", 2, "$3.49"), { ...line("2", "b", 1, "$1.00"), unavailable: "Out of Stock" }])).toEqual({ total: 6.98, estimate: false });
   });
 
 });

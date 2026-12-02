@@ -9,6 +9,19 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **Out of stock in the cart; Pickup already chosen presses nothing (26.12.1.1).** Dec 2, the Dev cart held one product,
+  out of stock, and every cart read said "didn't load" (the page's title "Full Cart", no products, no "cart is empty"),
+  and one in between said Pickup not chosen. A cart row Safeway can't fill has no Add and no + / −, and the helper only
+  counted rows with them. Now a row inside the cart page's own list (`PAGE.cartItems.cartList`) with a piece of its
+  words saying it can't be had, whole (`PAGE.unavailable`: "Out of Stock", "This item is out of stock" and the like),
+  counts as in the cart with Safeway's words (`unavailable`); a page without that list marks nothing so. Simmer keeps
+  the words on the line, shows them in place of the price on Shop with no + / −, leaves the product out of the total
+  and the order's highlights, and doesn't mark it bought after an order. A row still being built (no Add, no + / −, no
+  such words) holds the answer, so lines aren't dropped mid-build. A cart page that still never settles says how each
+  product row reads in the job's record (`why`: its number, Add or not, + / − or not, the start of its words, only from
+  inside the cart's list). And the Pickup switch presses nothing at all when Safeway's note says Pickup (Dec 2); without
+  the note it may open and close the box but never presses a store already "Selected", as before. Shared with checkout
+  and Pickup switching: the independent review (Dec 2; its six findings fixed) and a test run.
 - **A page that stays put and never settles is judged by Safeway's note (26.12.1).** Dec 1, after Matt signed in to a
   new Dev Safeway account by hand, three cart reads in a row (15:26, 15:41, 16:52 UTC) each watched the cart page its
   full 10 s and said "didn't load": Safeway kept the tab on the cart address, showed no Sign In, no products and no

@@ -293,9 +293,14 @@ function cartPage(shop) {
       doc.getElementById("checkout")?.addEventListener("click", () => { press(shop, "checkout"); t.go("/erums/checkout"); });
       const draw = () => {
         const ids = Object.keys(shop.cart);
-        doc.getElementById("rows").innerHTML = ids.length ? ids.map((id) => `<div class="row" data-id="${id}"><div><a href="/shop/product-details.${id}.html">${esc(NAMES[id][0])}</a><span>${NAMES[id][1]}</span></div>`
-          + `<div class="qty"><button aria-label="Decrease quantity">-</button><div role="button" class="stepper-amount"><span>${shop.cart[id]} </span><span>- click to specify a quantity</span></div>`
-          + `<button aria-label="Increase quantity">+</button><div style="display:none"><div role="button" class="stepper-qty-round"><span>${shop.cart[id]} </span></div></div></div></div>`).join("")
+        // `shop.outOfStock` (Dec 2, the Dev cart): those products' rows have no − / quantity / +, only Safeway's words
+        // and a Remove. `shop.suggest`: an out-of-stock suggestion below the cart's list, which isn't in the cart.
+        const oos = shop.outOfStock ?? {};
+        doc.getElementById("rows").innerHTML = ids.length ? `<div role="region" aria-label="safeway Cart">${ids.map((id) => `<div class="row" data-id="${id}"><div><a href="/shop/product-details.${id}.html">${esc(NAMES[id][0])}</a><span>${NAMES[id][1]}</span></div>`
+          + (oos[id] ? `<div class="na"><span class="small">${oos[id]}</span><button aria-label="Remove ${esc(NAMES[id][0])}">Remove</button></div></div>`
+          : `<div class="qty"><button aria-label="Decrease quantity">-</button><div role="button" class="stepper-amount"><span>${shop.cart[id]} </span><span>- click to specify a quantity</span></div>`
+          + `<button aria-label="Increase quantity">+</button><div style="display:none"><div role="button" class="stepper-qty-round"><span>${shop.cart[id]} </span></div></div></div></div>`)).join("")}</div>`
+          + (shop.suggest ? `<section><h2>You may also like</h2><div class="tile"><a href="/shop/product-details.${shop.suggest}.html">${esc(NAMES[shop.suggest][0])}</a><span>Out of stock</span></div></section>` : "")
           : `<p>Your shopping cart is empty.</p><h2>Buy it again</h2>${past}`;
         for (const r of doc.querySelectorAll(".row")) for (const b of r.querySelectorAll("button")) b.addEventListener("click", () => {
           // Safeway's real cart page not taking a press yet (Nov 24 evening): `deafFor` ms after its load began, a press

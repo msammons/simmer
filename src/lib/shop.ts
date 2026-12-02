@@ -64,6 +64,8 @@ export function priceOf(s: string): number | null {
 export function cartTotal(cart: CartLine[]): { total: number; estimate: boolean } {
   let total = 0, estimate = false;
   for (const l of cart) {
+    // A product Safeway can't fill (its cart page says "Out of Stock", Dec 2) isn't charged.
+    if (l.unavailable) continue;
     const p = priceOf(l.price);
     if (p === null) { estimate = true; continue; }
     if (/lb|per\b|\/\s*oz/i.test(l.price)) estimate = true;

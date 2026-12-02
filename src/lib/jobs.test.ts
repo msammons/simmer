@@ -112,6 +112,21 @@ describe("jobs for the Safeway helper", () => {
     expect(await seen()).toEqual([false, true]);
   });
 
+  it("a cart read with a product Safeway can't fill keeps Safeway's words on the line, signed in (Dec 2)", async () => {
+    const j = await queueJob("cart", {});
+    await takeJob("1.0.0", true);
+    const done = await finishJob(j.id, true, { products: [{ id: milk.productId, name: milk.name, price: milk.price, image: "", inCart: true, qty: 1, unavailable: "Out of Stock" }], signedIn: true, empty: false });
+    expect(done?.result).toMatchObject({ signedIn: true, products: [{ id: milk.productId, unavailable: "Out of Stock" }] });
+    expect(await safewaySignedOut()).toBe(false);
+    expect(await safewayNoPickup()).toBe(false);
+    expect((await loadCart()).map((l) => [l.productId, l.qty, l.unavailable])).toEqual([[milk.productId, 1, "Out of Stock"]]);
+    // In stock again: the words go.
+    const k = await queueJob("cart", {});
+    await takeJob("1.0.0", true);
+    await finishJob(k.id, true, { products: [{ id: milk.productId, name: milk.name, price: milk.price, image: "", inCart: true, qty: 1 }], signedIn: true, empty: false });
+    expect((await loadCart())[0].unavailable).toBeUndefined();
+  });
+
   it("never guesses the helper's away from when it last checked in (Nov 11: no timer keeps that fresh)", async () => {
     expect(await helperStatus()).toMatchObject({ away: false });
     expect(await takeJob("1.0.0", false)).toBeNull();

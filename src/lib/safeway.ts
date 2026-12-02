@@ -41,16 +41,17 @@ export async function savePick(p: Pick): Promise<void> {
 
 // ---- the cart
 
-export type CartLine = { cart: string; productId: string; name: string; price: string; image: string; qty: number; itemId: string; item: string; updated: string };
+/** `unavailable`: Safeway's own words when its cart page shows the product can't be had ("Out of Stock", Dec 2). */
+export type CartLine = { cart: string; productId: string; name: string; price: string; image: string; qty: number; itemId: string; item: string; updated: string; unavailable?: string };
 
 const CART = table<CartLine>({
   tab: "Safeway cart",
-  headers: ["cart", "product_id", "name", "price", "image", "qty", "item_id", "item", "updated"],
+  headers: ["cart", "product_id", "name", "price", "image", "qty", "item_id", "item", "updated", "unavailable"],
   read: (get) => (/^\d+$/.test(get("product_id")) && Number(get("qty")) > 0 ? {
     cart: get("cart") || "safeway", productId: get("product_id"), name: get("name"), price: get("price"), image: get("image"),
-    qty: Number(get("qty")), itemId: get("item_id"), item: get("item"), updated: get("updated"),
+    qty: Number(get("qty")), itemId: get("item_id"), item: get("item"), updated: get("updated"), ...(get("unavailable") && { unavailable: get("unavailable") }),
   } : null),
-  cells: (l) => ({ cart: l.cart, product_id: l.productId, name: l.name, price: l.price, image: l.image, qty: String(l.qty), item_id: l.itemId, item: l.item, updated: l.updated }),
+  cells: (l) => ({ cart: l.cart, product_id: l.productId, name: l.name, price: l.price, image: l.image, qty: String(l.qty), item_id: l.itemId, item: l.item, updated: l.updated, unavailable: l.unavailable ?? "" }),
   key: (l) => `${l.cart}|${l.productId}`,
 });
 
@@ -95,7 +96,7 @@ export async function setCartLines(changes: (mine: CartLine[]) => CartChange[], 
  * item they were for; products added on Safeway itself come in with no item; products no longer there go. An empty read
  * changes nothing (a page that didn't load reads the same as an empty cart).
  */
-export async function matchCart(seen: { id: string; name: string; price: string; image: string; qty: number }[], cart = "safeway"): Promise<CartLine[]> {
+export async function matchCart(seen: { id: string; name: string; price: string; image: string; qty: number; unavailable?: string }[], cart = "safeway"): Promise<CartLine[]> {
   if (!seen.length) return loadCart(cart);
   const now = new Date().toISOString();
   const after = await change(CART, (all) => {
@@ -107,6 +108,8 @@ export async function matchCart(seen: { id: string; name: string; price: string;
         cart, productId: p.id, qty: Math.min(99, p.qty), updated: before && before.qty === p.qty ? before.updated : now,
         name: p.name || before?.name || "", price: before?.price || p.price, image: before?.image || safeImage(p.image) || "",
         itemId: before?.itemId || "", item: before?.item || "",
+        // Safeway's words for a product it can't fill, as its cart page shows them now (gone when it can again).
+        ...(p.unavailable && { unavailable: p.unavailable }),
       };
     })];
   });

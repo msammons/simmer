@@ -173,7 +173,8 @@ let lastSeen = null;
 function seenWords({ last, seen }) {
   const s = last?.session;
   const q = (v) => JSON.stringify(String(v ?? ""));
-  return `${seen?.path ?? "?"}; ${last?.signedIn ? "no sign-in button" : "sign-in button"}; note ${s ? `${q(s.user)}/${q(s.mode)}` : "none"}; title ${q(seen?.title)}; box ${q(seen?.box)}; words ${q(seen?.text)}`.slice(0, 290);
+  const rows = Array.isArray(seen?.rows) && seen.rows.length ? `; rows ${seen.rows.map(String).join(" | ")}` : "";
+  return `${seen?.path ?? "?"}; ${last?.signedIn ? "no sign-in button" : "sign-in button"}; note ${s ? `${q(s.user)}/${q(s.mode)}` : "none"}; title ${q(seen?.title)}; box ${q(seen?.box)}; words ${q(seen?.text)}; links ${Number(seen?.links) || 0}${rows}`.slice(0, 590);
 }
 
 /**
