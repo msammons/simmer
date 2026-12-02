@@ -620,6 +620,10 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
   if (!ok && j.kind === "setQty" && raw.error === "signed-out" && signedInAfterAll(raw)) { result = { error: "no-pickup" }; await noteSafeway("no-pickup"); }
   else if (!ok && j.kind === "setQty" && raw.error === "signed-out") await noteSignedIn(false);
   if (!ok && j.kind === "setQty" && raw.error === "no-pickup") await noteSafeway("no-pickup");
+  // A cart read whose page never settled but plainly showed Safeway signed in (Dec 1: a new Dev account's cart page read
+  // "didn't load" three times, and Simmer kept saying signed out from a read an hour before): not signed out any more.
+  // Not "signed in" either, as the cart wasn't read: only the signed-out note goes.
+  if (!ok && j.kind === "cart" && raw.error === "not-loaded" && raw.looked === "in") await kv().del(SIGNED_OUT_KEY);
   if (ok && (j.kind === "checkoutPrepare" || j.kind === "checkoutDry")) {
     const c = raw.chosen && typeof raw.chosen === "object" ? raw.chosen as Record<string, unknown> : null;
     const f = raw.final && typeof raw.final === "object" ? raw.final as Record<string, unknown> : null;

@@ -89,7 +89,7 @@ function check() {
           pace = { ...pace, ...job.settings };
           job.got = Date.now(); // when it arrived, on this computer's clock (placing counts Simmer's time left from it)
           const out = await runJob(job, await panelWindow()).catch((e) => ({ ok: false, error: "failed", why: String(e) }));
-          await report(out.ok ? { op: "done", id: job.id, result: out.result } : { op: "failed", id: job.id, error: out.error, ...(out.why && { why: String(out.why).slice(0, 300) }) }, job.kind === "checkoutPlace");
+          await report(out.ok ? { op: "done", id: job.id, result: out.result } : { op: "failed", id: job.id, error: out.error, ...(out.why && { why: String(out.why).slice(0, 300) }), ...(out.looked === "in" && { looked: "in" }) }, job.kind === "checkoutPlace");
           chrome.runtime.sendMessage({ type: "simmer:done" }).catch(() => {}); // an open panel shows it at once
           // A person's pace between searches and cart changes; checkout's steps wait on Safeway's page themselves (Nov 19).
           if (!String(job.kind).startsWith("checkout")) await sleep(pace.pause);

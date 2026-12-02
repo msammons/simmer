@@ -62,7 +62,9 @@ describe("reading a page", () => {
 
   it("a page that never finishes building is \"didn't load\", never an empty search", async () => {
     const { value, ms } = await timed("search", { query: "slowpoke" });
-    expect(value).toEqual({ ok: false, error: "not-loaded" });
+    expect(value).toMatchObject({ ok: false, error: "not-loaded" });
+    // What the page showed when the watch gave up, for the job's record (Dec 1).
+    expect(value.why).toMatch(/^\/shop\/search-results/);
     expect(ms).toBeLessThan(120_000);
   });
 
@@ -510,6 +512,56 @@ describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be 
     expect(r.result.noPickup).toBeUndefined();
     expect(world.shop.presses[`select ${OUR_STREET}`]).toBe(1);
     expect(world.onSignIn()).toBe(true);
+  });
+
+  it("a new account's cart page that stays put with a Delivery-or-Pickup box (Dec 1): picks the household's store, then reads the cart", async () => {
+    world.note({ userType: "C", preference: "" });
+    world.shop.cartStuck = true;
+    world.shop.box = { selected: "" };
+    world.shop.cart = { "960001": 1 };
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: true, result: { signedIn: true } });
+    expect(ids_(r)).toEqual(["960001"]);
+    expect(world.shop.presses[`select ${OUR_STREET}`]).toBe(1);
+    expect(world.shop.presses["delivery tab"]).toBeUndefined();
+  });
+
+  it("that page with no store known: Pickup not chosen, said as such, never \"didn't load\" or signed out", async () => {
+    world.note({ userType: "C", preference: "" });
+    world.shop.cartStuck = true;
+    const r = await run("cart");
+    expect(r.result).toMatchObject({ noPickup: true, signedIn: false });
+    expect(world.shop.presses).toEqual({});
+    expect(world.onSignIn()).toBe(false);
+  });
+
+  it("that page with the note saying Pickup: \"didn't load\", with what it showed and that it looked signed in", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cartStuck = true;
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: false, error: "not-loaded", looked: "in" });
+    expect(r.why).toContain("/erums/cart; no sign-in button; note \"C\"/\"Dug\"");
+    expect(r.why).toContain("Please select Delivery or Pickup");
+    expect(world.shop.presses).toEqual({});
+  });
+
+  it("that page showing Session Expired: \"didn't load\", never taken as signed in (review)", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cartStuck = "expired";
+    const r = await runS("cart");
+    expect(r).toMatchObject({ ok: false, error: "not-loaded" });
+    expect(r.looked).toBeUndefined();
+    expect(r.why).toContain("Session Expired");
+  });
+
+  it("placing on that page never switches: stops \"no pickup chosen\", nothing pressed (review)", async () => {
+    world.note({ userType: "C", preference: "" });
+    world.shop.cartStuck = true;
+    world.shop.box = { selected: "" };
+    world.shop.cart = { "960001": 1 };
+    const r = await runS("checkoutPlace", { windowId: "w1", expect: { cart: "960001x1" } });
+    expect(r.result?.stopped ?? r.error).toBe("no pickup chosen");
+    expect(Object.keys(world.shop.presses).filter((k) => k !== "close")).toEqual([]);
   });
 
   it("no store known (Simmer sent none): no switch, said as before", async () => {

@@ -23,6 +23,11 @@ header's button a moment after its home page loads, so each part is watched for 
 store's card is read only from the Pickup tab's own pane, once that tab is chosen (the In Store pane lists the store as
 "Selected"). Why a switch didn't take is kept in the job's record. The box shows before its tabs are built in it, so
 its one Pickup tab is watched for too (helper 26.11.24.5).
+A cart page or search that stays on its own address and never settles (no products, no "cart is empty", no Sign In
+held) is judged by Safeway's session note the same way (helper 26.12.1, Dec 1: a new Dev Safeway account's cart page
+did that three times and read "didn't load"): a signed-in customer with Pickup not chosen gets the same one switch, by
+the same three presses, then the page opened again; not taken, or no store known, it's "Choose Pickup on Safeway".
+Placing still never switches (its page carries no store), and stops "no pickup chosen" as before.
 
 Signing in through Google (helper 26.11.24.2; Sam, Nov 24, asked directly about exactly these presses: "Yes build it").
 When a search, cart read or Add finds Safeway signed out, the helper signs Sam in once per job: on Safeway's sign-in

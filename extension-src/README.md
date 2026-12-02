@@ -9,6 +9,18 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **A page that stays put and never settles is judged by Safeway's note (26.12.1).** Dec 1, after Matt signed in to a
+  new Dev Safeway account by hand, three cart reads in a row (15:26, 15:41, 16:52 UTC) each watched the cart page its
+  full 10 s and said "didn't load": Safeway kept the tab on the cart address, showed no Sign In, no products and no
+  "cart is empty", and the record said nothing more. Simmer kept saying signed out from a read an hour before. Now a
+  products watch that gives up answers what the page last showed, and when Safeway's session note says a signed-in
+  customer with Pickup not chosen, the helper switches to Pickup once at the household's store (the same three presses
+  as when Safeway sends the page home) and opens the page again; not taken, or no store known, it's `noPickup` ("Choose
+  Pickup on Safeway"). Otherwise it's "didn't load" as before, and the job's record (`why`) says where the page was,
+  whether a Sign In showed, what the note says, and the start of any box and of the page's words; a cart read that
+  looked signed in that way (`looked: "in"`) takes away Simmer's "signed out", nothing else. Shared with checkout and
+  Pickup switching, so this needs the independent review and a test run.
+
 - **Reads a product's details (26.11.30).** Matt, Dec 1: "let's not open full details until the user taps a button".
   Safeway's bot check turns Simmer's server away from product pages, so a `product` job, queued only when More details
   is tapped on Simmer's details sheet, fetches the product's page from inside the Safeway tab (same site, its cookies),
