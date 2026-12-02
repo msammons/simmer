@@ -141,6 +141,17 @@ describe("jobs for the Safeway helper", () => {
     expect(await loadCart()).toEqual([]);
   });
 
+  it("a Remove Safeway didn't take doesn't bring back the pick Remove forgot (Dec 2)", async () => {
+    const j = await queueJob("setQty", { productId: milk.productId, qty: 0, name: milk.name, itemId: milk.itemId, item: milk.item, on: "cart" });
+    await takeJob("1.0.0", true);
+    await finishJob(j.id, true, { ok: false, qty: 1, why: "no-remove", name: milk.name, price: milk.price });
+    expect(await loadPicks()).toEqual([]);
+    const k = await queueJob("setQty", { productId: milk.productId, qty: 1, name: milk.name, itemId: milk.itemId, item: milk.item });
+    await takeJob("1.0.0", true);
+    await finishJob(k.id, true, { ok: true, qty: 1, name: milk.name, price: milk.price });
+    expect((await loadPicks()).map((p) => p.id)).toEqual([milk.productId]);
+  });
+
   it("never guesses the helper's away from when it last checked in (Nov 11: no timer keeps that fresh)", async () => {
     expect(await helperStatus()).toMatchObject({ away: false });
     expect(await takeJob("1.0.0", false)).toBeNull();

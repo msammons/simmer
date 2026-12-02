@@ -218,7 +218,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const setShowGot = (on: boolean) => { setShowGotState(on); store.setShowGot(on); };
   const tickIt = (it: Item, on: boolean) => act.check(it, on);
   const [ordering, setOrdering] = useState(false); // "Ordered?" waiting on its confirm
-  const [removing, setRemoving] = useState<CartLine | null>(null); // an out-of-stock cart thing waiting on Remove's confirm
+  const [removing, setRemoving] = useState<{ line: CartLine; item: string } | null>(null); // an out-of-stock cart thing waiting on Remove's confirm, with its row's item
   const [checkingOut, setCheckingOut] = useState(false); // the Check out sheet (Nov 13)
   const [where, setWhere] = useState<Where>("all");
   const { items, toFind, findable, infos } = useMemo(() => {
@@ -280,7 +280,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       if (seen) setDetails(seen);
       return;
     }
-    if (t.what === "remove") { if (l?.unavailable) setRemoving(l); return; }
+    if (t.what === "remove") { if (l?.unavailable) setRemoving({ line: l, item: it.item }); return; }
     if (t.what === "cart" && l) void sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, t.qty, l.item || l.name, null, { alt: l.name, on: "cart" });
     else if (t.what === "wait" && f?.picked) void sw.setQty(product(f.picked), t.qty, f.query, f);
     else if (t.what === "plus" && f) addUsual(f);
@@ -377,7 +377,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               {s === "safeway" && loose.map((l) => (
                 <ShopRow key={l.productId} title={l.name} sub={l.unavailable || l.price || undefined} onOpen={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })}
                   more={<More name={l.name} options={[{ value: "details", label: "Product details" }]} onPick={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })} />}
-                  control={live && (l.unavailable ? <RemoveButton name={l.name} onClick={() => setRemoving(l)} /> : <Stepper compact qty={l.qty} name={l.name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
+                  control={live && (l.unavailable ? <RemoveButton name={l.name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact qty={l.qty} name={l.name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
               ))}
             </Group>
             </div>
@@ -400,11 +400,13 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           act.done("safeway", ids).then(() => sw.refresh());
         }} onCancel={() => setOrdering(false)} />
       {/* Remove on a thing Safeway is out of (Matt, Dec 2): asked first; then gone from Shop at once, and the helper takes
-          it out of Safeway's cart behind it. */}
-      <ConfirmSheet open={Boolean(removing)} title={`Remove ${removing?.name ?? ""}?`} message="Safeway is out of it. It comes out of the Safeway cart." confirm="Remove" danger
+          it out of Safeway's cart behind it. Its row forgets the product and shows Find (Matt, Dec 2: "reset so i have
+          to find again"). */}
+      <ConfirmSheet open={Boolean(removing)} title={`Remove ${removing?.line.name ?? ""}?`} message="Safeway is out of it. It comes out of the Safeway cart." confirm="Remove" danger
         onConfirm={() => {
-          const l = removing;
+          const l = removing?.line, item = removing?.item ?? "";
           setRemoving(null);
+          if (l) sw.forgetPick(l.productId, item);
           if (l) void sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, 0, l.item || l.name, null, { alt: l.name, on: "cart" });
         }} onCancel={() => setRemoving(null)} />
       {/* Safeway's problems (a search or a cart change that didn't happen) show over the page, Find's sheet too. */}

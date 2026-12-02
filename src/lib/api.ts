@@ -140,6 +140,8 @@ export const api = {
    * (`away`), and whether Safeway is signed out on the computer.
    */
   cart: (signal?: AbortSignal) => call<{ cart: CartLine[]; picks: Pick[]; away?: boolean; signedOut?: boolean; noPickup?: boolean }>("/api/safeway/cart", { signal }),
+  /** Remove on a product Safeway is out of (Dec 2): forgets it as a pick, so its row shows Find again. */
+  forgetPick: (productId: string, item: string) => call<{ picks: Pick[] }>("/api/safeway/cart", { method: "POST", body: JSON.stringify({ op: "forget", productId, item }) }),
   /** A job for the Safeway helper on the computer: queue it, follow it, or call it off. */
   // Queued from the helper's panel: the panel is told too, so the helper looks at once (Nov 12: it doesn't wait on the push).
   queueJob: (kind: JobKind, args: Record<string, unknown>) => call<{ job: Job; answering: boolean }>("/api/safeway/jobs", { method: "POST", body: JSON.stringify({ op: "queue", kind, ...args, from: framed() ? "panel" : "app" }) })

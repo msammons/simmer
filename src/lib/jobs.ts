@@ -572,7 +572,9 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
     result = { qty, reached, ...(why && { why }), ...(why === "said" && str(raw.said, 200) && { said: str(raw.said, 200) }) };
     const name = str(raw.name, 160) || str(a.name, 160), image = imageFor(str(a.productId, 20), str(raw.image, 500) || str(a.image, 500));
     await setCartLine({ productId: str(a.productId, 20), qty, name, price: str(raw.price, 40) || str(a.price, 40), image, itemId: str(a.itemId, 40), item: str(a.item, 80) });
-    if (qty > 0 && str(a.item, 80)) await savePick({ item: str(a.item, 80), id: str(a.productId, 20), name, image }).catch((e) => console.error("couldn't keep the pick", e));
+    // Only an add keeps the pick: a Remove Safeway didn't take (Dec 2) leaves the product in the cart, and would bring
+    // back the pick that Remove forgot.
+    if (qty > 0 && Number(a.qty) > 0 && str(a.item, 80)) await savePick({ item: str(a.item, 80), id: str(a.productId, 20), name, image }).catch((e) => console.error("couldn't keep the pick", e));
   }
   if (ok && j.kind === "cart") {
     // Safeway's cart page: Simmer's cart becomes what's there (added on Safeway itself too; gone if no longer there).
