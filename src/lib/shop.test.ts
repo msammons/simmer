@@ -121,7 +121,7 @@ describe("an add Safeway didn't show the product for", () => {
     expect(goneFromSafeway("not-loaded", { qty: 1 })).toBe(false);
   });
   it("says which product and what to do", () => {
-    expect(goneText("Blue Diamond Almond Milk")).toBe("Safeway isn't showing Blue Diamond Almond Milk right now, so it wasn't added. Tap Find to choose another.");
+    expect(goneText("Blue Diamond Almond Milk")).toBe("Safeway doesn't sell Blue Diamond Almond Milk any more, so it wasn't added. Tap Find to choose another.");
     expect(goneText(" ")).toContain("that product");
   });
 });

@@ -128,7 +128,7 @@ export function askOf(was: Ask | undefined, now: Ask): Ask {
 export function goneFromSafeway(error: string, ask: { qty: number; how?: Ask["how"] }): boolean {
   return error === "not-found" && ask.qty > 0 && ask.how?.on !== "cart";
 }
-export const goneText = (name: string) => `Safeway isn't showing ${name.trim() || "that product"} right now, so it wasn't added. Tap Find to choose another.`;
+export const goneText = (name: string) => `Safeway doesn't sell ${name.trim() || "that product"} any more, so it wasn't added. Tap Find to choose another.`;
 
 /**
  * Plain words for a change Safeway didn't take (Nov 23: an Add left the cart as it was and the phone said only that it
