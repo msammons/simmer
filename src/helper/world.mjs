@@ -294,15 +294,16 @@ function cartPage(shop) {
       const draw = () => {
         const ids = Object.keys(shop.cart);
         // `shop.outOfStock` (Dec 2, the Dev cart): those products' rows have no − / quantity / +, only Safeway's words
-        // and a Remove. `shop.suggest`: an out-of-stock suggestion below the cart's list, which isn't in the cart.
+        // and Safeway's Remove, as read on the real Dev cart page (Dec 2): a `role=button` span "Remove" with "unavailable
+        // item <name> from cart" for screen readers. `shop.suggest`: an out-of-stock suggestion below the cart's list, which isn't in the cart.
         const oos = shop.outOfStock ?? {};
         doc.getElementById("rows").innerHTML = ids.length ? `<div role="region" aria-label="safeway Cart">${ids.map((id) => `<div class="row" data-id="${id}"><div><a href="/shop/product-details.${id}.html">${esc(NAMES[id][0])}</a><span>${NAMES[id][1]}</span></div>`
-          + (oos[id] ? `<div class="na"><span class="small">${oos[id]}</span><button aria-label="Remove ${esc(NAMES[id][0])}">Remove</button></div></div>`
+          + (oos[id] ? `<div class="na"><span class="small">${oos[id]}</span><div><span tabindex="0" role="button" class="remove-button"> Remove <span class="sr-only"> unavailable item ${esc(NAMES[id][0])} from cart </span></span></div></div></div>`
           : `<div class="qty"><button aria-label="Decrease quantity">-</button><div role="button" class="stepper-amount"><span>${shop.cart[id]} </span><span>- click to specify a quantity</span></div>`
           + `<button aria-label="Increase quantity">+</button><div style="display:none"><div role="button" class="stepper-qty-round"><span>${shop.cart[id]} </span></div></div></div></div>`)).join("")}</div>`
           + (shop.suggest ? `<section><h2>You may also like</h2><div class="tile"><a href="/shop/product-details.${shop.suggest}.html">${esc(NAMES[shop.suggest][0])}</a><span>Out of stock</span></div></section>` : "")
           : `<p>Your shopping cart is empty.</p><h2>Buy it again</h2>${past}`;
-        for (const r of doc.querySelectorAll(".row")) for (const b of r.querySelectorAll("button")) b.addEventListener("click", () => {
+        for (const r of doc.querySelectorAll(".row")) for (const b of r.querySelectorAll("button, .remove-button")) b.addEventListener("click", () => {
           // Safeway's real cart page not taking a press yet (Nov 24 evening): `deafFor` ms after its load began, a press
           // does nothing at all; `deafOnce`: the first press on this page does nothing, however old the page is.
           if (shop.chaos.deafFor && Date.now() - built < shop.chaos.deafFor) { press(shop, "ignored"); return; }
@@ -312,6 +313,19 @@ function cartPage(shop) {
       };
       const pressed = (r, b) => {
         const id = r.dataset.id, step = /Increase/.test(b.getAttribute("aria-label")) ? 1 : -1;
+        // Remove on an out-of-stock row: the whole product out (asking first when it's the cart's last thing, as − does).
+        if (b.classList.contains("remove-button")) {
+          press(shop, `remove ${id}`);
+          const out = () => { put(shop, id, 0); delete shop.outOfStock[id]; draw(); };
+          if (Object.keys(shop.cart).length > 1) { out(); return; }
+          const box = doc.createElement("div");
+          box.innerHTML = "<p>Empty Safeway cart</p><p>Are you sure you want to remove all the items from your order?</p><button>No, don't remove</button><button>Yes, remove</button>";
+          doc.body.append(box);
+          const [no, yes] = box.querySelectorAll("button");
+          no.addEventListener("click", () => box.remove());
+          yes.addEventListener("click", () => { box.remove(); out(); });
+          return;
+        }
         press(shop, id);
         // Emptying the cart asks first, and only "Yes, remove" takes it out (as the real cart page, Oct 31).
         if (step < 0 && shop.cart[id] === 1 && Object.keys(shop.cart).length === 1) {

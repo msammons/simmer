@@ -169,10 +169,13 @@ function ShopRow({ title, sub, checked, onTick, onOpen, control, more }: {
 
 const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub font-semibold transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] active:scale-95";
 
-/** What a list item's row offers beside its name: − n + (in the cart, or on its way there), Add, Find, or nothing. */
-type Control = "cart" | "wait" | "plus" | "find" | "";
+/**
+ * What a list item's row offers beside its name: − n + (in the cart, or on its way there), Add, Find, Remove (in the cart
+ * but out of stock on Safeway: Matt, Dec 2, "remove only"), or nothing.
+ */
+type Control = "cart" | "wait" | "plus" | "find" | "remove" | "";
 /** A tap on a row, handed to Shop: tick, a number for − n +, Add, Find (or Pick another), or Get it at another store. */
-type RowTap = { what: "tick" | "plus" | "find" | "details" } | { what: "cart" | "wait"; qty: number } | { what: "move"; store: Store };
+type RowTap = { what: "tick" | "plus" | "find" | "details" | "remove" } | { what: "cart" | "wait"; qty: number } | { what: "move"; store: Store };
 
 /**
  * A list item's row, drawn again only when what it shows changes (a tick redraws its own row, not the list). Everything
@@ -185,12 +188,18 @@ const ShopItemRow = memo(function ShopItemRow({ it, sub, control, qty, inCart, c
   const c = control === "cart" || control === "wait" ? <Stepper compact qty={qty} name={name} onChange={(q) => onTap(it, { what: control, qty: q })} />
     : control === "plus" ? <CartPlus name={name} onClick={() => onTap(it, { what: "plus" })} />
     : control === "find" ? <button onClick={() => onTap(it, { what: "find" })} aria-label={`Find ${name} at Safeway`} className={`${pill} glass text-accent`}>Find</button>
+    : control === "remove" ? <RemoveButton name={name} onClick={() => onTap(it, { what: "remove" })} />
     : null;
   return (
     <ShopRow title={name} sub={sub} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
       more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : { what: "move", store: v as Store })} />} />
   );
 }, sameProps);
+
+/** Remove, the one control on a cart thing Safeway is out of (Matt, Dec 2): it asks first, then takes it out. */
+function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} aria-label={`Remove ${name} from the cart`} className={`${pill} glass text-accent`}>Remove</button>;
+}
 
 /** The list comes from its store; the Safeway cart and its jobs from SafewayHost (kept across tab taps). */
 export function ShopScreen({ act }: { act: ShopActions }) {
@@ -209,6 +218,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const setShowGot = (on: boolean) => { setShowGotState(on); store.setShowGot(on); };
   const tickIt = (it: Item, on: boolean) => act.check(it, on);
   const [ordering, setOrdering] = useState(false); // "Ordered?" waiting on its confirm
+  const [removing, setRemoving] = useState<CartLine | null>(null); // an out-of-stock cart thing waiting on Remove's confirm
   const [checkingOut, setCheckingOut] = useState(false); // the Check out sheet (Nov 13)
   const [where, setWhere] = useState<Where>("all");
   const { items, toFind, findable, infos } = useMemo(() => {
@@ -270,6 +280,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       if (seen) setDetails(seen);
       return;
     }
+    if (t.what === "remove") { if (l?.unavailable) setRemoving(l); return; }
     if (t.what === "cart" && l) void sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, t.qty, l.item || l.name, null, { alt: l.name, on: "cart" });
     else if (t.what === "wait" && f?.picked) void sw.setQty(product(f.picked), t.qty, f.query, f);
     else if (t.what === "plus" && f) addUsual(f);
@@ -288,10 +299,13 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     const need = amount;
     // Safeway's product and how many under the name (back Nov 17: Sam wanted the product kept, only the extra words gone).
     const name = l?.name ?? f?.picked?.name;
-    const sub = it.store === "safeway" && name ? [name, need && `Need ${need}`].filter(Boolean).join(" · ") : need ? (it.store === "safeway" ? `Need ${need}` : need) : undefined;
+    // Out of stock on Safeway (Dec 2): Safeway's words first, in place of how many.
+    const sub = it.store === "safeway" && l?.unavailable ? [l.unavailable, name].filter(Boolean).join(" · ")
+      : it.store === "safeway" && name ? [name, need && `Need ${need}`].filter(Boolean).join(" · ") : need ? (it.store === "safeway" ? `Need ${need}` : need) : undefined;
     let control: Control = "", qty = 0;
     if (it.store === "safeway" && live) {
-      if (l) { control = "cart"; qty = l.qty; }
+      if (l?.unavailable) control = "remove";
+      else if (l) { control = "cart"; qty = l.qty; }
       else if (f?.picked && waiting > 0) { control = "wait"; qty = waiting; }
       else if (!it.checked && f?.picked) control = "plus";
       else if (!it.checked && findable.has(it.id)) control = "find";
@@ -363,7 +377,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               {s === "safeway" && loose.map((l) => (
                 <ShopRow key={l.productId} title={l.name} sub={l.unavailable || l.price || undefined} onOpen={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })}
                   more={<More name={l.name} options={[{ value: "details", label: "Product details" }]} onPick={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })} />}
-                  control={live && !l.unavailable && <Stepper compact qty={l.qty} name={l.name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />} />
+                  control={live && (l.unavailable ? <RemoveButton name={l.name} onClick={() => setRemoving(l)} /> : <Stepper compact qty={l.qty} name={l.name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
               ))}
             </Group>
             </div>
@@ -385,6 +399,14 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           sw.forget();
           act.done("safeway", ids).then(() => sw.refresh());
         }} onCancel={() => setOrdering(false)} />
+      {/* Remove on a thing Safeway is out of (Matt, Dec 2): asked first; then gone from Shop at once, and the helper takes
+          it out of Safeway's cart behind it. */}
+      <ConfirmSheet open={Boolean(removing)} title={`Remove ${removing?.name ?? ""}?`} message="Safeway is out of it. It comes out of the Safeway cart." confirm="Remove" danger
+        onConfirm={() => {
+          const l = removing;
+          setRemoving(null);
+          if (l) void sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, 0, l.item || l.name, null, { alt: l.name, on: "cart" });
+        }} onCancel={() => setRemoving(null)} />
       {/* Safeway's problems (a search or a cart change that didn't happen) show over the page, Find's sheet too. */}
       <Alert open={Boolean(sw.problem)} title="That didn't go through" message={sw.problem ?? ""} onClose={() => sw.setProblem(null)} />
     </div>
