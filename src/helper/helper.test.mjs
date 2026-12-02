@@ -783,6 +783,24 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(ids_(r)).toEqual(["960001"]);
   });
 
+  it("the cart shows Sign In, then Safeway's sign-in page signs in by itself and goes home (Dec 2 cold start): reads the cart once more, signed in", async () => {
+    world.shop.signedIn = false; world.shop.quietSignIn = true;
+    world.shop.cart = { "960001": 2, "960050": 1 };
+    world.shop.google = {};
+    const told = [];
+    world.simmer = async (op, b) => { if (op === "step") told.push(b.step); return { ok: true }; };
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: true });
+    expect(r.result.google).toBeUndefined();
+    expect(r.result.noPickup).toBeUndefined();
+    expect(ids_(r).sort()).toEqual(["960001", "960050"]);
+    // Nothing pressed: no Google, no Pickup switch; and the tab isn't left on the sign-in page.
+    expect(presses()).toEqual({});
+    expect(told).toEqual(["cart", "wait", "signin", "cart", "wait"]);
+    expect(world.onSignIn()).toBe(false);
+    expect(world.local.get("parked")).toBeFalsy();
+  });
+
   it("Safeway's box not showing: its one Sign In first, then Google", async () => {
     signedOut();
     world.shop.google = { hidden: true };

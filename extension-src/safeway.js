@@ -163,7 +163,7 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
       const now = !switched && Boolean(page.store) && (noPickup(s, page) || page.pickupNow === true);
       // Google may still sign in, and nothing says signed in: that's tried first (its sign-in page tells signed in from
       // signed out), and the job then runs once more, which is this page's second try.
-      if (page.deferPickup && page.store && !switched && !now) { deferred = true; return gone(); }
+      if (page.deferPickup && page.store && !switched && !now) return gone();
       if (i === 0 && !now) continue;
       // Sent away twice with the household's store known: Pickup is tried first, whatever Safeway's note says (Nov 24:
       // signed in with Pickup forgotten, the note didn't say "customer", and the helper said signed out). Signed out
@@ -196,8 +196,8 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
  * (no Sign In, and Safeway's note says a signed-in customer), the note's choice, and the start of its box and words.
  */
 let lastSeen = null;
-/** A Pickup switch put off this job while it may still sign in through Google (open(), Dec 2); one tried this job. */
-let deferred = false, pickedThisJob = false;
+/** A Pickup switch tried this job (open(), Dec 2). */
+let pickedThisJob = false;
 function seenWords({ last, seen }) {
   const s = last?.session;
   const q = (v) => JSON.stringify(String(v ?? ""));
@@ -413,7 +413,6 @@ export async function runJob(job, windowId) {
   stepJob = typeof job.id === "string" ? job.id : null;
   lastStep = "";
   lastSeen = null;
-  deferred = false;
   pickedThisJob = false;
   try { return await runOne(job, windowId); } finally { stepJob = null; }
 }
@@ -456,8 +455,11 @@ async function runOne(job, windowId) {
     // Signed in now, or Safeway's sign-in page sending the tab home, which is Safeway saying it's signed in (Nov 23–25):
     // the job once more, and a page sent away then is Pickup to switch, at once. A switch put off runs then; the record
     // still says what Google's step found.
-    const home = async () => { const t = await chrome.tabs.get(tabId).catch(() => null); try { return t?.status === "complete" && t.url.startsWith(`${SAFEWAY}/`) && AWAY.slice(0, 2).includes(new URL(t.url).pathname); } catch { return false; } };
-    if (google.ok || (deferred && google.why === "not the sign-in page" && (await home()))) { r = await doJob(job, tabId, false, true); out = signedOut(r); }
+    // Whatever made the job judge signed out (Dec 2, Matt's cold start on Dev: the cart page showed Sign In for the whole
+    // hold, then Safeway's sign-in page signed him in by itself and sent the tab home; 26.12.2 ran the job again only
+    // after a switch it had put off, so the job said signed out and the next cart read, two seconds later, signed in).
+    const home = async () => { await loaded(tabId); const t = await chrome.tabs.get(tabId).catch(() => null); try { return t?.status === "complete" && t.url.startsWith(`${SAFEWAY}/`) && AWAY.slice(0, 2).includes(new URL(t.url).pathname); } catch { return false; } };
+    if (google.ok || (google.why === "not the sign-in page" && (await home()))) { r = await doJob(job, tabId, false, true); out = signedOut(r); }
   }
   if (out && looks) { await go(tabId, SIGN_IN); await store.set("parked", again ? "looked" : "fresh"); }
   // Why Google didn't sign in, for Simmer's record (the phone says "Signed out", as before).

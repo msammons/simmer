@@ -270,10 +270,13 @@ export async function queueJob(kind: JobKind, args: Record<string, unknown>): Pr
       const merged = same && (await change(same.job.id, (j) => (j.status === "waiting" ? { ...j, args: { ...j.args, ...args } } : null), same));
       if (merged && merged.status === "waiting" && merged.args.qty === args.qty) return merged;
     }
-    // Showing the cart: one waiting is enough. While Simmer's copy has something in it, an empty Safeway cart also means
-    // reading the Purchases page, to see whether the order went through (Nov 3).
+    // Showing the cart: one waiting or being read is enough, as each page already counts its own (Safeway.tsx `look`).
+    // Dec 2: the phone came back to the front, asked for a cart read, then reloaded into a newer version, and the new page
+    // asked again 1.3 s later; the helper had taken the first already, so Safeway's cart was read twice for one look.
+    // While Simmer's copy has something in it, an empty Safeway cart also means reading the Purchases page, to see
+    // whether the order went through (Nov 3).
     if (kind === "cart") {
-      const same = open.find(({ job: j }) => j.kind === "cart" && j.status === "waiting" && !overdue(j, q));
+      const same = open.find(({ job: j }) => j.kind === "cart" && (j.status === "waiting" || j.status === "working") && !overdue(j, q));
       if (same) return same.job;
       args = { ...args, orders: (await loadCart()).length > 0 };
     }
