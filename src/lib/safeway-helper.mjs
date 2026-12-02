@@ -30,7 +30,14 @@ export const PAGE = {
   cartPath: "/erums/cart",
   // The cart page (helper 1.2 on): read with the same details as search results, with these in place where given.
   // Not yet seen on the real site; a `sample` of the cart page would show what to put here.
-  cartItems: {},
+  // `cartList`: the cart page's own list of what's in the cart ("safeway Cart", saved real page Oct 31), so a product
+  // further down the page isn't taken for one in the cart.
+  cartItems: { cartList: "[role=region][aria-label$=' cart' i]" },
+  // A cart row Safeway can't fill has no Add and no + / −, only words like these (Safeway's page code, Dec 2: "This item
+  // is out of stock", "Out of Stock"). Read only inside the cart page's list; the row counts as in the cart, with Safeway's
+  // words. A page without that list marks nothing unavailable.
+  // Matched against one piece of the row's words, whole.
+  unavailable: "(?:this item is )?out of stock|(?:currently )?unavailable|sold out|no longer available",
   // Seen on the real site (Nov 2): "Your shopping cart is empty." in .empty-cart-container.
   emptyCart: "your cart is empty|cart is empty|no items in (your )?cart",
   // Safeway shortens long titles on screen ("Pop-Tarts Toaster Pastries Fro...s 12 Count"); the whole name is then

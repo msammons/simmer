@@ -474,7 +474,7 @@ export async function takeJob(version: string, panel: boolean, asker: { helper: 
 const productsOf = (r: Record<string, unknown>) => (Array.isArray(r.products) ? r.products : []).slice(0, 40).flatMap((p) => {
   const id = str(p?.id, 20);
   // A picture Safeway hadn't loaded yet (further down its page) is Safeway's picture for that product number.
-  return /^\d+$/.test(id) && str(p?.name) ? [{ id, name: str(p.name, 160), price: str(p.price, 40), image: imageFor(id, str(p.image, 500)), inCart: p.inCart === true, qty: Math.max(0, Math.min(99, Math.round(Number(p.qty) || 0))) }] : [];
+  return /^\d+$/.test(id) && str(p?.name) ? [{ id, name: str(p.name, 160), price: str(p.price, 40), image: imageFor(id, str(p.image, 500)), inCart: p.inCart === true, qty: Math.max(0, Math.min(99, Math.round(Number(p.qty) || 0))), ...(str(p.unavailable, 60) && { unavailable: str(p.unavailable, 60) }) }] : [];
 });
 
 /** Whether a report counts: not for a job already finished, except a placing job's own report (it's what happened on Safeway). */
@@ -544,7 +544,8 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
   const ok = reported || gone;
   await noteTime(j, at, ok, str(reportedRaw.error, 40) || str(reportedRaw.stopped, 40));
   const raw: Record<string, unknown> = gone ? { ok: true, qty: 0 } : reportedRaw;
-  let result: Record<string, unknown> = ok ? {} : { error: str(raw.error, 40) || "failed", ...(str(raw.why, 300) && { why: str(raw.why, 300) }) };
+  // A cart page's why can carry how its rows read (Dec 2), so it's kept longer.
+  let result: Record<string, unknown> = ok ? {} : { error: str(raw.error, 40) || "failed", ...(str(raw.why, 600) && { why: str(raw.why, 600) }) };
   if (ok && j.kind === "search") {
     const noPickup = raw.noPickup === true || signedInAfterAll(raw);
     result = { products: noPickup ? [] : productsOf(raw), signedIn: !noPickup && raw.signedIn !== false, noResults: raw.noResults === true, ...(noPickup && { noPickup }), ...(str(raw.pickup, 40) && { pickup: str(raw.pickup, 40) }) };

@@ -168,7 +168,7 @@ function highlights(lines: CartLine[], totalCents: number | null, feesCents: num
   if (totalCents === null) return [];
   const { total } = cartTotal(lines);
   const goods = feesCents !== null && feesCents <= totalCents ? totalCents - feesCents : totalCents;
-  return unusual(lines.map((l) => ({ name: l.name, qty: l.qty, priceCents: priceOf(l.price) === null ? null : Math.round(priceOf(l.price)! * 100) })), total ? Math.round(total * 100) : null, goods);
+  return unusual(lines.filter((l) => !l.unavailable).map((l) => ({ name: l.name, qty: l.qty, priceCents: priceOf(l.price) === null ? null : Math.round(priceOf(l.price)! * 100) })), total ? Math.round(total * 100) : null, goods);
 }
 
 // ---- the pickup times, to pick from
@@ -551,7 +551,8 @@ export async function settleOrder(job: Job | null, gaveUp = false): Promise<Orde
     let readOk = false;
     await tryTo("read the cart", async () => { lines = await loadCart(); readOk = true; });
     if (readOk) {
-      await tryTo("take the cart off the list", () => doneShopping("safeway", lines));
+      // A product Safeway couldn't fill (out of stock, Dec 2) wasn't bought: it stays on the list.
+      await tryTo("take the cart off the list", () => doneShopping("safeway", lines.filter((l) => !l.unavailable)));
       await tryTo("empty the cart", () => clearCart());
     }
     await tryTo("record the trip", () => recordTrip("safeway")); // as an emptied cart does (Nov 18)
