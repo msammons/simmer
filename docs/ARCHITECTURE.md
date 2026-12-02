@@ -255,7 +255,7 @@ passcode by message from its parent, only from a Chrome helper page, never from 
 - **Shipping** a branch: `node scripts/ship.mjs --title "…" --body <file>` (the body ends with the Claude Code line).
   It pushes the branch (never forced), opens its pull request if there's none, waits for the "check" run on the pushed
   commit to appear and pass (stops on a failure), merges it with a merge commit, checks out and pulls main
-  (fast-forward only), waits for Vercel's production deployment of that commit to be Ready, and runs
+  (fast-forward only; from a worktree it only fetches), waits for Vercel's production deployment of that commit to be Ready, and runs
   `scripts/release-helper.mjs` when origin/main's helper version differs from extension/'s (Prod's loaded copy). Each step prints
   its time.
 - **Promoting Dev to Prod** (Dec 2): `node scripts/ship.mjs --promote`, run from the main checkout (it needs `.vercel/`
