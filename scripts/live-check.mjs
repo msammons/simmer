@@ -22,15 +22,31 @@ export function liveCheck(query = "milk") {
   const CART = { ...PAGE, ...(PAGE.cartItems ?? {}), noResults: PAGE.emptyCart || PAGE.noResults, onlyInCart: true };
   const { safewayPage } = await import(chrome.runtime.getURL("page.js"));
   // The one action used, and only to read: watching the page for its products, as the helper's search and cart reads do.
+  // Chrome sometimes refuses a read in a tab that has just loaded ("Cannot access contents of the page", Dec 1–2, about
+  // 1 run in 3 of the helper check): the helper takes a refused read as "not yet" and reads again, so this does too,
+  // for up to 10 s, and says how many were refused. Still refused, it's one of the problems, never a stop.
+  const refused = [];
   const read = async (tabId, P) => {
     const arg = { until: "products", onlyInCart: P.onlyInCart === true, hold: SETTINGS.noResultsHold, outHold: SETTINGS.signedOutHold, ms: 25000 };
     if (arg.until !== "products") throw new Error("only reading");
-    const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: safewayPage, args: ["waitFor", arg, P] });
-    return r?.result ?? null;
+    for (const end = Date.now() + 10000; ;) {
+      try {
+        const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: safewayPage, args: ["waitFor", arg, P] });
+        return r?.result ?? null;
+      } catch (e) {
+        refused.push(String(e?.message ?? e).slice(0, 120));
+        if (Date.now() > end) { problems.push("Chrome refused to read the page: " + refused[refused.length - 1]); return null; }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
   };
+  // Only a load that started after asking counts, as in the helper (Nov 23): the blank tab's own load can finish after
+  // the address is sent, and taking it as the page loaded reads about:blank.
   const go = (tabId, url) => new Promise((done) => {
+    let started = false;
+    const blank = (u) => String(u ?? "").startsWith("about:");
     const finish = () => { clearTimeout(t); chrome.tabs.onUpdated.removeListener(on); done(); };
-    const on = (id, info) => { if (id === tabId && info.status === "complete") finish(); };
+    const on = (id, info, tab) => { if (id !== tabId) return; if (info.status === "loading" && !blank(info.url ?? tab?.url)) started = true; else if (info.status === "complete" && started && !blank(tab?.url)) finish(); };
     const t = setTimeout(finish, 30000);
     chrome.tabs.onUpdated.addListener(on);
     chrome.tabs.update(tabId, { url });
@@ -76,7 +92,7 @@ export function liveCheck(query = "milk") {
   const ok = problems.length === 0;
   console.log(ok ? "Live check: the helper reads Safeway right." : "Live check found problems:\\n- " + problems.join("\\n- "));
   console.log("Compare with Safeway: the search for " + JSON.stringify(QUERY) + " and the cart above should match what Safeway shows.");
-  return { ok, search, cart, problems };
+  return { ok, search, cart, problems, ...(refused.length && { refused }) };
 })()`;
 }
 
