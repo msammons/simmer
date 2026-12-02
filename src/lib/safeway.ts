@@ -83,6 +83,9 @@ export async function setCartLines(changes: (mine: CartLine[]) => CartChange[], 
         cart, productId: c.productId, qty, updated: new Date().toISOString(),
         name: c.name || was?.name || "", price: c.price || was?.price || "", image: safeImage(c.image) || was?.image || "",
         itemId: c.itemId || was?.itemId || "", item: c.item || was?.item || "",
+        // Out of stock stays so until a cart read says otherwise (Dec 2: a Remove Safeway didn't take kept the product,
+        // and without its words Shop would offer − n + on it).
+        ...(was?.unavailable && { unavailable: was.unavailable }),
       };
       if (at >= 0) all[at] = line; else all.push(line);
     }

@@ -9,6 +9,14 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **Remove on an out-of-stock product (26.12.1.2).** Matt, Dec 2: "lets add support for out of stock. remove only."
+  On Shop, a cart thing Safeway is out of has one control, Remove, which asks first; then it's gone from Shop at once and
+  a `setQty` job to 0 (from the cart page) follows. Such a row has no − / +, only Safeway's own Remove, read on the real
+  Dev cart page Dec 2: a `role=button` span "Remove" with "unavailable item <name> from cart" for screen readers. page.js
+  presses it once, and only when it's the row's one such button, names this product and sits inside the cart's own list;
+  otherwise nothing is pressed (`no-remove`). Taking the cart's last thing out may ask "Are you sure?", answered yes as
+  for −. Any other number for such a product presses nothing. All inside `setQty` (not-checkout): the checkout
+  fingerprint is unchanged, so no test run or review is needed for it.
 - **Out of stock in the cart; Pickup already chosen presses nothing (26.12.1.1).** Dec 2, the Dev cart held one product,
   out of stock, and every cart read said "didn't load" (the page's title "Full Cart", no products, no "cart is empty"),
   and one in between said Pickup not chosen. A cart row Safeway can't fill has no Add and no + / −, and the helper only

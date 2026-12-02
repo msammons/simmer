@@ -714,6 +714,28 @@ export async function safewayPage(action, arg, P) {
       }
       return settle((x) => !x || (x.inCart ? x.qty || 1 : 0) !== before);
     };
+    // Out of stock in the cart (Matt, Dec 2: "remove only"): such a row has no − / +, only Safeway's own Remove ("Remove
+    // unavailable item <name> from cart", read on the Dev cart page Dec 2). Taking it out presses that, once, and only
+    // when it's the row's one such button, says this product's name, and sits inside the cart's own list; anything else
+    // presses nothing. Taking the cart's last thing out can ask "Are you sure?", answered yes as for −.
+    if (p && want === 0 && p.unavailable) {
+      const says = /^remove\s+unavailable item\s+(.+?)(?:\s+from (?:your )?cart)?$/i;
+      const own = (b) => { const m = label(b).match(says); return m && m[1].toLowerCase().startsWith(p.name.split(/\.{3}|…/)[0].trim().toLowerCase().slice(0, 40)); };
+      const inList = (el) => Boolean(P.cartList) && deepAll(document, P.cartList).some((l) => l.contains(el));
+      const found = buttons(p.card).filter((b) => says.test(label(b)));
+      if (found.length !== 1 || !own(found[0]) || !inList(found[0])) return { ok: false, why: "no-remove", qty: now(), ...about };
+      found[0].click();
+      if (P.confirmRemove) {
+        await watch(() => {
+          const yes = buttons(document).find((b) => re(P.confirmRemove).test(label(b)));
+          if (yes) { yes.click(); return true; }
+          return !find();
+        }, 3000);
+      }
+      await settle((x) => !x);
+      p = find();
+      return { ok: now() === 0, qty: now(), ...about };
+    }
     let again = false;
     for (let n = 0; n < 40 && p && now() !== want; n++) {
       const before = now();

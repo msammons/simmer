@@ -611,6 +611,37 @@ describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be 
     expect(r.result.products.map((p) => [p.id, p.qty, p.unavailable ?? ""])).toEqual([["960001", 1, "This item is out of stock"], ["960090", 2, ""]]);
   });
 
+  it("Remove on an out-of-stock product (Matt, Dec 2): only that row's Remove is pressed, and it's out of the cart", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1, "960090": 2 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    const r = await setQty("960001", 0, "milk", "Lucerne Milk Reduced Fat 2% - 1/2 Gallon", { on: "cart" });
+    expect(r.result).toMatchObject({ ok: true, qty: 0 });
+    expect(world.shop.cart).toEqual({ "960090": 2 });
+    expect(world.shop.presses).toEqual({ "remove 960001": 1 });
+  });
+
+  it("Remove on the cart's only product, out of stock: Safeway's Are you sure answered yes, the cart empty", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    world.shop.suggest = "960090";
+    const r = await setQty("960001", 0, "milk", "Lucerne Milk Reduced Fat 2% - 1/2 Gallon", { on: "cart" });
+    expect(r.result).toMatchObject({ ok: true, qty: 0 });
+    expect(world.shop.cart).toEqual({});
+    expect(world.shop.presses).toEqual({ "remove 960001": 1 });
+  });
+
+  it("an out-of-stock product can't be set to another number: nothing is pressed", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1, "960090": 2 };
+    world.shop.outOfStock = { "960001": "Out of Stock" };
+    const r = await setQty("960001", 2, "milk", "Lucerne Milk Reduced Fat 2% - 1/2 Gallon", { on: "cart" });
+    expect(r.result).toMatchObject({ ok: false, qty: 1 });
+    expect(world.shop.cart).toEqual({ "960001": 1, "960090": 2 });
+    expect(world.shop.presses).toEqual({});
+  });
+
   it("a cart page that never settles says how its rows read, in the job's record (Dec 2)", async () => {
     world.note(null);
     world.shop.cart = { "960001": 1 };

@@ -317,6 +317,17 @@ for (const f of pages) {
       expect(it?.inCart === true && it.unavailable === "Out of Stock" && it.qty >= 1 && !gone.noResults, `${tag} out of stock: read in the cart, with Safeway's words (${it?.unavailable}, ${it?.qty})`);
       const gw = (await run(page, "waitFor", { until: "products", onlyInCart: true, hold, outHold, path: "/erums/cart", away: [...AWAY, here], ms: 3000 }, P)).result;
       expect(gw?.ok === true && !gw.held && gw.page?.signedIn === true, `${tag} out of stock: watching for the cart's products answers at once, signed in`);
+      // Taking it out (Matt, Dec 2, "remove only"): Safeway's own Remove on that row, as read on the real Dev cart page
+      // (a role=button span "Remove" with "unavailable item <name> from cart" for screen readers), pressed once; never
+      // Empty cart, "Yes, remove" unasked, or anything else on the page.
+      await page.evaluate(({ id, name }) => {
+        const words = [...document.querySelectorAll("span")].find((s) => s.textContent.trim() === "Out of Stock" && s.closest(".input-group"));
+        words.insertAdjacentHTML("afterend", `<div><span tabindex="0" role="button" class="remove-button"> Remove <span class="sr-only"> unavailable item ${name.replace(/[<&"]/g, "")} from cart </span></span></div>`);
+        void id;
+      }, { id: one.id, name: it?.name ?? "" });
+      const drop = `(el) => { if (/^remove\\s+unavailable\\s+item/i.test((el.innerText ?? "").trim())) document.querySelectorAll("a[href*='${one.id}']").forEach((a) => a.remove()); }`;
+      const rm = await run(page, "setQty", { id: one.id, qty: 0, wait: 1500, ready: 0, still: 0 }, P, drop);
+      expect(rm.result?.ok === true && rm.clicked.length === 1 && /^remove unavailable item\b/i.test(rm.clicked[0]), `${tag} out of stock: Remove presses only that row's Remove (${rm.clicked.join(" | ")})`);
     }
   } else if (kind === "empty cart") {
     // An empty cart: nothing in it, whatever past purchases it lists with Add (Nov 16), and Safeway saying so.
