@@ -9,6 +9,21 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **Fewer pages getting Safeway ready; Pickup switched in every state with the store known (26.12.2).** Matt, Dec 2:
+  "do i still have to manually select pickup? I also see pages loading multiple times … does it work well from a cold
+  start?" Counted on the stand-in Safeway (`src/helper/pages.test.mjs`, every page 1.2 s; `SHOW_PAGES=1` prints the
+  table): a cold start signed out went from 19 pages and 26 s to 10 and 15 s, Pickup forgotten from 6 and 8 s to 3 and
+  5 s, all set from 2 to 1. A new Safeway tab opens blank, so Safeway's home page no longer loads first (a product job on
+  a blank tab goes there first). Sent home with Safeway's note saying a signed-in customer with Pickup not chosen, the
+  switch is made at once, on the home page Safeway sent the tab to, instead of opening the page a second time first.
+  While the job may still sign in through Google and nothing says signed in, Safeway's sign-in page is asked first (it
+  sends a signed-in tab home), and the job then runs once more, switching at once if sent away; before, a signed-out
+  start switched as a guest, opened the cart twice more, signed in, and switched again. A switch that pressed nothing
+  doesn't reopen the page. Getting ready also switches on a cart page that stays put with no Checkout while the note
+  says Pickup not chosen (Dec 1's case; it stopped "no button to press"). A new tab that a job left blank is used again
+  by the next job, and one switch per job counts the job's run after Google too (review). Costs: the Nov 24 case (signed in, Pickup forgotten, a note that isn't a customer's) takes one page more (the
+  sign-in page). Every step message is still told. Shared with checkout and Pickup switching: the independent review and
+  a test run.
 - **Remove on an out-of-stock product (26.12.1.2).** Matt, Dec 2: "lets add support for out of stock. remove only."
   On Shop, a cart thing Safeway is out of has one control, Remove, which asks first; then it's gone from Shop at once and
   a `setQty` job to 0 (from the cart page) follows. Such a row has no − / +, only Safeway's own Remove, read on the real

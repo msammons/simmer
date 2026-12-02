@@ -121,11 +121,13 @@ export function makeWorld() {
       tabs: {
         query: call(async ({ url }) => (tab && (!url || tab.url.startsWith(url.replace(/\*$/, ""))) ? [{ ...tab }] : [])),
         get: call(async (id) => { if (!tab || id !== tab.id) throw new Error("No tab with id"); return { ...tab }; }),
-        create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; navigate(url); return { ...tab }; }),
+        // A tab opened blank finishes loading about:blank a moment later, after the helper may have sent it on (Chrome
+        // tells that load too: it isn't the page asked for).
+        create: call(async ({ url }) => { world.creates = (world.creates ?? 0) + 1; tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); else setTimeout(() => { for (const l of [...listeners]) l(7, { status: "complete" }, { id: 7, url: "about:blank", status: "complete" }); }, 5); return { ...tab }; }),
         update: call(async (id, { url }) => { navigate(url); return { ...tab }; }),
         onUpdated,
       },
-      windows: { create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; navigate(url); return { tabs: [{ ...tab }] }; }) },
+      windows: { create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
       scripting: {
         // Into the page as it is once it has loaded, a moment after asking; the page moving on meanwhile (Safeway
         // sending the tab elsewhere) loses the answer, as in Chrome.
@@ -143,7 +145,7 @@ export function makeWorld() {
       },
       storage: {
         local: { get: call(async (k) => (local.has(k) ? { [k]: structuredClone(local.get(k)) } : {})), set: call(async (o) => { for (const [k, v] of Object.entries(o)) local.set(k, structuredClone(v)); }) },
-        session: { get: call(async (k) => (session.has(k) ? { [k]: session.get(k) } : {})), remove: call(async (k) => { session.delete(k); }) },
+        session: { get: call(async (k) => (session.has(k) ? { [k]: session.get(k) } : {})), remove: call(async (k) => { session.delete(k); }), set: call(async (o) => { for (const [k, v] of Object.entries(o)) session.set(k, v); }) },
       },
       runtime: { getManifest: () => ({ version: JSON.parse(read("manifest.json")).version }), onStartup: event(), onInstalled: event(), onMessage: event(), sendMessage: call(async () => {}), reload: () => {} },
       sidePanel: { setPanelBehavior: call(async () => {}) },
@@ -171,6 +173,8 @@ export function makeWorld() {
   world.stopHelper = () => { if (world.life) world.life.dead = true; for (const w of [...listeners]) listeners.delete(w); };
   world.open = (url = `${SAFEWAY}/`) => { tab = { id: 7, url: "about:blank", status: "complete" }; navigate(url); };
   world.go = (url) => navigate(url.startsWith("/") ? SAFEWAY + url : url);
+  /** No Safeway tab open (a cold start: Chrome just opened, or the tab closed): the next job opens its own. */
+  world.closeTab = () => { gen++; tab = null; };
   world.tab = () => ({ ...tab });
   world.path = () => new URL(tab.url).pathname;
   world.onSignIn = () => world.path() === "/account/sign-in.html";
@@ -412,7 +416,9 @@ function serve(u) {
   // to Safeway's sign-in service. `shop.google.hidden`: the box shows only after the page's Sign In is pressed.
   if (u.host === OKTA) return oktaPage(shop);
   if (u.host === GOOGLE) return googlePage(shop, u);
-  if (p.startsWith("/bin/")) return { html: "<p>Signing in…</p>", run: (t) => { if (u.searchParams.get("code") === "ok") { shop.signedIn = true; shop.sessionGone = false; shop.cartGone = false; } t.after(200, () => t.go("/")); } };
+  // `shop.forgets` (a cold start, Nov 23–25): signed in again, Safeway has forgotten Pickup, so its note says a signed-in
+  // customer with no choice and the cart still sends the tab home until Pickup is chosen.
+  if (p.startsWith("/bin/")) return { html: "<p>Signing in…</p>", run: (t) => { if (u.searchParams.get("code") === "ok") { shop.signedIn = true; shop.sessionGone = false; shop.cartGone = Boolean(shop.forgets); if (shop.forgets) { current.note({ userType: "C", preference: "" }); if (shop.box) Object.assign(shop.box, { selected: "", mode: "" }); } } t.after(200, () => t.go("/")); } };
   // `signInAtOnce` (live, Nov 25): signed in, Safeway's server answers its sign-in address with its home page.
   if (p === "/account/sign-in.html" && shop.signInAtOnce && shop.signedIn && !shop.sessionGone) return { redirect: "/" };
   if (p === "/account/sign-in.html") return signInPage(shop);
