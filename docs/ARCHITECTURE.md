@@ -255,9 +255,26 @@ passcode by message from its parent, only from a Chrome helper page, never from 
 - **Shipping** a branch: `node scripts/ship.mjs --title "…" --body <file>` (the body ends with the Claude Code line).
   It pushes the branch (never forced), opens its pull request if there's none, waits for the "check" run on the pushed
   commit to appear and pass (stops on a failure), merges it with a merge commit, checks out and pulls main
-  (fast-forward only), waits for Vercel's production deployment of that commit to be Ready, and runs
-  `scripts/release-helper.mjs` when extension-src/'s helper version differs from extension/'s (Prod's loaded copy). Each step prints
-  its time.
+  (fast-forward only; from a worktree it only fetches), waits for Vercel's production deployment of that commit to be Ready, and runs
+  `scripts/release-helper.mjs` when origin/main's helper version differs from extension/'s (Prod's loaded copy; from a worktree, which has
+  no extension/, it says so and leaves it). Each step prints its time.
+- **Promoting Dev to Prod** (Dec 2): `node scripts/ship.mjs --promote`, run from the main checkout (it needs `.vercel/`
+  and `extension/`); `--dry-run` does the checks and prints the pull request it would open, then stops. Dev (the `dev`
+  branch, data prefix `simmer-test`) is where changes land first; Prod (`main`) is the household's. In order:
+  1. It refuses unless origin/dev's checkout fingerprint (`src/lib/checkout-print.json` on dev) is among Dev's passed
+     test runs (`simmer-test:checkout-dry-passed`, read through `vercel env pull --environment=preview --git-branch=dev`
+     with the prefix put in, since Vercel hides it; the file is deleted as it's read). Missing, it says to do a test run
+     in Simmer Dev first. It also stops if dev has nothing of its own since main, or GitHub is set to delete merged branches.
+  2. It opens one pull request with head `dev` and base `main` (or uses the open one, only if its head is the dev that
+     was checked), the body listing dev's commits since main, merges aside.
+  3. It waits for the "check" on that commit, merges with a merge commit of exactly that commit, and never deletes dev.
+  4. It moves dev up to the merge commit (a fast-forward push, never forced), so the two stay level; if dev moved
+     meanwhile it says to merge main into dev by hand. Then it waits for Vercel's production deployment of the merge
+     commit to be Ready.
+  5. It runs `scripts/release-helper.mjs` when the helper's version changed.
+  6. It prints what's left by hand, in the Prod Chrome profile: press reload on Simmer in chrome://extensions (if the
+     helper was released), reload Simmer, check Prod's Shop, and, if the checkout fingerprint changed, do a Prod test
+     run before the next order.
 - After changing `public/icon.svg`: `npm run icons`.
 
 ## Setting up production
