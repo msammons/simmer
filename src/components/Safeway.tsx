@@ -7,7 +7,7 @@ import { useNote } from "@/lib/feedback";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, errorText, type CartLine, type Job, type JobKind, type Pick } from "@/lib/client";
 import { PAGE } from "@/lib/safeway-helper.mjs";
-import { addedFor, askOf, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
+import { addedFor, askOf, withoutPicks, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
 import { stepWords } from "@/lib/steps";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
@@ -256,13 +256,23 @@ export function useSafeway() {
     settle();
   }, [setQty, settle]);
 
+  /**
+   * Remove on a product Safeway is out of (Matt, Dec 2): its row loses the product at once and shows Find; the server
+   * forgets the pick behind it. A cart read already on its way is older than this, so it's dropped.
+   */
+  const forgetPick = useCallback((productId: string, item: string) => {
+    cartAt.current++;
+    setPicks((ps) => withoutPicks(ps, productId, item));
+    api.forgetPick(productId, item).catch((e) => { if (!(e instanceof AuthError) && isAlive(life)) setProblem(errorText(e)); });
+  }, []);
+
   /** The order went through: the cart shows empty at once (the server's answer follows with `refresh`). */
   const forget = useCallback(() => { cartAt.current++; setCart([]); }, []);
 
   /** How many of a product are in the cart, counting a change on its way. */
   const qtyOf = (productId: string, fallback = 0) => pending[productId] ?? cart.find((l) => l.productId === productId)?.qty ?? (removed.current.has(productId) ? 0 : fallback);
 
-  return { cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, setProblem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, linesNow };
+  return { cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, setProblem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, forgetPick, linesNow };
 }
 export type Safeway = ReturnType<typeof useSafeway>;
 

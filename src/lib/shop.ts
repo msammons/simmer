@@ -9,6 +9,16 @@ export type Product = { id: string; name: string; price: string; image: string; 
 /** One list item to find: what to search for first, how many, and its remembered product. */
 export type FindItem = { id: string; item: string; quantity: string; usual: string; picked: { id: string; name: string; image?: string } | null; query: string; want: number };
 
+/**
+ * The picks left once a product Safeway is out of is removed (Matt, Dec 2: "it should automatically reset so i have to
+ * find again"): every item that had that product, and the row's own item, lose their remembered product, so the row
+ * shows Find and nothing puts the product back in the cart.
+ */
+export function withoutPicks<P extends { item: string; id: string }>(picks: P[], productId: string, item = ""): P[] {
+  const k = item ? norm(item) : "";
+  return picks.filter((p) => p.id !== productId && !(k && norm(p.item) === k));
+}
+
 /** The Safeway items Find goes through, in the list's order: unchecked, leaving out the "check you have these" ones. */
 export function findItems(items: Item[], staples: Staple[], picks: Pick[]): FindItem[] {
   return prepare({ items, staples }, picks) as FindItem[];

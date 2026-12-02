@@ -9,6 +9,7 @@ import { change, load, resetTabs, table } from "./store";
 import { norm } from "./words";
 import { cartRows, tiesOf } from "./stock-rows";
 import type { Item } from "./groceries";
+import { withoutPicks } from "./shop";
 
 export type Pick = { item: string; id: string; name: string; image?: string };
 
@@ -37,6 +38,12 @@ export async function savePick(p: Pick): Promise<void> {
     const pick = { item: p.item, id: p.id, name: p.name, updated: new Date().toISOString().slice(0, 10), ...(image && { image }) };
     return at >= 0 ? all.with(at, pick) : [...all, pick];
   });
+}
+
+/** Forgets the picks for a product Safeway is out of, and for the row's item (`withoutPicks`). */
+export async function forgetPicks(productId: string, item = ""): Promise<void> {
+  if (!productId) return;
+  await change(PICKS, (all) => { const left = withoutPicks(all, productId, item); return left.length === all.length ? all : left; });
 }
 
 // ---- the cart
