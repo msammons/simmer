@@ -141,9 +141,11 @@ async function promote({ dryRun }) {
   const title = `Promote Dev to Prod (${new Date().toISOString().slice(0, 10)})`;
   const body = `Dev's commits since main:\n\n${commits}\n\nDev's test run passed for checkout fingerprint ${print}.\n\n${FOOTER}\n`;
   if (dryRun) {
-    const { main, loaded } = helperVersions();
+    // After the merge main's helper is dev's, so compare dev's version with the loaded one.
+    const { loaded } = helperVersions();
+    const dev = parse(tryRun("git", ["show", "origin/dev:extension-src/manifest.json"]))?.version ?? "";
     console.log(`\nWould open "${title}" (dev into main) with:\n\n${body}`);
-    console.log(`The helper would be ${main === loaded ? `unchanged (${loaded})` : `released: ${loaded || "none"} → ${main} after the merge (dev's is ${parse(tryRun("git", ["show", "origin/dev:extension-src/manifest.json"]))?.version})`}.`);
+    console.log(`The helper would be ${dev === loaded ? `unchanged (${loaded})` : `released after the merge: ${loaded || "none"} → ${dev}`}.`);
     console.log("Dry run: stopped before opening the pull request.");
     return;
   }
