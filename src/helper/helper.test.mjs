@@ -881,13 +881,35 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(ms).toBeLessThan(25_000);
   });
 
-  it("the window hidden too (minimized or covered): its window brought forward as well, then Matt's tab put back", async () => {
+  it("the window covered by another Chrome window: its window brought forward, then Matt's tab and his window given back", async () => {
     signedOut();
-    world.windowHidden = true;
+    world.windowHidden = true; world.focusedWindow = 2;
+    world.shop.google = { service: "stall" };
+    expect((await runG("cart")).result.signedIn).toBe(true);
+    expect(world.actives).toEqual([7, 3]);
+    expect(world.focuses).toBe(2);
+    expect(world.focusedWindow).toBe(2);
+  });
+
+  it("the window minimized: shown for Google, then minimized again", async () => {
+    signedOut();
+    world.windowHidden = true; world.minimized = true; world.focusedWindow = null;
     world.shop.google = { service: "stall" };
     expect((await runG("cart")).result.signedIn).toBe(true);
     expect(world.focuses).toBe(1);
-    expect(world.actives).toEqual([7, 3]);
+    expect(world.minimized).toBe(true);
+  });
+
+  it("Matt choosing another window while it signs in: his window keeps the focus", async () => {
+    signedOut();
+    world.windowHidden = true; world.focusedWindow = 2;
+    world.shop.google = { service: 5000 };
+    const p = drive(helper.runJob(withGoogle("cart"), null));
+    while (world.focusedWindow !== 1) await wait(100);
+    world.focusedWindow = 5;
+    expect((await p).value.result.signedIn).toBe(true);
+    expect(world.focusedWindow).toBe(5);
+    expect(world.focuses).toBe(1);
   });
 
   it("the Safeway tab already in front: nothing else brought forward or put back", async () => {

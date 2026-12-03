@@ -57,7 +57,8 @@ Its real host, and the tab in front for Google (helper 26.12.2.3; Dec 3, Matt: "
 albertsons page? ... if so foreground the tab"): Safeway's live settings send sign-in to `ciam.albertsons.com` (the same
 service under Albertsons' name), so that host is read too, under the same rules. Once the tab is on Google, before the
 account press, the helper makes it the tab in front of its window (the window focused only if the page still says it's
-hidden), and after the hop back puts back the tab that was in front, unless Matt moved on himself. No other job, step or
+hidden), and after the hop back puts back the tab that was in front, and a window it focused is minimized again or the
+Chrome window that had the focus gets it back, unless Matt moved on himself (another app that had it isn't given back). No other job, step or
 page brings the tab forward; nothing more is pressed or typed.
 
 Progress (Nov 23, helper 26.11.24, Sam: "some sort of status message saying what the app is doing as it goes"): as it

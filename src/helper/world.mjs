@@ -91,7 +91,7 @@ export function makeWorld() {
   // The Safeway tab's window (Dec 3): Matt's tab in front there (`inFront`, 3; 7 is the Safeway tab), the window hidden
   // or not (`windowHidden`: minimized or covered), and every tab the helper brings to the front (`actives`), every
   // window it focuses (`focuses`). The Safeway tab starts behind, as on Matt's cold starts.
-  Object.assign(world, { inFront: 3, windowHidden: false, actives: [], focuses: 0 });
+  Object.assign(world, { inFront: 3, windowHidden: false, actives: [], focuses: 0, focusedWindow: 1, minimized: false });
   world.front = () => Boolean(tab) && world.inFront === tab.id && !world.windowHidden;
   /** Matt bringing a tab to the front himself. */
   world.activate = (id) => { world.inFront = id; };
@@ -154,7 +154,16 @@ export function makeWorld() {
         }),
         onUpdated,
       },
-      windows: { update: call(async (id, { focused }) => { if (focused) { world.focuses++; world.windowHidden = false; } return {}; }), create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
+      // The Safeway tab's window is 1; `world.focusedWindow` the Chrome window with the focus (2 another, null none: another
+      // app); `world.minimized` whether window 1 is. Focusing 1 shows it; minimizing hides it again.
+      windows: {
+        getLastFocused: call(async () => ({ id: world.focusedWindow ?? 1, focused: world.focusedWindow != null })),
+        get: call(async (id) => ({ id, focused: world.focusedWindow === id, state: id === 1 && world.minimized ? "minimized" : "normal" })),
+        update: call(async (id, { focused, state }) => {
+          if (focused) { world.focuses++; world.focusedWindow = id; if (id === 1) { world.windowHidden = false; world.minimized = false; } else world.windowHidden = true; }
+          if (state === "minimized" && id === 1) { world.minimized = true; world.windowHidden = true; world.focusedWindow = null; }
+          return {};
+        }), create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
       scripting: {
         // Into the page as it is once it has loaded, a moment after asking; the page moving on meanwhile (Safeway
         // sending the tab elsewhere) loses the answer, as in Chrome.

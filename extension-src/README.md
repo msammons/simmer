@@ -16,7 +16,8 @@ order Face ID approved, once, when the page says exactly what was approved.
   a list). The job right after, the tab in front, went through Google in 6.5 s, so (Matt: "foreground the tab") once
   the tab is on Google, before the account press, it's made the tab in front of its window, and its window focused
   only if the page still says it's hidden; after the hop back, whatever came of it, the tab that was in front is put
-  back if the Safeway tab is still the one in front. Step `forward` in the job's record. Never for anything else.
+  back if the Safeway tab is still the one in front; a window it focused is minimized again, or the Chrome window that had
+  the focus gets it back, while it still has it (review). Step `forward` in the job's record. Never for anything else.
 - **Safeway's sign-in service may be read, and is waited on (26.12.2.2).** Matt's two cold starts on Dev, Dec 2: Sam's
   account was pressed on Google, then the tab sat on Safeway's sign-in service ("Albertsons B2C IDP - Sign In") in the
   background past the 30 s wait; the helper had no permission to read that host and said "Google asked for more".

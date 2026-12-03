@@ -513,29 +513,45 @@ async function googleSignIn(tabId, page, email) {
 }
 /**
  * Brings the Safeway tab to the front of its window for signing in (googleSignIn); its window too, only when the page
- * still says it's hidden after that (the window minimized or covered). What to put back: the tab that was in front
- * (`was`, none when the Safeway tab already was), or null when the tab is gone.
+ * still says it's hidden once the switch has reached it (the window minimized or covered; up to 1 s for the page to
+ * hear of it, review Dec 3). What to put back (`was`: the tab that was in front, none when the Safeway tab already was;
+ * `win`: the window focused, the Chrome window that had the focus and whether it was minimized), or null when the tab is gone.
  */
 async function forward(tabId) {
   const t = await chrome.tabs.get(tabId).catch(() => null);
   if (!t) return null;
-  let was = null;
+  let was = null, win = null;
   if (!t.active) {
     const [front] = await chrome.tabs.query({ active: true, windowId: t.windowId }).catch(() => []);
     was = front && front.id !== tabId ? front.id : null;
     await Promise.resolve(chrome.tabs.update(tabId, { active: true })).catch(() => {});
   }
-  const shown = await inTab(tabId, () => document.visibilityState, [], 5000);
-  if (shown === "hidden") await Promise.resolve(chrome.windows.update(t.windowId, { focused: true })).catch(() => {});
+  const shown = await inTab(tabId, () => (document.visibilityState === "visible" ? "visible" : new Promise((done) => {
+    const seen = () => { if (document.visibilityState === "visible") { clearTimeout(late); document.removeEventListener("visibilitychange", seen); done("visible"); } };
+    const late = setTimeout(() => { document.removeEventListener("visibilitychange", seen); done(document.visibilityState); }, 1000);
+    document.addEventListener("visibilitychange", seen);
+  })), [], 5000);
+  if (shown === "hidden") {
+    const [last, mine] = await Promise.all([chrome.windows.getLastFocused().catch(() => null), chrome.windows.get(t.windowId).catch(() => null)]);
+    win = { id: t.windowId, before: last?.focused && last.id !== t.windowId ? last.id : null, minimized: mine?.state === "minimized" };
+    await Promise.resolve(chrome.windows.update(t.windowId, { focused: true })).catch(() => {});
+  }
   step("forward");
-  return { was };
+  return { was, win };
 }
-/** After signing in: the tab that was in front put back, only while the Safeway tab is still the one in front. */
-async function behind(tabId, { was }) {
-  if (was == null) return;
+/**
+ * After signing in: the tab that was in front put back, only while the Safeway tab is still the one in front; a window
+ * focused for it minimized again, or the Chrome window that had the focus given it back, only while it still has the
+ * focus (review, Dec 3). Another app that had the focus isn't Chrome's to give back.
+ */
+async function behind(tabId, { was, win }) {
   const t = await chrome.tabs.get(tabId).catch(() => null);
-  if (!t?.active) return;
-  await Promise.resolve(chrome.tabs.update(was, { active: true })).catch(() => {});
+  if (was != null && t?.active) await Promise.resolve(chrome.tabs.update(was, { active: true })).catch(() => {});
+  if (!win) return;
+  const mine = await chrome.windows.get(win.id).catch(() => null);
+  if (!mine?.focused) return;
+  if (win.minimized) await Promise.resolve(chrome.windows.update(win.id, { state: "minimized" })).catch(() => {});
+  else if (win.before != null) await Promise.resolve(chrome.windows.update(win.before, { focused: true })).catch(() => {});
 }
 /**
  * Waits 30 s for the tab to land where `ok` accepts; landing on Safeway's sign-in service on the way (it runs its own
