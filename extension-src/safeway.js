@@ -6,7 +6,7 @@
 // Checkout (getting ready, test runs, placing) follows docs/CHECKOUT.md step by step; every wait watches the page or
 // Chrome's own events, with one limit (Nov 14, and the last pauses gone Nov 19).
 import { safewayPage } from "./page.js";
-import { googlePage } from "./google.js";
+import { googlePage, servicePage } from "./google.js";
 
 export const SAFEWAY = "https://www.safeway.com";
 const SIGN_IN = `${SAFEWAY}/account/sign-in.html`;
@@ -463,7 +463,8 @@ async function runOne(job, windowId) {
   }
   if (out && looks) { await go(tabId, SIGN_IN); await store.set("parked", again ? "looked" : "fresh"); }
   // Why Google didn't sign in, for Simmer's record (the phone says "Signed out", as before).
-  if (google && out) return r.ok ? { ...r, result: { ...r.result, google: google.why || "still signed out" } } : { ...r, why: `google: ${google.why || "still signed out"}` };
+  // What Safeway's sign-in service showed when the tab sat on it (Dec 2), kept beside it.
+  if (google && out) return r.ok ? { ...r, result: { ...r.result, google: google.why || "still signed out", ...(google.service && { service: google.service }) } } : { ...r, why: `google: ${google.why || "still signed out"}${google.service ? `; ${google.service}` : ""}` };
   return r;
 }
 
@@ -473,6 +474,10 @@ async function runOne(job, windowId) {
  * and on to Google (no window opens: Safeway sets the address). On Google, the one listed account whose address is
  * `email` (google.js); Google then sends the tab back to Safeway. Nothing is typed or kept. Google asking for anything
  * more, or no single account matching: { ok: false, why }, and the tab goes back to Safeway's sign-in page as before.
+ * The tab sitting on Safeway's sign-in service (`G.service`) at the end of a wait (Dec 2, Matt's cold starts on Dev: after
+ * the account press, in the background, past 30 s, read then as "Google asked for more"): that page is waited on
+ * `G.serviceWait` more, and still there, { ok: false, why: "sign-in service didn't finish", service } with what it
+ * shows (google.js servicePage, read only). The tab is never brought forward.
  */
 async function googleSignIn(tabId, page, email) {
   const G = page.google;
@@ -485,16 +490,52 @@ async function googleSignIn(tabId, page, email) {
   const s = await inTab(tabId, safewayPage, ["googleStart", { ms: 15000 }, page], 25_000);
   // No answer can be the page leaving under the script (Safeway sends a signed-in tab home): judged by where it lands.
   if (s && !s.pressed) return { ok: false, why: s.why ?? "no Google button" };
-  let url = await arrive(tabId, (u) => at(u, G.host) || home(u), 30_000);
-  if (!url) return { ok: false, why: "Google didn't open" };
+  let url = await hop(tabId, G, (u) => at(u, G.host) || home(u));
+  if (!url) return (await stalled(tabId, G)) ?? { ok: false, why: "Google didn't open" };
   if (!at(url, G.host)) return { ok: true, why: "" };
   step("google");
   const c = await inTab(tabId, googlePage, ["choose", { email, ms: 10000, G }], 25_000);
   if (!c?.pressed) return { ok: false, why: c?.why ?? "Google's page didn't load" };
-  url = await arrive(tabId, home, 30_000);
+  url = await hop(tabId, G, home);
   if (url) return { ok: true, why: "" };
+  const held = await stalled(tabId, G);
+  if (held) return held;
   const w = await inTab(tabId, googlePage, ["why", { G }], 10_000);
   return { ok: false, why: w?.why || "Google asked for more" };
+}
+/**
+ * Waits 30 s for the tab to land where `ok` accepts; landing on Safeway's sign-in service on the way (it runs its own
+ * script before sending the tab on), `G.serviceWait` longer than that. The address landed on, or null.
+ */
+async function hop(tabId, G, ok) {
+  const service = (u) => { try { return Boolean(G.service) && new URL(u).host === G.service; } catch { return false; } };
+  const t0 = Date.now();
+  const url = await arrive(tabId, (u) => ok(u) || service(u), 30_000);
+  if (!url || !service(url) || ok(url)) return url;
+  step("service");
+  // In pieces of 20 s at most, each starting with a look at the tab: Chrome stops a helper that has asked it nothing for
+  // about 30 s, and a page sitting still tells it nothing (review, Dec 2).
+  const end = t0 + 30_000 + (Number(G.serviceWait) || 30_000);
+  for (let left = end - Date.now(); left > 0; left = end - Date.now()) {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t) return null;
+    const got = await arrive(tabId, ok, Math.min(20_000, left));
+    if (got) return got;
+  }
+  return null;
+}
+/** The tab still on Safeway's sign-in service: why, with what the page shows (read only); else null. */
+async function stalled(tabId, G) {
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  try { if (!G.service || new URL(t?.url ?? "").host !== G.service) return null; } catch { return null; }
+  const r = await inTab(tabId, servicePage, ["read", { G }], 10_000);
+  return { ok: false, why: "sign-in service didn't finish", service: serviceSeen(r?.seen) };
+}
+/** What Safeway's sign-in service showed, in one line for the job's record. */
+function serviceSeen(s) {
+  if (!s || typeof s !== "object") return "no answer from the page";
+  const list = (a) => (Array.isArray(a) && a.length ? a.join(" | ") : "-");
+  return `title "${s.title}"; path ${s.path}; tab ${s.shown}${s.focus ? ", focused" : ""}; heads ${list(s.heads)}; buttons ${list(s.buttons)}; fields ${s.fields}${s.password ? ", password" : ""}; words "${s.words}"`.slice(0, 400);
 }
 /** Runs `func` in the tab with `args`, never longer than `limit`; no answer is null. */
 async function inTab(tabId, func, args, limit) {

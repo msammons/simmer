@@ -103,9 +103,16 @@ export const PAGE = {
   // an account" list (saved Nov 24, safeway/google chooser.html) has one link per account, its address in
   // `data-identifier`. Anything else Google shows (a password, a code, a check that it's a person, a consent screen) is
   // a stop. `returnPath`: where the sign-in service sends the tab back to Safeway before Safeway's own page.
+  // `service`: Safeway's sign-in service, the hop before and after Google (Safeway's own page code names it as its sign-in
+  // issuer; its page's title says "Albertsons B2C IDP - Sign In"). The helper may read it (extension-src/manifest.json),
+  // never press on it. Dec 2, Matt's cold starts on Dev: after Sam's account was pressed, the tab sat on it, in the
+  // background, past the 30 s wait, and the record said "Google asked for more". Now the tab landing there is waited on
+  // `serviceWait` more, and still there, what it shows is kept in the job's record (`service`).
   google: {
     signInPath: "/account/sign-in.html",
     returnPath: "/bin/",
+    service: "albertsons.okta.com",
+    serviceWait: 30000,
     button: "^(?:(?:sign in|continue) with google\\s*)+$",
     openAfter: 3000,
     host: "accounts.google.com",

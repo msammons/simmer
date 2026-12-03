@@ -9,6 +9,14 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **Safeway's sign-in service may be read, and is waited on (26.12.2.2).** Matt's two cold starts on Dev, Dec 2: Sam's
+  account was pressed on Google, then the tab sat on Safeway's sign-in service ("Albertsons B2C IDP - Sign In") in the
+  background past the 30 s wait; the helper had no permission to read that host and said "Google asked for more".
+  Matt chose the fix: a host permission for that one host, `albertsons.okta.com` (`PAGE.google.service`), read only,
+  never pressed or typed on, the tab never brought forward. The tab landing there now gets 30 s more; still there,
+  the job is signed out with "sign-in service didn't finish" and what the page shows (`service`: title, path, whether
+  the tab is shown, headings, buttons, field count, first words, addresses blanked). A new host permission changes the
+  checkout fingerprint, so this needs a test run.
 - **A sign-in Safeway does by itself is read in the same job (26.12.2.1).** Matt's cold start on Dev, Dec 2: the cart
   page showed Sign In for the whole hold, then Safeway's sign-in page signed him in by itself and sent the tab home
   (its sign-in service still knew him; Google wasn't used). 26.12.2 read the page again only after a Pickup switch it
