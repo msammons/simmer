@@ -46,6 +46,13 @@ want the email to be set in settings"; never saved there, the address in Vercel,
 anything more (a password, a code, anything typed, a consent screen, a check that it's a person) or that account not
 listed exactly once: nothing pressed there, and the tab waits on Safeway's sign-in page as before ("Signed out"). Never
 in getting ready, test runs or placing: those stop "signed out" as before. Version 1 signs in as Sam only.
+Safeway's sign-in service (helper 26.12.2.2; Dec 2, Matt chose this fix): `albertsons.okta.com`, the hop before and after
+Google, whose page says "Albertsons B2C IDP - Sign In". The helper may read that host (a new host permission, nothing
+else), never press or type on it, and never brings the tab forward. On Matt's two cold starts on Dev the tab sat there
+in the background after the account press past the 30 s wait, and the record said "Google asked for more". Now the tab
+landing there gets 30 s more; still there, the job is signed out with why "sign-in service didn't finish" and what the
+page shows (title, path without its query, whether the tab is shown, headings, button words, how many fields, its first
+words, addresses blanked) kept in the record as `service`.
 
 Progress (Nov 23, helper 26.11.24, Sam: "some sort of status message saying what the app is doing as it goes"): as it
 works a checkout job the helper tells Simmer which step it's at (a short key and its time: the cart, Checkout, the

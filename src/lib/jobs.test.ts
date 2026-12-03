@@ -106,6 +106,9 @@ describe("jobs for the Safeway helper", () => {
     expect(await seen()).toEqual([true, false]);
     j = await finish("search", { products: [], signedIn: false, google: "not the sign-in page" });
     expect(j?.result).toMatchObject({ noPickup: true });
+    // Why Google didn't sign in, and what Safeway's sign-in service showed, kept on a search too (Dec 2).
+    j = await finish("search", { products: [], signedIn: false, google: "sign-in service didn't finish", service: 'title "Sign In"' });
+    expect(j?.result).toMatchObject({ signedIn: false, google: "sign-in service didn't finish", service: 'title "Sign In"' });
     await finish("cart", { products: [], signedIn: false });
     j = await finish("setQty", { error: "signed-out", why: "google: not the sign-in page" }, false);
     expect(j?.result).toEqual({ error: "no-pickup" });

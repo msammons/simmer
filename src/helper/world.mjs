@@ -57,6 +57,16 @@ const copies = new Map();
 /** The page's own clock (`performance.now()` in the page): ms since its load began, on the test's clock. */
 let pageStart = 0;
 const pagePerformance = { now: () => Date.now() - pageStart };
+/** Whether the helper's manifest lets it into a page at `url` (its host_permissions, as Chrome matches them). */
+const allowed = (url) => {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  return JSON.parse(read("manifest.json")).host_permissions.some((p) => {
+    const m = /^(https?):\/\/([^/]+)\//.exec(p);
+    if (!m || `${m[1]}:` !== u.protocol) return false;
+    return m[2].startsWith("*.") ? u.host.endsWith(m[2].slice(1)) : u.host === m[2];
+  });
+};
 const copied = (func) => { const s = func.toString(); if (!copies.has(s)) copies.set(s, new Function("performance", `"use strict"; return (${s});`)(pagePerformance)); return copies.get(s); };
 
 /**
@@ -124,15 +134,18 @@ export function makeWorld() {
         // A tab opened blank finishes loading about:blank a moment later, after the helper may have sent it on (Chrome
         // tells that load too: it isn't the page asked for).
         create: call(async ({ url }) => { world.creates = (world.creates ?? 0) + 1; tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); else setTimeout(() => { for (const l of [...listeners]) l(7, { status: "complete" }, { id: 7, url: "about:blank", status: "complete" }); }, 5); return { ...tab }; }),
-        update: call(async (id, { url }) => { navigate(url); return { ...tab }; }),
+        // Brought forward (`active`), the page knows it's in front (`shop.front`); without an address, nothing loads.
+        update: call(async (id, { url, active }) => { if (active) shop.front = true; if (url) navigate(url); return { ...tab }; }),
         onUpdated,
       },
-      windows: { create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
+      windows: { update: call(async (id, { focused }) => { if (focused) shop.front = true; return {}; }), create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
       scripting: {
         // Into the page as it is once it has loaded, a moment after asking; the page moving on meanwhile (Safeway
         // sending the tab elsewhere) loses the answer, as in Chrome.
         executeScript: call(async ({ func, args = [] }) => {
           await when(() => tab.status === "complete");
+          // Chrome lets the helper into a page only on a host its manifest lists (Dec 2: Safeway's sign-in service wasn't).
+          if (!allowed(tab.url)) throw new Error("Cannot access contents of the page. Extension manifest must request permission to access the respective host.");
           const g = gen;
           await new Promise((r) => setTimeout(r, world.inject));
           if (g !== gen) throw new Error("The frame was removed.");
@@ -415,7 +428,7 @@ function serve(u) {
   // Signed in, Safeway's sign-in page sends the tab on to its home page by itself (seen Nov 23).
   // Signed out, its box: an address field and "Sign in with Google" (saved real page, Nov 24), which sets the tab's address
   // to Safeway's sign-in service. `shop.google.hidden`: the box shows only after the page's Sign In is pressed.
-  if (u.host === OKTA) return oktaPage(shop);
+  if (u.host === OKTA) return oktaPage(shop, u);
   if (u.host === GOOGLE) return googlePage(shop, u);
   // `shop.forgets` (a cold start, Nov 23–25): signed in again, Safeway has forgotten Pickup, so its note says a signed-in
   // customer with no choice and the cart still sends the tab home until Pickup is chosen.
@@ -453,7 +466,24 @@ function signInPage(shop) {
     },
   };
 }
-const oktaPage = (shop) => ({ html: "<p>Redirecting…</p>", run: (t) => t.after(200, () => t.go(shop.google?.straight ? `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok` : `https://${GOOGLE}/v3/signin/accountchooser?flowName=GlifWebSignIn`)) });
+/**
+ * Safeway's sign-in service: on the way to Google, a hop. On the way back (`shop.google.service`, Dec 2, Matt's cold
+ * starts on Dev), its own sign-in page ("Albertsons B2C IDP - Sign In") before Safeway: "stall", it goes on only once
+ * the tab is in front (`shop.front`), which the helper never does; a number, it goes on after that many ms.
+ */
+function oktaPage(shop, u) {
+  if (!u.pathname.endsWith("/callback")) return { html: "<p>Redirecting…</p>", run: (t) => t.after(200, () => t.go(shop.google?.straight ? `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok` : `https://${GOOGLE}/v3/signin/accountchooser?flowName=GlifWebSignIn`)) };
+  const how = shop.google?.service;
+  return {
+    html: '<title>Albertsons B2C IDP - Sign In</title><main><h1>Signing in</h1><div class="spinner" aria-label="Loading"></div><p>Signed in as sam@example.com</p><p>Code sent to (555) 010-4477</p></main>',
+    run: (t) => {
+      doc.title = "Albertsons B2C IDP - Sign In";
+      const on = () => t.go(`${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok`);
+      if (typeof how === "number") t.after(how, on);
+      else t.every(500, () => { if (shop.front) on(); });
+    },
+  };
+}
 function googlePage(shop, u) {
   const g = shop.google ?? {};
   const ask = u.pathname.includes("/challenge/") ? "password" : g.ask;
@@ -468,7 +498,7 @@ function googlePage(shop, u) {
       for (const el of doc.querySelectorAll("[data-identifier]")) el.addEventListener("click", () => {
         const a = el.getAttribute("data-identifier");
         press(shop, `google ${a}`);
-        t.after(300, () => t.go(a === (g.signedIn ?? SAM) ? `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok` : `https://${GOOGLE}/v3/signin/challenge/pwd`));
+        t.after(300, () => t.go(a !== (g.signedIn ?? SAM) ? `https://${GOOGLE}/v3/signin/challenge/pwd` : g.service !== undefined ? `https://${OKTA}/oauth2/v1/authorize/callback?state=s&code=c` : `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok`));
       });
     },
   };

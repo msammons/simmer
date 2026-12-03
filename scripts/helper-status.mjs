@@ -31,6 +31,8 @@ export function resultOf(j) {
   if (r.signedIn === false) bits.push("signed out");
   if (r.signedIn === true) bits.push("signed in");
   if (r.noPickup) bits.push("no Pickup");
+  if (r.google) bits.push(`google "${short(r.google, 40)}"`);
+  if (r.service) bits.push(`service ${short(r.service, 120)}`);
   if (Array.isArray(r.products)) bits.push(`${r.products.length} products`);
   if (typeof r.qty === "number" && j.kind === "setQty") bits.push(`now ${r.qty}`);
   if (r.ok === false && !r.error) bits.push("not ok");

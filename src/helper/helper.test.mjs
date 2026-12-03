@@ -4,6 +4,8 @@
 // browser can show (Chrome's own events, the panel, Simmer's screens) is in scripts/extension-test.mjs; whether Safeway's
 // real pages still read right is scripts/real-pages-test.mjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { BREAD, makeWorld, OTHER_STREET, OUR_STREET, PAGE, ROBIN, SAFEWAY, SAM, SETTINGS, WINDOW } from "./world.mjs";
 import { resetKv } from "../lib/kv";
 import { finishJob, jobStatus, queueJob, resetJobs, takeJob } from "../lib/jobs";
@@ -799,6 +801,60 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(told).toEqual(["cart", "wait", "signin", "cart", "wait"]);
     expect(world.onSignIn()).toBe(false);
     expect(world.local.get("parked")).toBeFalsy();
+  });
+
+  // Dec 2, Matt's cold starts on Dev (16:55 and 16:56 UTC): Sam's account pressed on Google, then the tab sat on Safeway's
+  // sign-in service ("Albertsons B2C IDP - Sign In") in the background past the 30 s wait; the helper couldn't read that
+  // host and said "Google asked for more".
+  it("the tab sits on Safeway's sign-in service after Google, in the background: waited on, then said as that, with what it shows", async () => {
+    signedOut();
+    world.shop.google = { service: "stall" };
+    const told = [];
+    world.simmer = async (op, b) => { if (op === "step") told.push(b.step); return { ok: true }; };
+    const { value: r, ms } = await drive(helper.runJob(withGoogle("cart"), null));
+    expect(r.result).toMatchObject({ signedIn: false, google: "sign-in service didn't finish" });
+    expect(r.result.service).toContain('title "Albertsons B2C IDP - Sign In"');
+    expect(r.result.service).toContain("path /oauth2/v1/authorize/callback;");
+    expect(r.result.service).toContain("heads Signing in");
+    expect(r.result.service).toContain("(address)");
+    expect(r.result.service).not.toContain("sam@example.com");
+    expect(r.result.service).not.toContain("code=");
+    expect(r.result.service).not.toContain("555");
+    // Nothing pressed on the sign-in service; never brought forward; waited 30 s and 30 s more on that page.
+    expect(presses()).toEqual({ "google button": 1, [`google ${SAM}`]: 1 });
+    expect(world.shop.front).toBeUndefined();
+    // (the sign-in service is a hop on the way to Google too)
+    expect(told).toEqual(["cart", "wait", "signin", "service", "google", "service"]);
+    expect(ms).toBeGreaterThan(60_000);
+    expect(ms).toBeLessThan(90_000);
+    // Parked on Safeway's sign-in page, as for any sign-in that didn't take.
+    expect(world.onSignIn()).toBe(true);
+  });
+
+  it("Safeway's sign-in service slow in the background (50 s after Google): waited on, signed in, the cart read", async () => {
+    signedOut();
+    world.shop.cart = { "960001": 1 };
+    world.shop.google = { service: 50_000 };
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: true });
+    expect(r.result.google).toBeUndefined();
+    expect(ids_(r)).toEqual(["960001"]);
+    expect(presses()).toEqual({ "google button": 1, [`google ${SAM}`]: 1 });
+  });
+
+  it("an Add whose sign-in stalls on the sign-in service: signed out, with what the page showed in why", async () => {
+    signedOut();
+    world.shop.google = { service: "stall" };
+    const r = await runG("setQty", { productId: "960050", qty: 1, query: "bread", name: BREAD });
+    expect(r).toMatchObject({ ok: false, error: "signed-out" });
+    expect(r.why).toMatch(/^google: sign-in service didn't finish; title "Albertsons B2C IDP - Sign In"/);
+    expect(world.shop.cart["960050"]).toBeUndefined();
+  });
+
+  it("the helper's manifest lets it read Safeway's sign-in service, and only that host is added", () => {
+    const hosts = JSON.parse(readFileSync(path.resolve("extension-src/manifest.json"), "utf8")).host_permissions;
+    expect(hosts).toEqual(["https://www.safeway.com/*", "https://accounts.google.com/*", `https://${PAGE.google.service}/*`, "https://*.vercel.app/*"]);
+    expect(PAGE.google.service).toBe("albertsons.okta.com");
   });
 
   it("Safeway's box not showing: its one Sign In first, then Google", async () => {

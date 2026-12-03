@@ -29,8 +29,8 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const { PAGE, SETTINGS } = await import("../src/lib/safeway-helper.mjs");
 // page.js as the helper runs it, without its `export` (it's a function Chrome copies into the page).
 const PAGE_JS = readFileSync(path.resolve("extension-src/page.js"), "utf8").replace(/^export async function safewayPage/m, "async function safewayPage");
-// google.js likewise (Google's sign-in page; Sam, Nov 24).
-const GOOGLE_JS = readFileSync(path.resolve("extension-src/google.js"), "utf8").replace(/^export async function googlePage/m, "async function googlePage");
+// google.js likewise (Google's sign-in page; Sam, Nov 24), every function in it (Safeway's sign-in service's reader, Dec 2).
+const GOOGLE_JS = readFileSync(path.resolve("extension-src/google.js"), "utf8").replace(/^export async function /gm, "async function ");
 // The cart page is read with the search page's details and these over them, as safeway.js does (`cartPage`).
 const CART = { ...PAGE, ...(PAGE.cartItems ?? {}), noResults: PAGE.emptyCart || PAGE.noResults, onlyInCart: true };
 
