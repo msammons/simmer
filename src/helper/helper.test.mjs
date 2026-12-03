@@ -4,6 +4,8 @@
 // browser can show (Chrome's own events, the panel, Simmer's screens) is in scripts/extension-test.mjs; whether Safeway's
 // real pages still read right is scripts/real-pages-test.mjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { BREAD, makeWorld, OTHER_STREET, OUR_STREET, PAGE, ROBIN, SAFEWAY, SAM, SETTINGS, WINDOW } from "./world.mjs";
 import { resetKv } from "../lib/kv";
 import { finishJob, jobStatus, queueJob, resetJobs, takeJob } from "../lib/jobs";
@@ -444,7 +446,9 @@ describe("signed in, set to In Store (live, Nov 25)", () => {
     const { value } = await drive(helper.runJob(j, null));
     expect(value.result).toMatchObject({ signedIn: false, products: [], pickup: "no box button", google: "not the sign-in page" });
     expect(world.shop.presses).toEqual({});
-    expect(stepsOf(j.id)).toEqual(["cart", "wait", "cart", "wait", "pickup", "signin"]);
+    // Dec 2: Safeway's sign-in page first (it sends a signed-in tab home), then the cart once more and the switch, which
+    // pressed nothing, so the cart isn't opened again for it.
+    expect(stepsOf(j.id)).toEqual(["cart", "wait", "signin", "cart", "wait", "pickup"]);
   });
 });
 
@@ -779,6 +783,174 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     const r = await runG("cart");
     expect(r.result.signedIn).toBe(true);
     expect(ids_(r)).toEqual(["960001"]);
+  });
+
+  it("the cart shows Sign In, then Safeway's sign-in page signs in by itself and goes home (Dec 2 cold start): reads the cart once more, signed in", async () => {
+    world.shop.signedIn = false; world.shop.quietSignIn = true;
+    world.shop.cart = { "960001": 2, "960050": 1 };
+    world.shop.google = {};
+    const told = [];
+    world.simmer = async (op, b) => { if (op === "step") told.push(b.step); return { ok: true }; };
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: true });
+    expect(r.result.google).toBeUndefined();
+    expect(r.result.noPickup).toBeUndefined();
+    expect(ids_(r).sort()).toEqual(["960001", "960050"]);
+    // Nothing pressed: no Google, no Pickup switch; and the tab isn't left on the sign-in page.
+    expect(presses()).toEqual({});
+    expect(told).toEqual(["cart", "wait", "signin", "cart", "wait"]);
+    expect(world.onSignIn()).toBe(false);
+    expect(world.local.get("parked")).toBeFalsy();
+  });
+
+  // Dec 2, Matt's cold starts on Dev (16:55 and 16:56 UTC): Sam's account pressed on Google, then the tab sat on Safeway's
+  // sign-in service ("Albertsons B2C IDP - Sign In") in the background past the 30 s wait; the helper couldn't read that
+  // host and said "Google asked for more".
+  it("the tab sits on Safeway's sign-in service after Google, even in front: waited on, then said as that, with what it shows", async () => {
+    signedOut();
+    world.shop.google = { service: "never" };
+    const told = [];
+    world.simmer = async (op, b) => { if (op === "step") told.push(b.step); return { ok: true }; };
+    const { value: r, ms } = await drive(helper.runJob(withGoogle("cart"), null));
+    expect(r.result).toMatchObject({ signedIn: false, google: "sign-in service didn't finish" });
+    expect(r.result.service).toContain('title "Albertsons B2C IDP - Sign In"');
+    expect(r.result.service).toContain("path /oauth2/v1/authorize/callback;");
+    expect(r.result.service).toContain("heads Signing in");
+    expect(r.result.service).toContain("(address)");
+    expect(r.result.service).not.toContain("sam@example.com");
+    expect(r.result.service).not.toContain("code=");
+    expect(r.result.service).not.toContain("555");
+    // Shown while it sat there (brought to the front for Google), and Matt's tab put back after.
+    expect(r.result.service).toContain("tab visible");
+    expect(world.actives).toEqual([7, 3]);
+    // Nothing pressed on the sign-in service; waited 30 s and 30 s more on that page.
+    expect(presses()).toEqual({ "google button": 1, [`google ${SAM}`]: 1 });
+    // (the sign-in service is a hop on the way to Google too)
+    expect(told).toEqual(["cart", "wait", "signin", "service", "google", "forward", "service"]);
+    expect(ms).toBeGreaterThan(60_000);
+    expect(ms).toBeLessThan(90_000);
+    // Parked on Safeway's sign-in page, as for any sign-in that didn't take.
+    expect(world.onSignIn()).toBe(true);
+  });
+
+  it("Safeway's sign-in service slow in the background (50 s after Google): waited on, signed in, the cart read", async () => {
+    signedOut();
+    world.shop.cart = { "960001": 1 };
+    world.shop.google = { service: 50_000 };
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: true });
+    expect(r.result.google).toBeUndefined();
+    expect(ids_(r)).toEqual(["960001"]);
+    expect(presses()).toEqual({ "google button": 1, [`google ${SAM}`]: 1 });
+  });
+
+  it("an Add whose sign-in stalls on the sign-in service: signed out, with what the page showed in why", async () => {
+    signedOut();
+    world.shop.google = { service: "never" };
+    const r = await runG("setQty", { productId: "960050", qty: 1, query: "bread", name: BREAD });
+    expect(r).toMatchObject({ ok: false, error: "signed-out" });
+    expect(r.why).toMatch(/^google: sign-in service didn't finish; title "Albertsons B2C IDP - Sign In"/);
+    expect(world.shop.cart["960050"]).toBeUndefined();
+  });
+
+  it("the helper's manifest lets it read Safeway's sign-in service at both its hosts, and only those are added", () => {
+    const hosts = JSON.parse(readFileSync(path.resolve("extension-src/manifest.json"), "utf8")).host_permissions;
+    expect(PAGE.google.service).toEqual(["ciam.albertsons.com", "albertsons.okta.com"]);
+    expect(hosts).toEqual(["https://www.safeway.com/*", "https://accounts.google.com/*", ...PAGE.google.service.map((h) => `https://${h}/*`), "https://*.vercel.app/*"]);
+  });
+
+  // Dec 3, Matt's cold start on 26.12.2.2 with the Safeway tab behind: steps cart, wait, signin, google, then 31 s and
+  // "Google asked for more" (no "service" step: the tab was on ciam.albertsons.com, which it couldn't read or tell apart);
+  // the job right after went cart → google → cart in 6.5 s. Matt: "if so foreground the tab".
+  it("the sign-in service going on only once it's shown, the Safeway tab behind: brought to the front for Google, signed in, Matt's tab put back", async () => {
+    signedOut();
+    world.shop.cart = { "960001": 1 };
+    world.shop.google = { service: "stall" };
+    const told = [];
+    world.simmer = async (op, b) => { if (op === "step") told.push(b.step); return { ok: true }; };
+    const { value: r, ms } = await drive(helper.runJob(withGoogle("cart"), null));
+    expect(r.result).toMatchObject({ signedIn: true });
+    expect(r.result.google).toBeUndefined();
+    expect(ids_(r)).toEqual(["960001"]);
+    expect(presses()).toEqual({ "google button": 1, [`google ${SAM}`]: 1 });
+    // In front once, for Google; Matt's tab back after; the window left alone (it wasn't hidden).
+    expect(world.actives).toEqual([7, 3]);
+    expect(world.focuses).toBe(0);
+    expect(world.inFront).toBe(3);
+    expect(told).toEqual(["cart", "wait", "signin", "service", "google", "forward", "service", "cart", "wait"]);
+    expect(ms).toBeLessThan(25_000);
+  });
+
+  it("the window covered by another Chrome window: its window brought forward, then Matt's tab and his window given back", async () => {
+    signedOut();
+    world.windowHidden = true; world.focusedWindow = 2;
+    world.shop.google = { service: "stall" };
+    expect((await runG("cart")).result.signedIn).toBe(true);
+    expect(world.actives).toEqual([7, 3]);
+    expect(world.focuses).toBe(2);
+    expect(world.focusedWindow).toBe(2);
+  });
+
+  it("the window minimized: shown for Google, then minimized again", async () => {
+    signedOut();
+    world.windowHidden = true; world.minimized = true; world.focusedWindow = null;
+    world.shop.google = { service: "stall" };
+    expect((await runG("cart")).result.signedIn).toBe(true);
+    expect(world.focuses).toBe(1);
+    expect(world.minimized).toBe(true);
+  });
+
+  it("Matt choosing another window while it signs in: his window keeps the focus", async () => {
+    signedOut();
+    world.windowHidden = true; world.focusedWindow = 2;
+    world.shop.google = { service: 5000 };
+    const p = drive(helper.runJob(withGoogle("cart"), null));
+    while (world.focusedWindow !== 1) await wait(100);
+    world.focusedWindow = 5;
+    expect((await p).value.result.signedIn).toBe(true);
+    expect(world.focusedWindow).toBe(5);
+    expect(world.focuses).toBe(1);
+  });
+
+  it("the Safeway tab already in front: nothing else brought forward or put back", async () => {
+    signedOut();
+    world.activate(7);
+    world.shop.google = { service: "stall" };
+    expect((await runG("cart")).result.signedIn).toBe(true);
+    expect(world.actives).toEqual([]);
+    expect(world.focuses).toBe(0);
+  });
+
+  it("Matt going to another tab while it signs in: his choice stays, nothing put back", async () => {
+    signedOut();
+    world.shop.google = { service: 5000 };
+    const p = drive(helper.runJob(withGoogle("cart"), null));
+    while (world.inFront !== 7) await wait(100);
+    world.activate(4);
+    expect((await p).value.result.signedIn).toBe(true);
+    expect(world.actives).toEqual([7]);
+    expect(world.inFront).toBe(4);
+  });
+
+  it("Google asking for a password after the press: nothing typed, Matt's tab still put back", async () => {
+    signedOut();
+    world.shop.google = { signedIn: "nobody@example.com" };
+    expect((await runG("cart")).result.google).toBe("password");
+    expect(world.actives).toEqual([7, 3]);
+  });
+
+  it("never brought forward for anything but Google: signed-in reads and Adds, a sign-in page that signs in by itself, Google sending straight back", async () => {
+    world.shop.cart = { "960001": 1 };
+    await runG("cart");
+    await runG("search", { query: "milk" });
+    await runG("setQty", { productId: "960050", qty: 1, query: "bread", name: BREAD });
+    world.shop.signedIn = false; world.shop.quietSignIn = true;
+    expect((await runG("cart")).result.signedIn).toBe(true);
+    signedOut();
+    world.shop.google = { straight: true };
+    expect((await runG("cart")).result.signedIn).toBe(true);
+    expect(world.actives).toEqual([]);
+    expect(world.focuses).toBe(0);
   });
 
   it("Safeway's box not showing: its one Sign In first, then Google", async () => {

@@ -106,6 +106,9 @@ describe("jobs for the Safeway helper", () => {
     expect(await seen()).toEqual([true, false]);
     j = await finish("search", { products: [], signedIn: false, google: "not the sign-in page" });
     expect(j?.result).toMatchObject({ noPickup: true });
+    // Why Google didn't sign in, and what Safeway's sign-in service showed, kept on a search too (Dec 2).
+    j = await finish("search", { products: [], signedIn: false, google: "sign-in service didn't finish", service: 'title "Sign In"' });
+    expect(j?.result).toMatchObject({ signedIn: false, google: "sign-in service didn't finish", service: 'title "Sign In"' });
     await finish("cart", { products: [], signedIn: false });
     j = await finish("setQty", { error: "signed-out", why: "google: not the sign-in page" }, false);
     expect(j?.result).toEqual({ error: "no-pickup" });
@@ -354,6 +357,18 @@ describe("showing Safeway's cart", () => {
     await finishJob(a.id, true, { products: [{ id: "960001", name: milk.name, inCart: true, qty: 1 }], signedIn: true });
     // The cart page decides: milk takes its quantity and bread, no longer there, goes.
     expect((await loadCart()).map((l) => [l.productId, l.qty, l.item])).toEqual([["960001", 1, "milk"]]);
+  });
+  it("one being read is enough too: a page reloaded mid-read follows that read, and the next look after it reads again (Dec 2)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const a = await queueJob("cart", {});
+      await takeJob("26.12.2", true);
+      // The phone reloads into a newer version and its new page looks again, 1.3 s later.
+      vi.setSystemTime(Date.now() + 1300);
+      expect((await queueJob("cart", {})).id).toBe(a.id);
+      await finishJob(a.id, true, { products: [], signedIn: true });
+      expect((await queueJob("cart", {})).id).not.toBe(a.id);
+    } finally { vi.useRealTimers(); }
   });
   it("brings in what was added on Safeway, keeps item links, and an empty read changes nothing", async () => {
     await setCartLine({ ...milk, qty: 2 });

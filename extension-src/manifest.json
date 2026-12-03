@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Simmer",
-  "version": "26.12.1.2",
+  "version": "26.12.2.3",
   "description": "Finds groceries and fills your Safeway cart for Simmer.",
   "permissions": [
     "sidePanel",
@@ -13,6 +13,8 @@
   "host_permissions": [
     "https://www.safeway.com/*",
     "https://accounts.google.com/*",
+    "https://ciam.albertsons.com/*",
+    "https://albertsons.okta.com/*",
     "https://*.vercel.app/*"
   ],
   "background": {

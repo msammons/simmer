@@ -28,6 +28,14 @@ held) is judged by Safeway's session note the same way (helper 26.12.1, Dec 1: a
 did that three times and read "didn't load"): a signed-in customer with Pickup not chosen gets the same one switch, by
 the same three presses, then the page opened again; not taken, or no store known, it's "Choose Pickup on Safeway".
 Placing still never switches (its page carries no store), and stops "no pickup chosen" as before.
+When the switch comes (helper 26.12.2, Dec 2, Matt: "do i still have to manually select pickup? I also see pages loading
+multiple times"): sent home with the note saying a signed-in customer with Pickup not chosen, at once (not after opening
+the page a second time); with nothing saying signed in and Google sign-in still to come for the job, after Google, whose
+sign-in page tells signed in (Safeway sends a signed-in tab home) from signed out, so no switch is made as a guest and then
+undone by signing in. A switch that pressed nothing doesn't reopen the page. Getting ready and test runs now switch too
+on a cart page that stays put with no Checkout while the note says a signed-in customer with Pickup not chosen (Dec 1);
+sent home without that note they still stop, pressing nothing (it may be signed out). The same three presses, once per
+job, counting the job's run after Google. Placing: unchanged.
 
 Signing in through Google (helper 26.11.24.2; Sam, Nov 24, asked directly about exactly these presses: "Yes build it").
 When a search, cart read or Add finds Safeway signed out, the helper signs Sam in once per job: on Safeway's sign-in
@@ -38,6 +46,20 @@ want the email to be set in settings"; never saved there, the address in Vercel,
 anything more (a password, a code, anything typed, a consent screen, a check that it's a person) or that account not
 listed exactly once: nothing pressed there, and the tab waits on Safeway's sign-in page as before ("Signed out"). Never
 in getting ready, test runs or placing: those stop "signed out" as before. Version 1 signs in as Sam only.
+Safeway's sign-in service (helper 26.12.2.2; Dec 2, Matt chose this fix): `albertsons.okta.com`, the hop before and after
+Google, whose page says "Albertsons B2C IDP - Sign In". The helper may read that host (a new host permission, nothing
+else), never press or type on it. On Matt's two cold starts on Dev the tab sat there
+in the background after the account press past the 30 s wait, and the record said "Google asked for more". Now the tab
+landing there gets 30 s more; still there, the job is signed out with why "sign-in service didn't finish" and what the
+page shows (title, path without its query, whether the tab is shown, headings, button words, how many fields, its first
+words, addresses blanked) kept in the record as `service`.
+Its real host, and the tab in front for Google (helper 26.12.2.3; Dec 3, Matt: "maybe thats a limitation of the
+albertsons page? ... if so foreground the tab"): Safeway's live settings send sign-in to `ciam.albertsons.com` (the same
+service under Albertsons' name), so that host is read too, under the same rules. Once the tab is on Google, before the
+account press, the helper makes it the tab in front of its window (the window focused only if the page still says it's
+hidden), and after the hop back puts back the tab that was in front, and a window it focused is minimized again or the
+Chrome window that had the focus gets it back, unless Matt moved on himself (another app that had it isn't given back). No other job, step or
+page brings the tab forward; nothing more is pressed or typed.
 
 Progress (Nov 23, helper 26.11.24, Sam: "some sort of status message saying what the app is doing as it goes"): as it
 works a checkout job the helper tells Simmer which step it's at (a short key and its time: the cart, Checkout, the

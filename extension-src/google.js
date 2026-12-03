@@ -48,3 +48,32 @@ export async function googlePage(action, arg) {
   found.account.click();
   return { pressed: true };
 }
+
+// Runs inside Safeway's sign-in service (`G.service`, the hop before and after Google), passed to
+// chrome.scripting.executeScript, so it must not use anything from outside itself. Reads only: it presses nothing, types
+// nothing, and keeps no address (any address shown is kept as "(address)"), no run of digits (a phone or a code, kept as
+// "#") and no part of the page's address after its path. Dec 2, Matt's cold starts on Dev: the tab sat here, in the background, after Sam's account was pressed on Google.
+// `G.service`: its hosts (Safeway's live settings use ciam.albertsons.com, Dec 3).
+//
+// servicePage("read", { G }) → { seen: { title, path, shown, focus, heads, buttons, fields, password, words } }
+export async function servicePage(action, arg) {
+  const G = arg?.G;
+  if (action !== "read" || ![].concat(G?.service ?? []).includes(location.host)) return { seen: null };
+  const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  const clean = (s, n) => String(s ?? "").replace(/\s+/g, " ").replace(/[^\s@]+@[^\s@]+/g, "(address)").replace(/\d[\d\s().-]{2,}\d/g, "#").trim().slice(0, n);
+  const shown = (sel) => { try { return [...document.querySelectorAll(sel)].filter(visible); } catch { return []; } };
+  const labels = (sel) => [...new Set(shown(sel).map((e) => clean(e.getAttribute("aria-label") || e.innerText || e.value, 40)).filter(Boolean))].slice(0, 6);
+  return {
+    seen: {
+      title: clean(document.title, 60),
+      path: clean(location.pathname, 80),
+      shown: document.visibilityState,
+      focus: document.hasFocus(),
+      heads: labels("h1, h2, h3"),
+      buttons: labels("button, [role=button], input[type=submit], input[type=button]"),
+      fields: shown(G.fields).length,
+      password: shown(G.password).length > 0,
+      words: clean(document.body?.innerText, 200),
+    },
+  };
+}

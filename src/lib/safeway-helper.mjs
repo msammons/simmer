@@ -103,9 +103,23 @@ export const PAGE = {
   // an account" list (saved Nov 24, safeway/google chooser.html) has one link per account, its address in
   // `data-identifier`. Anything else Google shows (a password, a code, a check that it's a person, a consent screen) is
   // a stop. `returnPath`: where the sign-in service sends the tab back to Safeway before Safeway's own page.
+  // `service`: Safeway's sign-in service, the hop before and after Google (Safeway's own page code names it as its sign-in
+  // issuer; its page's title says "Albertsons B2C IDP - Sign In"). The helper may read it (extension-src/manifest.json),
+  // never press on it. Dec 2, Matt's cold starts on Dev: after Sam's account was pressed, the tab sat on it, in the
+  // background, past the 30 s wait, and the record said "Google asked for more". Now the tab landing there is waited on
+  // `serviceWait` more, and still there, what it shows is kept in the job's record (`service`).
+  // Its hosts, either: Safeway's live page settings (`initOktaConfig`, saved Search Results page) send sign-in to
+  // `ciam.albertsons.com` (the same service under Albertsons' own name, `issuerSingleDomain`); its code also names
+  // `albertsons.okta.com`. Dec 3, Matt's cold start on 26.12.2.2: no "service" step and still "Google asked for more", so
+  // the tab was on the first, which the helper couldn't read or tell apart.
+  // `forward` (Dec 3, Matt: "foreground the tab"): once on Google, the Safeway tab is brought to the front of its window
+  // for the account press and the hop back to Safeway, then the tab that was in front is put back. Never otherwise.
   google: {
     signInPath: "/account/sign-in.html",
     returnPath: "/bin/",
+    service: ["ciam.albertsons.com", "albertsons.okta.com"],
+    forward: true,
+    serviceWait: 30000,
     button: "^(?:(?:sign in|continue) with google\\s*)+$",
     openAfter: 3000,
     host: "accounts.google.com",

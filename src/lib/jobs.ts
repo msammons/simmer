@@ -270,10 +270,13 @@ export async function queueJob(kind: JobKind, args: Record<string, unknown>): Pr
       const merged = same && (await change(same.job.id, (j) => (j.status === "waiting" ? { ...j, args: { ...j.args, ...args } } : null), same));
       if (merged && merged.status === "waiting" && merged.args.qty === args.qty) return merged;
     }
-    // Showing the cart: one waiting is enough. While Simmer's copy has something in it, an empty Safeway cart also means
-    // reading the Purchases page, to see whether the order went through (Nov 3).
+    // Showing the cart: one waiting or being read is enough, as each page already counts its own (Safeway.tsx `look`).
+    // Dec 2: the phone came back to the front, asked for a cart read, then reloaded into a newer version, and the new page
+    // asked again 1.3 s later; the helper had taken the first already, so Safeway's cart was read twice for one look.
+    // While Simmer's copy has something in it, an empty Safeway cart also means reading the Purchases page, to see
+    // whether the order went through (Nov 3).
     if (kind === "cart") {
-      const same = open.find(({ job: j }) => j.kind === "cart" && j.status === "waiting" && !overdue(j, q));
+      const same = open.find(({ job: j }) => j.kind === "cart" && (j.status === "waiting" || j.status === "working") && !overdue(j, q));
       if (same) return same.job;
       args = { ...args, orders: (await loadCart()).length > 0 };
     }
@@ -549,7 +552,7 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
   let result: Record<string, unknown> = ok ? {} : { error: str(raw.error, 40) || "failed", ...(str(raw.why, 600) && { why: str(raw.why, 600) }) };
   if (ok && j.kind === "search") {
     const noPickup = raw.noPickup === true || signedInAfterAll(raw);
-    result = { products: noPickup ? [] : productsOf(raw), signedIn: !noPickup && raw.signedIn !== false, noResults: raw.noResults === true, ...(noPickup && { noPickup }), ...(str(raw.pickup, 40) && { pickup: str(raw.pickup, 40) }) };
+    result = { products: noPickup ? [] : productsOf(raw), signedIn: !noPickup && raw.signedIn !== false, noResults: raw.noResults === true, ...(noPickup && { noPickup }), ...(str(raw.google, 60) && { google: str(raw.google, 60) }), ...(str(raw.service, 400) && { service: str(raw.service, 400) }), ...(str(raw.pickup, 40) && { pickup: str(raw.pickup, 40) }) };
     // Signed out (or Pickup not chosen), noted; signed in leaves it to the cart page, which also puts the cart right.
     if (noPickup) await noteSafeway("no-pickup");
     else if (!result.signedIn) await noteSignedIn(false);
@@ -589,7 +592,7 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
     const noPickup = raw.noPickup === true || signedInAfterAll(raw);
     // Why Google didn't sign in, and why the Pickup switch didn't take, kept for reading the record (Nov 25: both were
     // dropped, and had to be worked out).
-    result = { products: noPickup ? [] : productsOf(raw), signedIn: !noPickup && raw.signedIn !== false, ...(noPickup && { noPickup }), ...(str(raw.google, 60) && { google: str(raw.google, 60) }), ...(str(raw.pickup, 40) && { pickup: str(raw.pickup, 40) }) };
+    result = { products: noPickup ? [] : productsOf(raw), signedIn: !noPickup && raw.signedIn !== false, ...(noPickup && { noPickup }), ...(str(raw.google, 60) && { google: str(raw.google, 60) }), ...(str(raw.service, 400) && { service: str(raw.service, 400) }), ...(str(raw.pickup, 40) && { pickup: str(raw.pickup, 40) }) };
     await noteSafeway(noPickup ? "no-pickup" : result.signedIn === true ? "in" : "out");
     if (result.signedIn && raw.empty === true) result = { ...result, ...(await emptied(raw.orders)) };
     else if (result.signedIn) await matchCart((result.products as ReturnType<typeof productsOf>).filter((p) => p.inCart));

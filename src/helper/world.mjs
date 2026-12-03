@@ -39,6 +39,8 @@ Object.defineProperty(win.HTMLElement.prototype, "innerText", { configurable: tr
 win.Element.prototype.getClientRects = function () { return shown(this) ? [{ width: 10, height: 10 }] : []; };
 // Scrolling a part into view: said to the page, which builds a far-down tile's buttons then, as Safeway does.
 win.Element.prototype.scrollIntoView = function () { this.dispatchEvent(new win.Event("scrolledto")); };
+// Whether the page is shown (Dec 3): the Safeway tab in front of its window and that window not hidden (`world.front()`).
+Object.defineProperty(win.document, "visibilityState", { configurable: true, get: () => (current?.front() ? "visible" : "hidden") });
 for (const name of ["document", "MutationObserver", "ShadowRoot", "NodeFilter", "HTMLElement", "Node"]) globalThis[name] = win[name];
 Object.defineProperty(globalThis, "location", { configurable: true, get: () => win.location });
 const doc = win.document;
@@ -57,6 +59,16 @@ const copies = new Map();
 /** The page's own clock (`performance.now()` in the page): ms since its load began, on the test's clock. */
 let pageStart = 0;
 const pagePerformance = { now: () => Date.now() - pageStart };
+/** Whether the helper's manifest lets it into a page at `url` (its host_permissions, as Chrome matches them). */
+const allowed = (url) => {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  return JSON.parse(read("manifest.json")).host_permissions.some((p) => {
+    const m = /^(https?):\/\/([^/]+)\//.exec(p);
+    if (!m || `${m[1]}:` !== u.protocol) return false;
+    return m[2].startsWith("*.") ? u.host.endsWith(m[2].slice(1)) : u.host === m[2];
+  });
+};
 const copied = (func) => { const s = func.toString(); if (!copies.has(s)) copies.set(s, new Function("performance", `"use strict"; return (${s});`)(pagePerformance)); return copies.get(s); };
 
 /**
@@ -76,6 +88,13 @@ export function makeWorld() {
     yogurtAway: true, checkoutButton: false, ordered: false, loads: [], scripts: 0,
   };
   const world = { shop, local, inject: 20, load: 50, simmer: null, life: null };
+  // The Safeway tab's window (Dec 3): Matt's tab in front there (`inFront`, 3; 7 is the Safeway tab), the window hidden
+  // or not (`windowHidden`: minimized or covered), and every tab the helper brings to the front (`actives`), every
+  // window it focuses (`focuses`). The Safeway tab starts behind, as on Matt's cold starts.
+  Object.assign(world, { inFront: 3, windowHidden: false, actives: [], focuses: 0, focusedWindow: 1, minimized: false });
+  world.front = () => Boolean(tab) && world.inFront === tab.id && !world.windowHidden;
+  /** Matt bringing a tab to the front himself. */
+  world.activate = (id) => { world.inFront = id; };
 
   const fire = (info) => { for (const l of [...listeners]) l(tab.id, info, { ...tab }); };
   /** Opens `url` in the tab: loading at once, the page built after Safeway's time (`slow`, else 50 ms), then its script. */
@@ -119,18 +138,39 @@ export function makeWorld() {
     const onUpdated = { addListener: (f) => { if (dead()) return; const w = (...a) => (dead() ? listeners.delete(w) : f(...a)); w.of = f; listeners.add(w); }, removeListener: (f) => { for (const w of listeners) if (w.of === f) listeners.delete(w); } };
     return {
       tabs: {
-        query: call(async ({ url }) => (tab && (!url || tab.url.startsWith(url.replace(/\*$/, ""))) ? [{ ...tab }] : [])),
-        get: call(async (id) => { if (!tab || id !== tab.id) throw new Error("No tab with id"); return { ...tab }; }),
-        create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; navigate(url); return { ...tab }; }),
-        update: call(async (id, { url }) => { navigate(url); return { ...tab }; }),
+        query: call(async ({ url, active }) => {
+          if (active) return [world.inFront === tab?.id ? { ...tab, active: true, windowId: 1 } : { id: world.inFront, url: "https://simmer-dev-morales.vercel.app/", status: "complete", active: true, windowId: 1 }];
+          return tab && (!url || tab.url.startsWith(url.replace(/\*$/, ""))) ? [{ ...tab }] : [];
+        }),
+        get: call(async (id) => { if (!tab || id !== tab.id) throw new Error("No tab with id"); return { ...tab, active: world.inFront === tab.id, windowId: 1 }; }),
+        // A tab opened blank finishes loading about:blank a moment later, after the helper may have sent it on (Chrome
+        // tells that load too: it isn't the page asked for).
+        create: call(async ({ url }) => { world.creates = (world.creates ?? 0) + 1; tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); else setTimeout(() => { for (const l of [...listeners]) l(7, { status: "complete" }, { id: 7, url: "about:blank", status: "complete" }); }, 5); return { ...tab }; }),
+        // Brought to the front (`active`): that tab is the one in front of the window; without an address, nothing loads.
+        update: call(async (id, { url, active }) => {
+          if (active) { world.actives.push(id); world.inFront = id; }
+          if (url && tab && id === tab.id) navigate(url);
+          return id === tab?.id ? { ...tab } : { id };
+        }),
         onUpdated,
       },
-      windows: { create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; navigate(url); return { tabs: [{ ...tab }] }; }) },
+      // The Safeway tab's window is 1; `world.focusedWindow` the Chrome window with the focus (2 another, null none: another
+      // app); `world.minimized` whether window 1 is. Focusing 1 shows it; minimizing hides it again.
+      windows: {
+        getLastFocused: call(async () => ({ id: world.focusedWindow ?? 1, focused: world.focusedWindow != null })),
+        get: call(async (id) => ({ id, focused: world.focusedWindow === id, state: id === 1 && world.minimized ? "minimized" : "normal" })),
+        update: call(async (id, { focused, state }) => {
+          if (focused) { world.focuses++; world.focusedWindow = id; if (id === 1) { world.windowHidden = false; world.minimized = false; } else world.windowHidden = true; }
+          if (state === "minimized" && id === 1) { world.minimized = true; world.windowHidden = true; world.focusedWindow = null; }
+          return {};
+        }), create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
       scripting: {
         // Into the page as it is once it has loaded, a moment after asking; the page moving on meanwhile (Safeway
         // sending the tab elsewhere) loses the answer, as in Chrome.
         executeScript: call(async ({ func, args = [] }) => {
           await when(() => tab.status === "complete");
+          // Chrome lets the helper into a page only on a host its manifest lists (Dec 2: Safeway's sign-in service wasn't).
+          if (!allowed(tab.url)) throw new Error("Cannot access contents of the page. Extension manifest must request permission to access the respective host.");
           const g = gen;
           await new Promise((r) => setTimeout(r, world.inject));
           if (g !== gen) throw new Error("The frame was removed.");
@@ -143,7 +183,7 @@ export function makeWorld() {
       },
       storage: {
         local: { get: call(async (k) => (local.has(k) ? { [k]: structuredClone(local.get(k)) } : {})), set: call(async (o) => { for (const [k, v] of Object.entries(o)) local.set(k, structuredClone(v)); }) },
-        session: { get: call(async (k) => (session.has(k) ? { [k]: session.get(k) } : {})), remove: call(async (k) => { session.delete(k); }) },
+        session: { get: call(async (k) => (session.has(k) ? { [k]: session.get(k) } : {})), remove: call(async (k) => { session.delete(k); }), set: call(async (o) => { for (const [k, v] of Object.entries(o)) session.set(k, v); }) },
       },
       runtime: { getManifest: () => ({ version: JSON.parse(read("manifest.json")).version }), onStartup: event(), onInstalled: event(), onMessage: event(), sendMessage: call(async () => {}), reload: () => {} },
       sidePanel: { setPanelBehavior: call(async () => {}) },
@@ -171,6 +211,8 @@ export function makeWorld() {
   world.stopHelper = () => { if (world.life) world.life.dead = true; for (const w of [...listeners]) listeners.delete(w); };
   world.open = (url = `${SAFEWAY}/`) => { tab = { id: 7, url: "about:blank", status: "complete" }; navigate(url); };
   world.go = (url) => navigate(url.startsWith("/") ? SAFEWAY + url : url);
+  /** No Safeway tab open (a cold start: Chrome just opened, or the tab closed): the next job opens its own. */
+  world.closeTab = () => { gen++; tab = null; };
   world.tab = () => ({ ...tab });
   world.path = () => new URL(tab.url).pathname;
   world.onSignIn = () => world.path() === "/account/sign-in.html";
@@ -292,7 +334,8 @@ function cartPage(shop) {
       misbehave(shop, t);
       doc.getElementById("checkout")?.addEventListener("click", () => { press(shop, "checkout"); t.go("/erums/checkout"); });
       const draw = () => {
-        const ids = Object.keys(shop.cart);
+        // `quietSignIn` (Dec 2 cold start): Safeway's own pages signed out, so the cart shows Sign In and none of its rows.
+        const ids = shop.quietSignIn ? [] : Object.keys(shop.cart);
         // `shop.outOfStock` (Dec 2, the Dev cart): those products' rows have no − / quantity / +, only Safeway's words
         // and Safeway's Remove, as read on the real Dev cart page (Dec 2): a `role=button` span "Remove" with "unavailable
         // item <name> from cart" for screen readers. `shop.suggest`: an out-of-stock suggestion below the cart's list, which isn't in the cart.
@@ -410,9 +453,14 @@ function serve(u) {
   // Signed in, Safeway's sign-in page sends the tab on to its home page by itself (seen Nov 23).
   // Signed out, its box: an address field and "Sign in with Google" (saved real page, Nov 24), which sets the tab's address
   // to Safeway's sign-in service. `shop.google.hidden`: the box shows only after the page's Sign In is pressed.
-  if (u.host === OKTA) return oktaPage(shop);
+  if (u.host === OKTA) return oktaPage(shop, u);
   if (u.host === GOOGLE) return googlePage(shop, u);
-  if (p.startsWith("/bin/")) return { html: "<p>Signing in…</p>", run: (t) => { if (u.searchParams.get("code") === "ok") { shop.signedIn = true; shop.sessionGone = false; shop.cartGone = false; } t.after(200, () => t.go("/")); } };
+  // `shop.forgets` (a cold start, Nov 23–25): signed in again, Safeway has forgotten Pickup, so its note says a signed-in
+  // customer with no choice and the cart still sends the tab home until Pickup is chosen.
+  if (p.startsWith("/bin/")) return { html: "<p>Signing in…</p>", run: (t) => { if (u.searchParams.get("code") === "ok") { shop.signedIn = true; shop.sessionGone = false; shop.cartGone = Boolean(shop.forgets); if (shop.forgets) { current.note({ userType: "C", preference: "" }); if (shop.box) Object.assign(shop.box, { selected: "", mode: "" }); } } t.after(200, () => t.go("/")); } };
+  // `quietSignIn` (Dec 2, Matt's cold start on Dev): signed out of Safeway's pages, but its sign-in service still knows
+  // him, so Safeway's sign-in address signs him in by itself and its server answers with the home page.
+  if (p === "/account/sign-in.html" && shop.quietSignIn) { shop.quietSignIn = false; shop.signedIn = true; shop.sessionGone = false; return { redirect: "/" }; }
   // `signInAtOnce` (live, Nov 25): signed in, Safeway's server answers its sign-in address with its home page.
   if (p === "/account/sign-in.html" && shop.signInAtOnce && shop.signedIn && !shop.sessionGone) return { redirect: "/" };
   if (p === "/account/sign-in.html") return signInPage(shop);
@@ -428,7 +476,8 @@ function serve(u) {
  * `ask`: what Google asks instead of the list ("password", "consent", "captcha"); `straight`: Google sends the tab back
  * without showing anything; `hidden`: Safeway's box needs its Sign In first. Every press counted in `shop.presses`.
  */
-export const OKTA = "albertsons.okta.com", GOOGLE = "accounts.google.com";
+// Safeway's sign-in service where its live settings send it (Dec 3: `initOktaConfig` url and issuer, ciam.albertsons.com).
+export const OKTA = "ciam.albertsons.com", GOOGLE = "accounts.google.com";
 export const SAM = "sam@example.com", ROBIN = "robin@example.com";
 function signInPage(shop) {
   const g = shop.google ?? {};
@@ -443,7 +492,25 @@ function signInPage(shop) {
     },
   };
 }
-const oktaPage = (shop) => ({ html: "<p>Redirecting…</p>", run: (t) => t.after(200, () => t.go(shop.google?.straight ? `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok` : `https://${GOOGLE}/v3/signin/accountchooser?flowName=GlifWebSignIn`)) });
+/**
+ * Safeway's sign-in service: on the way to Google, a hop. On the way back (`shop.google.service`, Dec 2, Matt's cold
+ * starts on Dev), its own sign-in page ("Albertsons B2C IDP - Sign In") before Safeway: "stall", it goes on only once
+ * the page is shown (the tab in front of a window that isn't hidden, Dec 3); "never", it never goes on; a number, it
+ * goes on after that many ms, shown or not.
+ */
+function oktaPage(shop, u) {
+  if (!u.pathname.endsWith("/callback")) return { html: "<p>Redirecting…</p>", run: (t) => t.after(200, () => t.go(shop.google?.straight ? `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok` : `https://${GOOGLE}/v3/signin/accountchooser?flowName=GlifWebSignIn`)) };
+  const how = shop.google?.service;
+  return {
+    html: '<title>Albertsons B2C IDP - Sign In</title><main><h1>Signing in</h1><div class="spinner" aria-label="Loading"></div><p>Signed in as sam@example.com</p><p>Code sent to (555) 010-4477</p></main>',
+    run: (t) => {
+      doc.title = "Albertsons B2C IDP - Sign In";
+      const on = () => t.go(`${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok`);
+      if (typeof how === "number") t.after(how, on);
+      else if (how !== "never") t.every(500, () => { if (current.front()) on(); });
+    },
+  };
+}
 function googlePage(shop, u) {
   const g = shop.google ?? {};
   const ask = u.pathname.includes("/challenge/") ? "password" : g.ask;
@@ -458,7 +525,7 @@ function googlePage(shop, u) {
       for (const el of doc.querySelectorAll("[data-identifier]")) el.addEventListener("click", () => {
         const a = el.getAttribute("data-identifier");
         press(shop, `google ${a}`);
-        t.after(300, () => t.go(a === (g.signedIn ?? SAM) ? `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok` : `https://${GOOGLE}/v3/signin/challenge/pwd`));
+        t.after(300, () => t.go(a !== (g.signedIn ?? SAM) ? `https://${GOOGLE}/v3/signin/challenge/pwd` : g.service !== undefined ? `https://${OKTA}/oauth2/v1/authorize/callback?state=s&code=c` : `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok`));
       });
     },
   };

@@ -6,10 +6,11 @@
 // Checkout (getting ready, test runs, placing) follows docs/CHECKOUT.md step by step; every wait watches the page or
 // Chrome's own events, with one limit (Nov 14, and the last pauses gone Nov 19).
 import { safewayPage } from "./page.js";
-import { googlePage } from "./google.js";
+import { googlePage, servicePage } from "./google.js";
 
 export const SAFEWAY = "https://www.safeway.com";
 const SIGN_IN = `${SAFEWAY}/account/sign-in.html`;
+const BLANK = "about:blank";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const store = {
   get: async (k, d) => (await chrome.storage.local.get(k))[k] ?? d,
@@ -53,24 +54,31 @@ function step(key) {
 
 /**
  * A Safeway tab to work in: one in the panel's window when it's open there, else any, else a new one. It's never brought
- * to the front, and a new one opens behind (Sam brings it forward when he wants to, Oct 31).
+ * to the front, and a new one opens behind (Sam brings it forward when he wants to, Oct 31). A new one opens blank (Dec
+ * 2, Matt: "I also see pages loading multiple times"): every job opens the page it needs at once, so Safeway's home page
+ * loading first was one page more on every cold start.
  */
 async function safewayTab(windowId) {
   const inPanel = windowId != null;
   const [here] = inPanel ? await chrome.tabs.query({ url: `${SAFEWAY}/*`, windowId }) : [];
   const [open] = here ? [here] : await chrome.tabs.query({ url: `${SAFEWAY}/*` });
   if (open) return open.id;
+  // The tab this opened blank, when a job ended before sending it to Safeway (review, Dec 2): used again, not another.
+  const kept = (await chrome.storage.session.get("blankTab").catch(() => ({}))).blankTab;
+  const was = kept != null ? await chrome.tabs.get(kept).catch(() => null) : null;
+  if (was && (!inPanel || was.windowId === windowId) && /^about:blank/.test(was.url || was.pendingUrl || "about:blank")) return was.id;
+  const keep = async (id) => { await chrome.storage.session.set({ blankTab: id }).catch(() => {}); return id; };
   // The panel's window may be gone (closed since; Nov 12, searches "failed" at once): then any window will do.
-  try { return (await chrome.tabs.create({ url: SAFEWAY, active: false, ...(inPanel && { windowId }) })).id; }
+  try { return await keep((await chrome.tabs.create({ url: BLANK, active: false, ...(inPanel && { windowId }) })).id); }
   catch {
     if (inPanel) {
       await chrome.storage.session.remove("panelWindow").catch(() => {});
-      try { return (await chrome.tabs.create({ url: SAFEWAY, active: false })).id; } catch { /* no window at all */ }
+      try { return await keep((await chrome.tabs.create({ url: BLANK, active: false })).id); } catch { /* no window at all */ }
     }
     // Chrome running with every window closed (Nov 17: every job failed with "No current window"): open a window of
     // its own for Safeway, without taking the focus.
-    const w = await chrome.windows.create({ url: SAFEWAY, focused: false });
-    return w.tabs[0].id;
+    const w = await chrome.windows.create({ url: BLANK, focused: false });
+    return keep(w.tabs[0].id);
   }
 }
 
@@ -82,7 +90,9 @@ function go(tabId, url) {
   return new Promise((resolve) => {
     let started = false;
     const done = () => { chrome.tabs.onUpdated.removeListener(on); chrome.tabs.onRemoved?.removeListener(gone); clearTimeout(t); resolve(); };
-    const on = (id, info) => { if (id !== tabId) return; if (info.status === "loading") started = true; else if (info.status === "complete" && started) done(); };
+    // A tab just opened blank (safewayTab) can still be finishing about:blank: that load isn't this one (Dec 2).
+    const blank = (u) => String(u ?? "").startsWith("about:");
+    const on = (id, info, tab) => { if (id !== tabId) return; if (info.status === "loading" && !blank(info.url)) started = true; else if (info.status === "complete" && started && !blank(tab?.url)) done(); };
     const gone = (id) => { if (id === tabId) done(); };
     const t = setTimeout(done, 30_000);
     chrome.tabs.onUpdated.addListener(on);
@@ -125,10 +135,19 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
   // Pickup, and the helper said signed out while Sam was signed in): Safeway's own session note says which (`noPickup`).
   // Signed in with Pickup not chosen, the helper switches Safeway to Pickup at the household's store once (Sam, Nov 23:
   // "i want this process to be automated"), then opens the page again; still sent away, it's said as before.
-  let switched = false, pickup = "";
+  // Dec 2 (Matt: "do i still have to manually select pickup? I also see pages loading multiple times"): sent away with
+  // Safeway's note saying a signed-in customer with Pickup not chosen, the switch is made at once, without opening the
+  // page a second time first (the second try only ever landed in the same place); and while the job may still sign in
+  // through Google (`page.deferPickup`), a page sent away without that note isn't switched yet: signed out, a switch
+  // before signing in was undone by it, and the job runs once more after Google, where the switch is made.
+  // Once per job (review, Dec 2): a switch made before Google signs in counts for the job's run after it too.
+  let switched = pickedThisJob, pickup = "", afterSwitch = false;
+  const trySwitch = async () => { switched = pickedThisJob = true; const p = await choosePickup(tabId, page); if (p.ok) return true; pickup = p.why; return false; };
   for (let i = 0; i < 2; i++) {
     step(page.onlyInCart ? "cart" : "search");
-    await go(tabId, url);
+    // Safeway may land the tab on the page asked for itself after the switch: read there, not loaded again.
+    if (!(afterSwitch && (await onUrl(tabId, url)))) await go(tabId, url);
+    afterSwitch = false;
     step("wait");
     const gaveUp = {};
     // Already sent to Safeway's home or sign-in page by the time the load finished (Nov 24: its cart redirects before
@@ -136,15 +155,22 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
     const landed = await landedAway(tabId, url);
     const r = landed ? null : await waitForProducts(tabId, url, page, settings, tries, gaveUp);
     const away = landed || (r ? r.away === true : await sentAway(tabId, url));
-    if (away && i === 0) continue;
     if (away) {
       const s = r && "session" in r ? r.session : await onPage(tabId, "session", null, page);
+      // Why the switch didn't take, kept in the job's record (Nov 25: it gave up in 0.2 s and nothing said why).
+      const gone = () => ({ ...(r ?? { cartCount: null, tiles: {}, noResults: false, loading: false }), products: [], signedIn: false, away: true, ...(noPickup(s, page) && { noPickup: true }), ...(pickup && { pickup }) });
+      // `pickupNow`: Safeway's sign-in page has just sent the tab home, so it's signed in (runOne).
+      const now = !switched && Boolean(page.store) && (noPickup(s, page) || page.pickupNow === true);
+      // Google may still sign in, and nothing says signed in: that's tried first (its sign-in page tells signed in from
+      // signed out), and the job then runs once more, which is this page's second try.
+      if (page.deferPickup && page.store && !switched && !now) return gone();
+      if (i === 0 && !now) continue;
       // Sent away twice with the household's store known: Pickup is tried first, whatever Safeway's note says (Nov 24:
       // signed in with Pickup forgotten, the note didn't say "customer", and the helper said signed out). Signed out
-      // for real, the cart still sends the tab away after it, and that's said as before.
-      if (!switched && page.store) { switched = true; const p = await choosePickup(tabId, page); if (p.ok) { i = -1; continue; } pickup = p.why; }
-      // Why the switch didn't take, kept in the job's record (Nov 25: it gave up in 0.2 s and nothing said why).
-      return { ...(r ?? { cartCount: null, tiles: {}, noResults: false, loading: false }), products: [], signedIn: false, away: true, ...(noPickup(s, page) && { noPickup: true }), ...(pickup && { pickup }) };
+      // for real, the cart still sends the tab away after it, and that's said as before. A switch that pressed nothing
+      // leaves Safeway as it was, so the page isn't opened again for it.
+      if (!switched && page.store && (await trySwitch())) { i = -1; afterSwitch = true; continue; }
+      return gone();
     }
     if (!r && gaveUp.last && !(await movedOff(tabId, url))) {
       // Signed in with Pickup not chosen, on the page asked for (Dec 1, a new Dev Safeway account: its cart page stayed
@@ -153,7 +179,7 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
       // opened again; not taken, it's Pickup not chosen, said as such.
       const s = gaveUp.last.session;
       if (noPickup(s, page)) {
-        if (!switched && page.store) { switched = true; const p = await choosePickup(tabId, page); if (p.ok) { i = -1; continue; } pickup = p.why; }
+        if (!switched && page.store && (await trySwitch())) { i = -1; afterSwitch = true; continue; }
         return { ...gaveUp.last, products: [], signedIn: false, away: true, noPickup: true, ...(pickup && { pickup }) };
       }
       // Looked signed in: no Sign In, the note says a signed-in customer, and no Session Expired box showing (review).
@@ -170,6 +196,8 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
  * (no Sign In, and Safeway's note says a signed-in customer), the note's choice, and the start of its box and words.
  */
 let lastSeen = null;
+/** A Pickup switch tried this job (open(), Dec 2). */
+let pickedThisJob = false;
 function seenWords({ last, seen }) {
   const s = last?.session;
   const q = (v) => JSON.stringify(String(v ?? ""));
@@ -217,6 +245,11 @@ async function landedAway(tabId, url) {
   return a.origin === b.origin && a.pathname !== b.pathname && AWAY.includes(a.pathname);
 }
 
+/** Whether the tab has finished loading `url` (by its address without the part after #). */
+async function onUrl(tabId, url) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return Boolean(tab?.url) && tab.status === "complete" && !(await movedOff(tabId, url));
+}
 /** Whether the tab is now on another page than `url` (by its address without the part after #). */
 async function movedOff(tabId, url) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
@@ -380,12 +413,18 @@ export async function runJob(job, windowId) {
   stepJob = typeof job.id === "string" ? job.id : null;
   lastStep = "";
   lastSeen = null;
+  pickedThisJob = false;
   try { return await runOne(job, windowId); } finally { stepJob = null; }
 }
 async function runOne(job, windowId) {
   if (!job.page?.site) return { ok: false, error: "failed" };
   const tabId = await safewayTab(windowId);
-  if (job.kind === "product") return readProduct(tabId, job.page, job.args); // reads only; never moves the tab
+  // Reads only; never moves the tab, except a tab just opened blank, which goes to Safeway's home page first.
+  if (job.kind === "product") {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t?.url?.startsWith(`${SAFEWAY}/`) && !t?.pendingUrl?.startsWith(`${SAFEWAY}/`)) await go(tabId, `${SAFEWAY}/`);
+    return readProduct(tabId, job.page, job.args);
+  }
   // Signed out (Sam, Nov 17: "why does the app not open the page?"): the Safeway tab waits on Safeway's sign-in page for
   // him, and jobs leave it alone there, so nothing reloads it while he types. Signing in takes Safeway off that page,
   // and the jobs carry on. It only opens the page; it never types or presses anything on it.
@@ -402,21 +441,30 @@ async function runOne(job, windowId) {
     if (!again) return job.kind === "search" || job.kind === "cart" ? { ok: true, result: { products: [], signedIn: false, ...(job.kind === "cart" && { empty: false }) } } : { ok: false, error: "signed-out" };
     await store.set("parked", "looked");
   } else if (parked) await store.set("parked", "");
-  let r = await doJob(job, tabId);
+  // Signed out: signed in through Google once (Sam, Nov 24: "Yes build it"; docs/CHECKOUT.md), as the account Simmer
+  // sent (`job.google`; none sent, none tried), then the job once more. Searches, cart reads and Adds only: never
+  // checkout, never placing. While that's still to come, a Pickup switch waits for it (open(), Dec 2).
+  const canGoogle = looks && typeof job.google === "string" && Boolean(job.google) && Boolean(job.page.google);
+  let r = await doJob(job, tabId, canGoogle);
   // Signed in with Pickup not chosen isn't signed out: the tab stays where Safeway put it, for Sam to choose Pickup.
   const signedOut = (x) => x.error !== "no-pickup" && x.result?.noPickup !== true && (x.error === "signed-out" || x.result?.signedIn === false);
   let out = signedOut(r);
-  // Signed out: signed in through Google once (Sam, Nov 24: "Yes build it"; docs/CHECKOUT.md), as the account Simmer
-  // sent (`job.google`; none sent, none tried), then the job once more. Searches, cart reads and Adds only: never
-  // checkout, never placing.
   let google = null;
-  if (out && looks && typeof job.google === "string" && job.google && job.page.google) {
+  if (out && canGoogle) {
     google = await googleSignIn(tabId, job.page, job.google);
-    if (google.ok) { r = await doJob(job, tabId); out = signedOut(r); }
+    // Signed in now, or Safeway's sign-in page sending the tab home, which is Safeway saying it's signed in (Nov 23–25):
+    // the job once more, and a page sent away then is Pickup to switch, at once. A switch put off runs then; the record
+    // still says what Google's step found.
+    // Whatever made the job judge signed out (Dec 2, Matt's cold start on Dev: the cart page showed Sign In for the whole
+    // hold, then Safeway's sign-in page signed him in by itself and sent the tab home; 26.12.2 ran the job again only
+    // after a switch it had put off, so the job said signed out and the next cart read, two seconds later, signed in).
+    const home = async () => { await loaded(tabId); const t = await chrome.tabs.get(tabId).catch(() => null); try { return t?.status === "complete" && t.url.startsWith(`${SAFEWAY}/`) && AWAY.slice(0, 2).includes(new URL(t.url).pathname); } catch { return false; } };
+    if (google.ok || (google.why === "not the sign-in page" && (await home()))) { r = await doJob(job, tabId, false, true); out = signedOut(r); }
   }
   if (out && looks) { await go(tabId, SIGN_IN); await store.set("parked", again ? "looked" : "fresh"); }
   // Why Google didn't sign in, for Simmer's record (the phone says "Signed out", as before).
-  if (google && out) return r.ok ? { ...r, result: { ...r.result, google: google.why || "still signed out" } } : { ...r, why: `google: ${google.why || "still signed out"}` };
+  // What Safeway's sign-in service showed when the tab sat on it (Dec 2), kept beside it.
+  if (google && out) return r.ok ? { ...r, result: { ...r.result, google: google.why || "still signed out", ...(google.service && { service: google.service }) } } : { ...r, why: `google: ${google.why || "still signed out"}${google.service ? `; ${google.service}` : ""}` };
   return r;
 }
 
@@ -426,6 +474,15 @@ async function runOne(job, windowId) {
  * and on to Google (no window opens: Safeway sets the address). On Google, the one listed account whose address is
  * `email` (google.js); Google then sends the tab back to Safeway. Nothing is typed or kept. Google asking for anything
  * more, or no single account matching: { ok: false, why }, and the tab goes back to Safeway's sign-in page as before.
+ * The tab sitting on Safeway's sign-in service (`G.service`) at the end of a wait (Dec 2, Matt's cold starts on Dev: after
+ * the account press, in the background, past 30 s, read then as "Google asked for more"): that page is waited on
+ * `G.serviceWait` more, and still there, { ok: false, why: "sign-in service didn't finish", service } with what it
+ * shows (google.js servicePage, read only).
+ * In front for Google (`G.forward`; Dec 3, Matt: "maybe thats a limitation of the albertsons page? ... if so foreground
+ * the tab"): on Matt's background cold starts the tab never got back from Google and the sign-in service, and the job
+ * right after went through in 6.5 s. So once the tab is on Google, before the account press, it's made the tab in front
+ * of its window (its window too, only when the page still says it's hidden), and after the hop back, whatever came of
+ * it, the tab that was in front is put back if the Safeway tab is still the one in front. Nowhere else.
  */
 async function googleSignIn(tabId, page, email) {
   const G = page.google;
@@ -438,16 +495,99 @@ async function googleSignIn(tabId, page, email) {
   const s = await inTab(tabId, safewayPage, ["googleStart", { ms: 15000 }, page], 25_000);
   // No answer can be the page leaving under the script (Safeway sends a signed-in tab home): judged by where it lands.
   if (s && !s.pressed) return { ok: false, why: s.why ?? "no Google button" };
-  let url = await arrive(tabId, (u) => at(u, G.host) || home(u), 30_000);
-  if (!url) return { ok: false, why: "Google didn't open" };
+  let url = await hop(tabId, G, (u) => at(u, G.host) || home(u));
+  if (!url) return (await stalled(tabId, G)) ?? { ok: false, why: "Google didn't open" };
   if (!at(url, G.host)) return { ok: true, why: "" };
   step("google");
-  const c = await inTab(tabId, googlePage, ["choose", { email, ms: 10000, G }], 25_000);
-  if (!c?.pressed) return { ok: false, why: c?.why ?? "Google's page didn't load" };
-  url = await arrive(tabId, home, 30_000);
-  if (url) return { ok: true, why: "" };
-  const w = await inTab(tabId, googlePage, ["why", { G }], 10_000);
-  return { ok: false, why: w?.why || "Google asked for more" };
+  const back = G.forward ? await forward(tabId) : null;
+  try {
+    const c = await inTab(tabId, googlePage, ["choose", { email, ms: 10000, G }], 25_000);
+    if (!c?.pressed) return { ok: false, why: c?.why ?? "Google's page didn't load" };
+    url = await hop(tabId, G, home);
+    if (url) return { ok: true, why: "" };
+    const held = await stalled(tabId, G);
+    if (held) return held;
+    const w = await inTab(tabId, googlePage, ["why", { G }], 10_000);
+    return { ok: false, why: w?.why || "Google asked for more" };
+  } finally { if (back) await behind(tabId, back); }
+}
+/**
+ * Brings the Safeway tab to the front of its window for signing in (googleSignIn); its window too, only when the page
+ * still says it's hidden once the switch has reached it (the window minimized or covered; up to 1 s for the page to
+ * hear of it, review Dec 3). What to put back (`was`: the tab that was in front, none when the Safeway tab already was;
+ * `win`: the window focused, the Chrome window that had the focus and whether it was minimized), or null when the tab is gone.
+ */
+async function forward(tabId) {
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  if (!t) return null;
+  let was = null, win = null;
+  if (!t.active) {
+    const [front] = await chrome.tabs.query({ active: true, windowId: t.windowId }).catch(() => []);
+    was = front && front.id !== tabId ? front.id : null;
+    await Promise.resolve(chrome.tabs.update(tabId, { active: true })).catch(() => {});
+  }
+  const shown = await inTab(tabId, () => (document.visibilityState === "visible" ? "visible" : new Promise((done) => {
+    const seen = () => { if (document.visibilityState === "visible") { clearTimeout(late); document.removeEventListener("visibilitychange", seen); done("visible"); } };
+    const late = setTimeout(() => { document.removeEventListener("visibilitychange", seen); done(document.visibilityState); }, 1000);
+    document.addEventListener("visibilitychange", seen);
+  })), [], 5000);
+  if (shown === "hidden") {
+    const [last, mine] = await Promise.all([chrome.windows.getLastFocused().catch(() => null), chrome.windows.get(t.windowId).catch(() => null)]);
+    win = { id: t.windowId, before: last?.focused && last.id !== t.windowId ? last.id : null, minimized: mine?.state === "minimized" };
+    await Promise.resolve(chrome.windows.update(t.windowId, { focused: true })).catch(() => {});
+  }
+  step("forward");
+  return { was, win };
+}
+/**
+ * After signing in: the tab that was in front put back, only while the Safeway tab is still the one in front; a window
+ * focused for it minimized again, or the Chrome window that had the focus given it back, only while it still has the
+ * focus (review, Dec 3). Another app that had the focus isn't Chrome's to give back.
+ */
+async function behind(tabId, { was, win }) {
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  if (was != null && t?.active) await Promise.resolve(chrome.tabs.update(was, { active: true })).catch(() => {});
+  if (!win) return;
+  const mine = await chrome.windows.get(win.id).catch(() => null);
+  if (!mine?.focused) return;
+  if (win.minimized) await Promise.resolve(chrome.windows.update(win.id, { state: "minimized" })).catch(() => {});
+  else if (win.before != null) await Promise.resolve(chrome.windows.update(win.before, { focused: true })).catch(() => {});
+}
+/**
+ * Waits 30 s for the tab to land where `ok` accepts; landing on Safeway's sign-in service on the way (it runs its own
+ * script before sending the tab on), `G.serviceWait` longer than that. The address landed on, or null.
+ */
+async function hop(tabId, G, ok) {
+  const service = (u) => serviceAt(G, u);
+  const t0 = Date.now();
+  const url = await arrive(tabId, (u) => ok(u) || service(u), 30_000);
+  if (!url || !service(url) || ok(url)) return url;
+  step("service");
+  // In pieces of 20 s at most, each starting with a look at the tab: Chrome stops a helper that has asked it nothing for
+  // about 30 s, and a page sitting still tells it nothing (review, Dec 2).
+  const end = t0 + 30_000 + (Number(G.serviceWait) || 30_000);
+  for (let left = end - Date.now(); left > 0; left = end - Date.now()) {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t) return null;
+    const got = await arrive(tabId, ok, Math.min(20_000, left));
+    if (got) return got;
+  }
+  return null;
+}
+/** The tab still on Safeway's sign-in service: why, with what the page shows (read only); else null. */
+async function stalled(tabId, G) {
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  if (!serviceAt(G, t?.url)) return null;
+  const r = await inTab(tabId, servicePage, ["read", { G }], 10_000);
+  return { ok: false, why: "sign-in service didn't finish", service: serviceSeen(r?.seen) };
+}
+/** Whether `u` is on Safeway's sign-in service (`G.service`: its hosts, Dec 3). */
+function serviceAt(G, u) { try { return [].concat(G.service ?? []).includes(new URL(u).host); } catch { return false; } }
+/** What Safeway's sign-in service showed, in one line for the job's record. */
+function serviceSeen(s) {
+  if (!s || typeof s !== "object") return "no answer from the page";
+  const list = (a) => (Array.isArray(a) && a.length ? a.join(" | ") : "-");
+  return `title "${s.title}"; path ${s.path}; tab ${s.shown}${s.focus ? ", focused" : ""}; heads ${list(s.heads)}; buttons ${list(s.buttons)}; fields ${s.fields}${s.password ? ", password" : ""}; words "${s.words}"`.slice(0, 400);
 }
 /** Runs `func` in the tab with `args`, never longer than `limit`; no answer is null. */
 async function inTab(tabId, func, args, limit) {
@@ -484,11 +624,12 @@ async function typing(tabId) {
 
 /** "Didn't load", with what the page showed when it never settled (Dec 1), and whether it looked signed in. */
 const notLoaded = () => ({ ok: false, error: "not-loaded", ...(lastSeen && { why: lastSeen.why, ...(lastSeen.in && { looked: "in" }) }) });
-async function doJob(job, tabId) {
+async function doJob(job, tabId, deferPickup = false, pickupNow = false) {
   const { settings = {}, args = {} } = job;
   // The household's pickup store (Simmer sends the one checkout learned), for switching Safeway to Pickup there. Placing
-  // never switches (docs/CHECKOUT.md), so its page has no store.
-  const page = job.kind === "checkoutPlace" ? job.page : { ...job.page, store: typeof job.store === "string" ? job.store : "" };
+  // never switches (docs/CHECKOUT.md), so its page has no store. `deferPickup`: Google may still sign in; `pickupNow`:
+  // Safeway's sign-in page sent the tab home, so it's signed in (runOne).
+  const page = job.kind === "checkoutPlace" ? job.page : { ...job.page, store: typeof job.store === "string" ? job.store : "", ...(deferPickup && { deferPickup: true }), ...(pickupNow && { pickupNow: true }) };
   if (job.kind === "search") {
     const r = await search(tabId, args.query, page, settings);
     if (!r) return notLoaded();
@@ -614,11 +755,15 @@ async function checkoutReady(tabId, page, windowId, list = null, bagsOwn = null)
   // The checkout page's own words say delivery too, below. Getting ready and test runs switch Safeway to Pickup at the
   // household's store first, once (Sam, Nov 23: "i want this process to be automated"), and start again from the cart;
   // placing never switches (its page carries no store), so placing stops here as before.
+  // Dec 2 (Matt: "do i still have to manually select pickup?"): the cart page that stays put with no Checkout while the
+  // note says a signed-in customer with Pickup not chosen (Dec 1, a new Dev account) is switched too. Sent home without
+  // that note isn't (review, Dec 2: signed out, that would be a guest's switch); a cart read before it signs in first.
   let sentHome = AWAY.includes(new URL(here.url).pathname) && new URL(here.url).pathname !== new URL(start).pathname;
-  if (page.store && ((sentHome && noPickup(here.session, page)) || onDelivery(here.session, page)) && (await choosePickup(tabId, page)).ok) {
+  const stuck = new URL(here.url).pathname === page.cartPath && noPickup(here.session, page) && !(here.buttons ?? []).some((b) => /check\s*out/i.test(b));
+  if (page.store && (((sentHome || stuck) && noPickup(here.session, page)) || onDelivery(here.session, page)) && (await choosePickup(tabId, page)).ok) {
     const cart = `${page.site}${page.cartPath}`;
     step("cart");
-    await go(tabId, cart);
+    if (!(await onUrl(tabId, cart))) await go(tabId, cart);
     here = await settle(cart);
     if (!here) return stop("page didn't load");
     sentHome = AWAY.includes(new URL(here.url).pathname);
