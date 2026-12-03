@@ -53,11 +53,12 @@ export async function googlePage(action, arg) {
 // chrome.scripting.executeScript, so it must not use anything from outside itself. Reads only: it presses nothing, types
 // nothing, and keeps no address (any address shown is kept as "(address)"), no run of digits (a phone or a code, kept as
 // "#") and no part of the page's address after its path. Dec 2, Matt's cold starts on Dev: the tab sat here, in the background, after Sam's account was pressed on Google.
+// `G.service`: its hosts (Safeway's live settings use ciam.albertsons.com, Dec 3).
 //
 // servicePage("read", { G }) → { seen: { title, path, shown, focus, heads, buttons, fields, password, words } }
 export async function servicePage(action, arg) {
   const G = arg?.G;
-  if (action !== "read" || !G?.service || location.host !== G.service) return { seen: null };
+  if (action !== "read" || ![].concat(G?.service ?? []).includes(location.host)) return { seen: null };
   const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
   const clean = (s, n) => String(s ?? "").replace(/\s+/g, " ").replace(/[^\s@]+@[^\s@]+/g, "(address)").replace(/\d[\d\s().-]{2,}\d/g, "#").trim().slice(0, n);
   const shown = (sel) => { try { return [...document.querySelectorAll(sel)].filter(visible); } catch { return []; } };

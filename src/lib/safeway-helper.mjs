@@ -108,10 +108,17 @@ export const PAGE = {
   // never press on it. Dec 2, Matt's cold starts on Dev: after Sam's account was pressed, the tab sat on it, in the
   // background, past the 30 s wait, and the record said "Google asked for more". Now the tab landing there is waited on
   // `serviceWait` more, and still there, what it shows is kept in the job's record (`service`).
+  // Its hosts, either: Safeway's live page settings (`initOktaConfig`, saved Search Results page) send sign-in to
+  // `ciam.albertsons.com` (the same service under Albertsons' own name, `issuerSingleDomain`); its code also names
+  // `albertsons.okta.com`. Dec 3, Matt's cold start on 26.12.2.2: no "service" step and still "Google asked for more", so
+  // the tab was on the first, which the helper couldn't read or tell apart.
+  // `forward` (Dec 3, Matt: "foreground the tab"): once on Google, the Safeway tab is brought to the front of its window
+  // for the account press and the hop back to Safeway, then the tab that was in front is put back. Never otherwise.
   google: {
     signInPath: "/account/sign-in.html",
     returnPath: "/bin/",
-    service: "albertsons.okta.com",
+    service: ["ciam.albertsons.com", "albertsons.okta.com"],
+    forward: true,
     serviceWait: 30000,
     button: "^(?:(?:sign in|continue) with google\\s*)+$",
     openAfter: 3000,

@@ -48,11 +48,18 @@ listed exactly once: nothing pressed there, and the tab waits on Safeway's sign-
 in getting ready, test runs or placing: those stop "signed out" as before. Version 1 signs in as Sam only.
 Safeway's sign-in service (helper 26.12.2.2; Dec 2, Matt chose this fix): `albertsons.okta.com`, the hop before and after
 Google, whose page says "Albertsons B2C IDP - Sign In". The helper may read that host (a new host permission, nothing
-else), never press or type on it, and never brings the tab forward. On Matt's two cold starts on Dev the tab sat there
+else), never press or type on it. On Matt's two cold starts on Dev the tab sat there
 in the background after the account press past the 30 s wait, and the record said "Google asked for more". Now the tab
 landing there gets 30 s more; still there, the job is signed out with why "sign-in service didn't finish" and what the
 page shows (title, path without its query, whether the tab is shown, headings, button words, how many fields, its first
 words, addresses blanked) kept in the record as `service`.
+Its real host, and the tab in front for Google (helper 26.12.2.3; Dec 3, Matt: "maybe thats a limitation of the
+albertsons page? ... if so foreground the tab"): Safeway's live settings send sign-in to `ciam.albertsons.com` (the same
+service under Albertsons' name), so that host is read too, under the same rules. Once the tab is on Google, before the
+account press, the helper makes it the tab in front of its window (the window focused only if the page still says it's
+hidden), and after the hop back puts back the tab that was in front, and a window it focused is minimized again or the
+Chrome window that had the focus gets it back, unless Matt moved on himself (another app that had it isn't given back). No other job, step or
+page brings the tab forward; nothing more is pressed or typed.
 
 Progress (Nov 23, helper 26.11.24, Sam: "some sort of status message saying what the app is doing as it goes"): as it
 works a checkout job the helper tells Simmer which step it's at (a short key and its time: the cart, Checkout, the

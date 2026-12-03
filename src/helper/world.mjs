@@ -39,6 +39,8 @@ Object.defineProperty(win.HTMLElement.prototype, "innerText", { configurable: tr
 win.Element.prototype.getClientRects = function () { return shown(this) ? [{ width: 10, height: 10 }] : []; };
 // Scrolling a part into view: said to the page, which builds a far-down tile's buttons then, as Safeway does.
 win.Element.prototype.scrollIntoView = function () { this.dispatchEvent(new win.Event("scrolledto")); };
+// Whether the page is shown (Dec 3): the Safeway tab in front of its window and that window not hidden (`world.front()`).
+Object.defineProperty(win.document, "visibilityState", { configurable: true, get: () => (current?.front() ? "visible" : "hidden") });
 for (const name of ["document", "MutationObserver", "ShadowRoot", "NodeFilter", "HTMLElement", "Node"]) globalThis[name] = win[name];
 Object.defineProperty(globalThis, "location", { configurable: true, get: () => win.location });
 const doc = win.document;
@@ -86,6 +88,13 @@ export function makeWorld() {
     yogurtAway: true, checkoutButton: false, ordered: false, loads: [], scripts: 0,
   };
   const world = { shop, local, inject: 20, load: 50, simmer: null, life: null };
+  // The Safeway tab's window (Dec 3): Matt's tab in front there (`inFront`, 3; 7 is the Safeway tab), the window hidden
+  // or not (`windowHidden`: minimized or covered), and every tab the helper brings to the front (`actives`), every
+  // window it focuses (`focuses`). The Safeway tab starts behind, as on Matt's cold starts.
+  Object.assign(world, { inFront: 3, windowHidden: false, actives: [], focuses: 0, focusedWindow: 1, minimized: false });
+  world.front = () => Boolean(tab) && world.inFront === tab.id && !world.windowHidden;
+  /** Matt bringing a tab to the front himself. */
+  world.activate = (id) => { world.inFront = id; };
 
   const fire = (info) => { for (const l of [...listeners]) l(tab.id, info, { ...tab }); };
   /** Opens `url` in the tab: loading at once, the page built after Safeway's time (`slow`, else 50 ms), then its script. */
@@ -129,16 +138,32 @@ export function makeWorld() {
     const onUpdated = { addListener: (f) => { if (dead()) return; const w = (...a) => (dead() ? listeners.delete(w) : f(...a)); w.of = f; listeners.add(w); }, removeListener: (f) => { for (const w of listeners) if (w.of === f) listeners.delete(w); } };
     return {
       tabs: {
-        query: call(async ({ url }) => (tab && (!url || tab.url.startsWith(url.replace(/\*$/, ""))) ? [{ ...tab }] : [])),
-        get: call(async (id) => { if (!tab || id !== tab.id) throw new Error("No tab with id"); return { ...tab }; }),
+        query: call(async ({ url, active }) => {
+          if (active) return [world.inFront === tab?.id ? { ...tab, active: true, windowId: 1 } : { id: world.inFront, url: "https://simmer-dev-morales.vercel.app/", status: "complete", active: true, windowId: 1 }];
+          return tab && (!url || tab.url.startsWith(url.replace(/\*$/, ""))) ? [{ ...tab }] : [];
+        }),
+        get: call(async (id) => { if (!tab || id !== tab.id) throw new Error("No tab with id"); return { ...tab, active: world.inFront === tab.id, windowId: 1 }; }),
         // A tab opened blank finishes loading about:blank a moment later, after the helper may have sent it on (Chrome
         // tells that load too: it isn't the page asked for).
         create: call(async ({ url }) => { world.creates = (world.creates ?? 0) + 1; tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); else setTimeout(() => { for (const l of [...listeners]) l(7, { status: "complete" }, { id: 7, url: "about:blank", status: "complete" }); }, 5); return { ...tab }; }),
-        // Brought forward (`active`), the page knows it's in front (`shop.front`); without an address, nothing loads.
-        update: call(async (id, { url, active }) => { if (active) shop.front = true; if (url) navigate(url); return { ...tab }; }),
+        // Brought to the front (`active`): that tab is the one in front of the window; without an address, nothing loads.
+        update: call(async (id, { url, active }) => {
+          if (active) { world.actives.push(id); world.inFront = id; }
+          if (url && tab && id === tab.id) navigate(url);
+          return id === tab?.id ? { ...tab } : { id };
+        }),
         onUpdated,
       },
-      windows: { update: call(async (id, { focused }) => { if (focused) shop.front = true; return {}; }), create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
+      // The Safeway tab's window is 1; `world.focusedWindow` the Chrome window with the focus (2 another, null none: another
+      // app); `world.minimized` whether window 1 is. Focusing 1 shows it; minimizing hides it again.
+      windows: {
+        getLastFocused: call(async () => ({ id: world.focusedWindow ?? 1, focused: world.focusedWindow != null })),
+        get: call(async (id) => ({ id, focused: world.focusedWindow === id, state: id === 1 && world.minimized ? "minimized" : "normal" })),
+        update: call(async (id, { focused, state }) => {
+          if (focused) { world.focuses++; world.focusedWindow = id; if (id === 1) { world.windowHidden = false; world.minimized = false; } else world.windowHidden = true; }
+          if (state === "minimized" && id === 1) { world.minimized = true; world.windowHidden = true; world.focusedWindow = null; }
+          return {};
+        }), create: call(async ({ url }) => { tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); return { tabs: [{ ...tab }] }; }) },
       scripting: {
         // Into the page as it is once it has loaded, a moment after asking; the page moving on meanwhile (Safeway
         // sending the tab elsewhere) loses the answer, as in Chrome.
@@ -451,7 +476,8 @@ function serve(u) {
  * `ask`: what Google asks instead of the list ("password", "consent", "captcha"); `straight`: Google sends the tab back
  * without showing anything; `hidden`: Safeway's box needs its Sign In first. Every press counted in `shop.presses`.
  */
-export const OKTA = "albertsons.okta.com", GOOGLE = "accounts.google.com";
+// Safeway's sign-in service where its live settings send it (Dec 3: `initOktaConfig` url and issuer, ciam.albertsons.com).
+export const OKTA = "ciam.albertsons.com", GOOGLE = "accounts.google.com";
 export const SAM = "sam@example.com", ROBIN = "robin@example.com";
 function signInPage(shop) {
   const g = shop.google ?? {};
@@ -469,7 +495,8 @@ function signInPage(shop) {
 /**
  * Safeway's sign-in service: on the way to Google, a hop. On the way back (`shop.google.service`, Dec 2, Matt's cold
  * starts on Dev), its own sign-in page ("Albertsons B2C IDP - Sign In") before Safeway: "stall", it goes on only once
- * the tab is in front (`shop.front`), which the helper never does; a number, it goes on after that many ms.
+ * the page is shown (the tab in front of a window that isn't hidden, Dec 3); "never", it never goes on; a number, it
+ * goes on after that many ms, shown or not.
  */
 function oktaPage(shop, u) {
   if (!u.pathname.endsWith("/callback")) return { html: "<p>Redirecting…</p>", run: (t) => t.after(200, () => t.go(shop.google?.straight ? `${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok` : `https://${GOOGLE}/v3/signin/accountchooser?flowName=GlifWebSignIn`)) };
@@ -480,7 +507,7 @@ function oktaPage(shop, u) {
       doc.title = "Albertsons B2C IDP - Sign In";
       const on = () => t.go(`${SAFEWAY}/bin/safeway/unified/sso/authorize?code=ok`);
       if (typeof how === "number") t.after(how, on);
-      else t.every(500, () => { if (shop.front) on(); });
+      else if (how !== "never") t.every(500, () => { if (current.front()) on(); });
     },
   };
 }
