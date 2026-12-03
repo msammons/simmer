@@ -477,7 +477,12 @@ async function runOne(job, windowId) {
  * The tab sitting on Safeway's sign-in service (`G.service`) at the end of a wait (Dec 2, Matt's cold starts on Dev: after
  * the account press, in the background, past 30 s, read then as "Google asked for more"): that page is waited on
  * `G.serviceWait` more, and still there, { ok: false, why: "sign-in service didn't finish", service } with what it
- * shows (google.js servicePage, read only). The tab is never brought forward.
+ * shows (google.js servicePage, read only).
+ * In front for Google (`G.forward`; Dec 3, Matt: "maybe thats a limitation of the albertsons page? ... if so foreground
+ * the tab"): on Matt's background cold starts the tab never got back from Google and the sign-in service, and the job
+ * right after went through in 6.5 s. So once the tab is on Google, before the account press, it's made the tab in front
+ * of its window (its window too, only when the page still says it's hidden), and after the hop back, whatever came of
+ * it, the tab that was in front is put back if the Safeway tab is still the one in front. Nowhere else.
  */
 async function googleSignIn(tabId, page, email) {
   const G = page.google;
@@ -494,21 +499,50 @@ async function googleSignIn(tabId, page, email) {
   if (!url) return (await stalled(tabId, G)) ?? { ok: false, why: "Google didn't open" };
   if (!at(url, G.host)) return { ok: true, why: "" };
   step("google");
-  const c = await inTab(tabId, googlePage, ["choose", { email, ms: 10000, G }], 25_000);
-  if (!c?.pressed) return { ok: false, why: c?.why ?? "Google's page didn't load" };
-  url = await hop(tabId, G, home);
-  if (url) return { ok: true, why: "" };
-  const held = await stalled(tabId, G);
-  if (held) return held;
-  const w = await inTab(tabId, googlePage, ["why", { G }], 10_000);
-  return { ok: false, why: w?.why || "Google asked for more" };
+  const back = G.forward ? await forward(tabId) : null;
+  try {
+    const c = await inTab(tabId, googlePage, ["choose", { email, ms: 10000, G }], 25_000);
+    if (!c?.pressed) return { ok: false, why: c?.why ?? "Google's page didn't load" };
+    url = await hop(tabId, G, home);
+    if (url) return { ok: true, why: "" };
+    const held = await stalled(tabId, G);
+    if (held) return held;
+    const w = await inTab(tabId, googlePage, ["why", { G }], 10_000);
+    return { ok: false, why: w?.why || "Google asked for more" };
+  } finally { if (back) await behind(tabId, back); }
+}
+/**
+ * Brings the Safeway tab to the front of its window for signing in (googleSignIn); its window too, only when the page
+ * still says it's hidden after that (the window minimized or covered). What to put back: the tab that was in front
+ * (`was`, none when the Safeway tab already was), or null when the tab is gone.
+ */
+async function forward(tabId) {
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  if (!t) return null;
+  let was = null;
+  if (!t.active) {
+    const [front] = await chrome.tabs.query({ active: true, windowId: t.windowId }).catch(() => []);
+    was = front && front.id !== tabId ? front.id : null;
+    await Promise.resolve(chrome.tabs.update(tabId, { active: true })).catch(() => {});
+  }
+  const shown = await inTab(tabId, () => document.visibilityState, [], 5000);
+  if (shown === "hidden") await Promise.resolve(chrome.windows.update(t.windowId, { focused: true })).catch(() => {});
+  step("forward");
+  return { was };
+}
+/** After signing in: the tab that was in front put back, only while the Safeway tab is still the one in front. */
+async function behind(tabId, { was }) {
+  if (was == null) return;
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  if (!t?.active) return;
+  await Promise.resolve(chrome.tabs.update(was, { active: true })).catch(() => {});
 }
 /**
  * Waits 30 s for the tab to land where `ok` accepts; landing on Safeway's sign-in service on the way (it runs its own
  * script before sending the tab on), `G.serviceWait` longer than that. The address landed on, or null.
  */
 async function hop(tabId, G, ok) {
-  const service = (u) => { try { return Boolean(G.service) && new URL(u).host === G.service; } catch { return false; } };
+  const service = (u) => serviceAt(G, u);
   const t0 = Date.now();
   const url = await arrive(tabId, (u) => ok(u) || service(u), 30_000);
   if (!url || !service(url) || ok(url)) return url;
@@ -527,10 +561,12 @@ async function hop(tabId, G, ok) {
 /** The tab still on Safeway's sign-in service: why, with what the page shows (read only); else null. */
 async function stalled(tabId, G) {
   const t = await chrome.tabs.get(tabId).catch(() => null);
-  try { if (!G.service || new URL(t?.url ?? "").host !== G.service) return null; } catch { return null; }
+  if (!serviceAt(G, t?.url)) return null;
   const r = await inTab(tabId, servicePage, ["read", { G }], 10_000);
   return { ok: false, why: "sign-in service didn't finish", service: serviceSeen(r?.seen) };
 }
+/** Whether `u` is on Safeway's sign-in service (`G.service`: its hosts, Dec 3). */
+function serviceAt(G, u) { try { return [].concat(G.service ?? []).includes(new URL(u).host); } catch { return false; } }
 /** What Safeway's sign-in service showed, in one line for the job's record. */
 function serviceSeen(s) {
   if (!s || typeof s !== "object") return "no answer from the page";

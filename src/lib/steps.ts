@@ -10,6 +10,7 @@ export const STEP_WORDS: Record<string, string> = {
   signin: "Signing in to Safeway…",
   google: "Signing in to Safeway…",
   service: "Signing in to Safeway…",
+  forward: "Signing in to Safeway…",
   add: "Changing the cart…",
   orders: "Reading your Safeway orders…",
   product: "Getting the details from Safeway…",

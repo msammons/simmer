@@ -9,6 +9,14 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
+- **In front for Google, at the sign-in service's real host (26.12.2.3).** Matt's cold start on 26.12.2.2, Dec 3, the
+  Safeway tab behind: still "Google asked for more" after 31 s, with no "service" step, so the tab never reached a host
+  the helper knew. Safeway's live page settings (`initOktaConfig`) send sign-in to `ciam.albertsons.com`, the same
+  service under Albertsons' own name; `albertsons.okta.com` is only in its code. Both are now read (`PAGE.google.service`,
+  a list). The job right after, the tab in front, went through Google in 6.5 s, so (Matt: "foreground the tab") once
+  the tab is on Google, before the account press, it's made the tab in front of its window, and its window focused
+  only if the page still says it's hidden; after the hop back, whatever came of it, the tab that was in front is put
+  back if the Safeway tab is still the one in front. Step `forward` in the job's record. Never for anything else.
 - **Safeway's sign-in service may be read, and is waited on (26.12.2.2).** Matt's two cold starts on Dev, Dec 2: Sam's
   account was pressed on Google, then the tab sat on Safeway's sign-in service ("Albertsons B2C IDP - Sign In") in the
   background past the 30 s wait; the helper had no permission to read that host and said "Google asked for more".
@@ -129,7 +137,7 @@ order Face ID approved, once, when the page says exactly what was approved.
   say "No search results" for a moment while its page builds, so that only counts once it has held for a few seconds. The background
   (`background.js`) has no timers (26.11.11): it looks for jobs when Simmer pushes it one, when Chrome starts, and when
   the panel opens, works until none are left, and stops. It does each job in a Safeway tab (`safeway.js`): one
-  already open (in the panel's window when it's open), or a new one behind; it's never brought to the front.
+  already open (in the panel's window when it's open), or a new one behind; it's brought to the front only for Google's sign-in (26.12.2.3).
 - **Says what it's doing as it goes (26.11.24).** Nov 23, Sam: "some sort of status message saying what the app is
   doing as it goes". At each step of a job (opening the cart or a search, waiting for Safeway, choosing Pickup, adding,
   pressing Checkout, reading pickup times, a day's times, choosing the time, setting the bags, reading the order,
