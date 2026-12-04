@@ -152,22 +152,22 @@ function TopLine({ cart, menu, add }: { cart: CartButton | null; menu: React.Rea
  * the list) the check's space stays, so the names line up. `photo`: the product's picture (Safeway rows); "" keeps its
  * space empty (a Safeway thing still to Find), so names line up; left out (other stores), there's no space for one.
  */
-function ShopRow({ title, sub, checked, onTick, onOpen, photo, control, more }: {
-  title: string; sub?: string; checked?: boolean; onTick?: () => void; onOpen?: () => void; photo?: string; control?: React.ReactNode; more: React.ReactNode;
+function ShopRow({ title, label = title, sub, checked, onTick, onOpen, photo, control, more }: {
+  title: string; label?: string; sub?: string; checked?: boolean; onTick?: () => void; onOpen?: () => void; photo?: string; control?: React.ReactNode; more: React.ReactNode;
 }) {
-  const name = <span data-row-name className={`block line-clamp-2 t-body ${checked ? "text-muted line-through" : ""}`}>{title}</span>;
+  const name = <span data-row-name className={`line-clamp-2 t-body ${checked ? "text-muted line-through" : ""}`}>{title}</span>;
   const small = <span data-row-sub className="block truncate t-foot text-muted">{sub}</span>;
   return (
     <div className="flex items-stretch pr-2" data-shop-row>
       {onTick
-        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={title} data-row-tick className="flex shrink-0 items-start pl-4 pr-2 pt-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
+        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={label} data-row-tick className="flex shrink-0 items-start pl-4 pr-2 pt-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
         : <span aria-hidden className="w-12 shrink-0" />}
       {photo !== undefined && (photo && onOpen
         ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden data-row-photo className="mr-2.5 mt-2 shrink-0 self-start rounded-lg active:opacity-60"><RowPhoto src={photo} /></button>
         : <span aria-hidden className="mr-2.5 mt-2 w-[46px] shrink-0">{photo && <RowPhoto src={photo} />}</span>)}
       <div className="min-w-0 flex-1 pl-1 pt-2">
         {onOpen
-          ? <button type="button" onClick={onOpen} aria-label={`${title}. Details`} data-row-open className="block w-full rounded-md text-left active:bg-sunk">{name}</button>
+          ? <button type="button" onClick={onOpen} aria-label={`${label}. Details`} data-row-open className="block w-full rounded-md text-left active:bg-sunk">{name}</button>
           : name}
         <div className="flex min-h-9 items-center gap-2 pb-1">
           {onOpen
@@ -213,14 +213,16 @@ type RowTap = { what: "tick" | "plus" | "find" | "details" | "remove" } | { what
 const ShopItemRow = memo(function ShopItemRow({ it, title, sub, photo, area, control, qty, inCart, canPick, hasProduct, onTap }: {
   it: Item; title: string; sub?: string; photo?: string; area: string; control: Control; qty: number; inCart: number; canPick: boolean; hasProduct: boolean; onTap: (it: Item, tap: RowTap) => void;
 }) {
-  const name = title;
+  // Her name for it leads what's said for the check, the control and the ⋯ ("Milk, Lucerne 2% Reduced Fat Milk").
+  const name = cap(it.item);
+  const label = title === name ? name : `${name}, ${title}`;
   const c = control === "cart" || control === "wait" ? <Stepper compact qty={qty} name={name} onChange={(q) => onTap(it, { what: control, qty: q })} />
     : control === "plus" ? <CartPlus name={name} onClick={() => onTap(it, { what: "plus" })} />
     : control === "find" ? <button onClick={() => onTap(it, { what: "find" })} aria-label={`Find ${name} at Safeway`} className={`${pill} glass text-accent`}>Find</button>
     : control === "remove" ? <RemoveButton name={name} onClick={() => onTap(it, { what: "remove" })} />
     : null;
   return (
-    <ShopRow title={name} sub={sub} photo={photo} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
+    <ShopRow title={title} label={label} sub={sub} photo={photo} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
       more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct, area)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : v.startsWith("area:") ? { what: "area", area: v.slice(5) } : { what: "move", store: v as Store })} />} />
   );
 }, sameProps);

@@ -8,6 +8,9 @@ describe("splitSize", () => {
     expect(splitSize("Blue Diamond Original Almond Milk - 48 Fl. Oz.")).toEqual({ name: "Blue Diamond Original Almond Milk", size: "48 fl oz" });
     expect(splitSize("Mission Super Soft Flour Tortillas Soft Taco Size - 20 Count")).toEqual({ name: "Mission Super Soft Flour Tortillas Soft Taco Size", size: "20 count" });
     expect(splitSize("Lucerne Thin Sliced Colby Jack Cheese 6.84 Oz - 6.84 OZ").size).toBe("6.84 oz");
+    expect(splitSize("Lucerne 2% Reduced Fat Milk - 1 Gallon")).toEqual({ name: "Lucerne 2% Reduced Fat Milk", size: "1 gallon" });
+    expect(splitSize("Lucerne Large Eggs - 18 Count").size).toBe("18 count");
+    expect(splitSize("Heavy Cream - 1 Pint").size).toBe("1 pint");
   });
   it("reads a pack of smaller ones", () => {
     expect(splitSize("GoGo squeeZ Applesauce Apple Strawberry - 12-3.2 Oz")).toEqual({ name: "GoGo squeeZ Applesauce Apple Strawberry", size: "12 × 3.2 oz" });

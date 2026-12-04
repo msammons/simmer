@@ -46,13 +46,14 @@ export function byArea<T>(store: Store, rows: T[], areaFor: (row: T) => string):
 // ---- a product's size, off its name
 
 /** The units Safeway's names end in ("- 16 Oz", "- 48 Fl. Oz.", "- 20 Count", "- 12-3.2 Oz"). */
-const UNIT = String.raw`fl\.?\s*oz|oz|lbs?|count|ct|gal|qt|pt|kg|g|ml|l|pk|pack|each|ea`;
+const UNIT = String.raw`fl\.?\s*oz|fluid\s+ounces?|ounces?|oz|pounds?|lbs?|count|ct|gallons?|gal|quarts?|qt|pints?|pt|dozen|liters?|kg|g|ml|l|pk|pack|each|ea`;
 const SIZE = new RegExp(String.raw`\s+-\s+(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*(${UNIT})\.?$`, "i");
 
 /** A unit as it's shown: lower case, tidied ("Fl. Oz." → "fl oz", "Lbs" → "lb", "Ct" → "count"). */
 function unitText(u: string): string {
   const k = u.toLowerCase().replace(/\.|\s+/g, "");
-  return k === "floz" ? "fl oz" : k === "lbs" ? "lb" : k === "ct" ? "count" : k === "ea" ? "each" : k === "pk" ? "pack" : k;
+  const plain: Record<string, string> = { floz: "fl oz", fluidounce: "fl oz", fluidounces: "fl oz", ounce: "oz", ounces: "oz", lbs: "lb", pound: "lb", pounds: "lb", ct: "count", ea: "each", pk: "pack", gallons: "gallon", quarts: "quart", pints: "pint", liters: "liter" };
+  return plain[k] ?? k;
 }
 
 /**
