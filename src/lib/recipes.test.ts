@@ -73,20 +73,26 @@ describe("the recipe collection", () => {
 });
 
 describe("typed meal ideas", () => {
-  it("get an ingredient list each, and are kept without one when the writer fails", async () => {
+  it("are a name and a guessed effort, with no ingredients written for them (Dec 3)", async () => {
     const gemini = await import("./gemini");
+    const prompts: string[] = [];
     const spy = vi.spyOn(gemini, "generateJson").mockImplementation((async (prompt: string) => {
-      if (prompt.includes("ingredient list")) return { data: { ideas: [{ name: "Tacos", ingredients: ["1 lb ground beef", "8 tortillas", ""] }, { name: "Pizza night", ingredients: ["1 pizza dough"] }] }, model: "m", sources: [] };
-      return { data: { ideas: [{ name: "Tacos", effort: "quick" }, { name: "Pizza night", effort: "regular" }] }, model: "m", sources: [] };
+      prompts.push(prompt);
+      return { data: { ideas: [{ name: "Tacos", effort: "quick" }, { name: "Veggie", effort: "regular" }] }, model: "m", sources: [] };
     }) as never);
-    const made = await guessIdeas(["Tacos", "Pizza night"], "Typed in");
-    expect(made.map((d) => d.ingredients)).toEqual([["1 lb ground beef", "8 tortillas"], ["1 pizza dough"]]);
-    expect(made[0].effort).toBe("quick");
+    const made = await guessIdeas(["Tacos", "Veggie"], "Typed in");
+    expect(made.map((d) => [d.name, d.effort, d.ingredients])).toEqual([["Tacos", "quick", []], ["Veggie", "regular", []]]);
+    expect(prompts.some((p) => /ingredient/i.test(p))).toBe(false);
     spy.mockRejectedValue(new Error("no key"));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const bare = await guessIdeas(["Tacos", "Pizza night"], "Typed in");
-    expect(bare.map((d) => [d.name, d.ingredients])).toEqual([["Tacos", []], ["Pizza night", []]]);
+    const bare = await guessIdeas(["Tacos", "Veggie"], "Typed in");
+    expect(bare.map((d) => [d.name, d.ingredients])).toEqual([["Tacos", []], ["Veggie", []]]);
     err.mockRestore(); spy.mockRestore();
+  });
+
+  it("keeps only ingredients read from the text, never ones added to it (Dec 3)", () => {
+    const d = checkAgainst("Veggie side: steam the green beans, toss with butter and lemons", { name: "Veggie side", ingredients: ["green beans", "2 tbsp butter", "1 lemon", "1 lb broccoli", "salt and pepper", "S&P"], steps: [], effort: "quick" }, "Typed in");
+    expect(d.ingredients).toEqual(["green beans", "butter", "lemon", "S&P"]);
   });
 });
 
@@ -122,9 +128,9 @@ describe("review fixes (Nov 19)", () => {
     expect(looksLikeIdeas("1.5 lb chicken")).toBeNull();
   });
 
-  it("drops only invented amounts, and only the unit with them", () => {
+  it("drops only invented amounts, and only the unit with them; an invented ingredient goes whole (Dec 3)", () => {
     const d = checkAgainst("½ cup milk, chicken breasts, 2 carrots", { name: "x", ingredients: ["1/2 cup milk", "3 chicken breasts", "1/4 cup butter", "2 carrots", "1½ cups flour"], steps: [], effort: "regular" }, "Typed in");
-    expect(d.ingredients).toEqual(["1/2 cup milk", "chicken breasts", "butter", "2 carrots", "flour"]);
+    expect(d.ingredients).toEqual(["1/2 cup milk", "chicken breasts", "2 carrots"]);
   });
 
   it("reads a .jpg picture", async () => {

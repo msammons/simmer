@@ -16,6 +16,29 @@ export const KIND_NAMES: Record<Kind, string> = { quick: "Quick", regular: "Regu
  */
 export type Dish = { id: string; kind: Kind; recipe: string; pinned: boolean; added: string; day?: string };
 
+/** The longest write-in meal kept, as the server cuts every planned name (ops/route.ts clean). */
+export const WRITE_IN_MAX = 80;
+
+/**
+ * A write-in meal (Marcela, Dec 3: "pizza out, chili leftovers… things that don't need to be a recipe"): her own words,
+ * spaces tidied, kept as the meal's `recipe` (as "Dinner with G&G" always was). It isn't a recipe and isn't saved to
+ * Recipes; it has no ingredients, so nothing goes on the List or Shop for it. Under its pill's kind, else a dinner with
+ * no label. Null when there are no words.
+ */
+export function writeIn(text: string, kind: Kind | null, day: string): { kind: Kind; recipe: string; pinned: boolean; day: string } | null {
+  const words = text.replace(/\s+/g, " ").trim().slice(0, WRITE_IN_MAX).trim();
+  return words ? { kind: kind ?? "regular", recipe: words, pinned: true, day } : null;
+}
+
+/**
+ * Whether the Add meal sheet offers her words as a write-in (Add “Pizza out”): she has typed something, and it isn't
+ * already the name of one of her recipes, which is offered as itself below.
+ */
+export const offerWriteIn = (text: string, recipeNames: string[]) => {
+  const t = norm(text);
+  return Boolean(t) && !recipeNames.some((n) => norm(n) === t);
+};
+
 /**
  * Old meal plans are kept (Sam, Nov 24: "past and shopped-for meals stay on Meals with their text dimmed"): a meal is
  * dimmed once it's shopped for (New plan gave it a made date) or its day has passed. Answers whether it's dimmed.

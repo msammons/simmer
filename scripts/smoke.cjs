@@ -309,7 +309,8 @@ const began = Date.now();
       await page.setViewportSize({ width: 320, height: 640 }); await frames();
       ok("add a meal: fits 320 wide", (await addSheet.evaluate((el) => el.scrollWidth - el.clientWidth)) <= 0);
       await box.fill("Dinner at Grandma's");
-      ok("add a meal: no match says so, and nothing to tap", await seen(addSheet.getByText("No recipe called “Dinner at Grandma's”"), 2000) && (await addSheet.getByRole("button", { name: /New recipe|Add a recipe/ }).count()) === 0);
+      // No match: her words are offered as the meal itself (Marcela, Dec 3), and nothing makes a recipe.
+      ok("add a meal: no match offers her words as the meal, and no new recipe", await seen(addSheet.getByRole("button", { name: "Add “Dinner at Grandma's”" }), 2000) && (await addSheet.getByText(/^No recipe called/).count()) === 0 && (await addSheet.getByRole("button", { name: /New recipe|Add a recipe/ }).count()) === 0);
       await page.setViewportSize({ width, height }); await frames();
       await addSheet.getByRole("button", { name: "Close" }).last().tap(); await gone(addSheet);
       await page.screenshot({ path: `${dir}/2-week-planned.png`, fullPage: true });

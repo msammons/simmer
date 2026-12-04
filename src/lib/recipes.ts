@@ -430,14 +430,19 @@ const AMOUNT = new RegExp(String.raw`^(?:\(?[\d\s./-]+\)?\s*)+(?:(?:${Object.key
 /**
  * Checked by code: a number of minutes, servings or an amount must appear in the source text (never invented; Nov 19:
  * fractions were let through whatever the text said), so an amount the model added is dropped, with its unit, and the
- * ingredient kept; empty lines go.
+ * ingredient kept; an ingredient with none of its words in the text goes (Dec 3), and so do empty lines.
  */
 export function checkAgainst(source: string, r: ModelRecipe, src: string): Draft {
   const nums = new Set(numbersIn(source));
   const has = (n: number | undefined) => (n && nums.has(String(n)) ? n : null);
   const rawIngredients = Array.isArray(r.ingredients) ? r.ingredients.filter((x): x is string => typeof x === "string") : [];
   const rawSteps = Array.isArray(r.steps) ? r.steps.filter((x): x is string => typeof x === "string") : [];
-  const ingredients = rawIngredients.map((l) => l.trim()).filter(Boolean).map((l) =>
+  // An ingredient none of whose words is in the text was made up, not read (Marcela, Dec 3: no made-up ingredients).
+  const glue = new Set(["and", "the", "for", "with", "fresh", "large", "small", "medium", "cup", "tbsp", "tsp", "lb", "pound", "ounce", "can", "package", "bag"]);
+  const wordsOf = (t: string) => norm(t).split(" ").map(norm).filter((w) => w.length > 2 && !/^\d/.test(w) && !glue.has(w)); // each one singular
+  const words = new Set(wordsOf(source));
+  const said = (l: string) => { const ws = wordsOf(l); return !ws.length || ws.some((w) => words.has(w)); };
+  const ingredients = rawIngredients.map((l) => l.trim()).filter(Boolean).filter(said).map((l) =>
     numbersIn(l).every((a) => nums.has(a)) ? l : plainFractions(l).replace(AMOUNT, "").trim() || l);
   const minutes = has(r.minutes);
   return {
@@ -487,32 +492,12 @@ export async function readRecipeFile(file: { name: string; mimeType: string; dat
   return (data.recipes ?? []).filter((r) => r.name?.trim()).slice(0, 60).map((r) => checkAgainst(r.text ?? "", r, src));
 }
 
-/** Meal ideas ("Tacos") become recipes that are just a name and a guessed effort: enough to plan with. */
-export async function guessIdeas(names: string[], src: string): Promise<Draft[]> {
-  const [drafts, lists] = await Promise.all([guessEffort(names, src), ingredientLists(names)]);
-  return drafts.map((d, i) => ({ ...d, ingredients: lists[i] }));
-}
-
 /**
- * A short plain ingredient list for each idea (Nov 3), so an idea can go on the grocery list. Any failure leaves the lists
- * empty: the idea is saved anyway and reads "No ingredients yet" until she adds them.
+ * Meal ideas ("Tacos") become recipes that are just a name and a guessed effort: enough to plan with. No ingredients are
+ * written for them (Marcela, Dec 3: "Just leave it blank. Don't want ai recipes!!"; the Nov 3 ingredient lists are gone):
+ * an idea reads "No ingredients yet" until she adds her own.
  */
-async function ingredientLists(names: string[]): Promise<string[][]> {
-  try {
-    if (!(await withinCap("read"))) return names.map(() => []);
-    const { text, restore } = await privately(names.join("\n"));
-    const { data } = await generateJson<{ ideas: { name: string; ingredients: string[] }[] }>(
-      `Each line is a family dinner idea. For each, in the same order and with the name exactly as written, write a short plain ingredient list for a typical family version: 5 to 10 lines, each an amount and an item ("1 lb ground turkey", "2 lemons"), no steps.\n\n${text}`,
-      { type: "OBJECT", properties: { ideas: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, ingredients: { type: "ARRAY", items: { type: "STRING" } } }, required: ["name", "ingredients"] } } }, required: ["ideas"] },
-      { light: true, timeoutMs: 15_000 },
-    );
-    const by = new Map((data.ideas ?? []).map((g) => [norm(restore(g.name)), g]));
-    return names.map((n, i) => ((by.get(norm(n)) ?? data.ideas?.[i])?.ingredients ?? []).map((l) => restore(String(l)).replace(/\s+/g, " ").trim().slice(0, 100)).filter(Boolean).slice(0, 14));
-  } catch (e) {
-    console.error("couldn't write ingredients for ideas", e);
-    return names.map(() => []);
-  }
-}
+export const guessIdeas = (names: string[], src: string): Promise<Draft[]> => guessEffort(names, src);
 
 async function guessEffort(names: string[], src: string): Promise<Draft[]> {
   const bare = (name: string, effort: Effort, makeAhead = false, forWho: For = "everyone"): Draft => ({
