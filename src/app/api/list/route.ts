@@ -1,7 +1,7 @@
 import { AppError } from "@/lib/errors";
 import { dinnerAmount, recordTrip } from "@/lib/plan";
 import { clearCart, loadCart } from "@/lib/safeway";
-import { addItem, addItems, addStaple, checkItem, haveTheRest, haveItem, needItem, unneedItem, doneShopping, loadList, moveItem, moveStaple, removeItem, removeKept, renameGroup, setStaple, SECTIONS, STORES, type Section, type StapleKind, type Store } from "@/lib/groceries";
+import { addItem, addItems, addStaple, checkItem, haveTheRest, haveItem, needItem, unneedItem, doneShopping, fileArea, loadList, moveItem, moveStaple, removeItem, removeKept, renameGroup, setStaple, SECTIONS, STORES, type Section, type StapleKind, type Store } from "@/lib/groceries";
 import { norm } from "@/lib/words";
 import { backUpAfter, before } from "@/lib/ops/backup";
 import { api, body, clean, refuse } from "@/lib/ops/route";
@@ -15,7 +15,7 @@ const isKind = (s: unknown): s is StapleKind => s === "common" || s === "special
 export const GET = api((req) => freshRead(req, LIST, loadList));
 
 /**
- * POST { op, ... }: add { text, by }, many { items: { item, quantity, check? }[], for, by }, need { id }, have {}, check { id, checked }, move { id, store?, section? }, remove { id },
+ * POST { op, ... }: add { text, by }, many { items: { item, quantity, check? }[], for, by }, need { id }, have {}, check { id, checked }, move { id, store?, section? }, area { item, store, area }, remove { id },
  * done { store }, and Stock's keepAdd { text, section? }, keepRemove { item }, keepMove { item, section }, keepSet { item,
  * kind?, group? } (keepAdd also takes kind?, group?, need?), keepGroup { from, to } (a group renamed, or removed with to "").
  * Answers with the list as it is after the change. The change and the list answered are one transaction (Nov 19), so
@@ -38,6 +38,8 @@ export const POST = api(async (req) => {
         break;
       }
       case "check": await checkItem(clean(b.id, 40), Boolean(b.checked)); break;
+      // Shop's ⋯ Move to an area (Dec 3): remembered by its name for that store.
+      case "area": if (!isStore(b.store)) throw new AppError("Which store?"); await fileArea(clean(b.item), b.store, clean(b.area, 40)); break;
       case "move": await moveItem(clean(b.id, 40), { ...(isStore(b.store) && { store: b.store }), ...(isSection(b.section) && { section: b.section }) }); break;
       case "many": {
         // A recipe's ingredients: merged into what's already on the list, in one write.

@@ -926,7 +926,9 @@ const began = Date.now();
           await page.unroute("**/api/checkout"); await page.unroute("**/api/checkout/passkey");
         }
       }
-      ok("shop: a Safeway row says its Safeway product and how many under its name", await seen(rowOf("Milk").getByText(/Lucerne 2% Reduced Fat Milk.* · Need 1 gallon/)));
+      // Layout E (Dec 3): Safeway's product is the name, its size on the small line with how many.
+      ok("shop: a Safeway row shows its Safeway product as the name, and its size and how many under it", await seen(rowOf("Milk").locator("[data-row-name]").getByText("Lucerne 2% Reduced Fat Milk", { exact: true }))
+        && await rowOf("Milk").locator("[data-row-sub]").getByText(/^1 gallon · (.* · )?Need 1 gallon$/).isVisible());
       // A product's details (Marcela, Nov 29): from the row's ⋯, the whole name and the picture in a sheet; the row stays as it was.
       {
         await pickMore(page.getByRole("button", { name: "More for Milk" }), "Product details");
@@ -938,8 +940,12 @@ const began = Date.now();
         await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
         // Tapping the name opens them too, and only the check ticks (Matt, Dec 1).
         const was = await tick("Milk").getAttribute("aria-checked");
-        await page.getByRole("button", { name: /^Milk\. Details$/ }).tap();
+        await page.getByRole("button", { name: /^Milk\b.*\. Details$/ }).tap();
         ok("shop: tapping a Safeway row's name opens its details within 150 ms and doesn't tick it", await within150(() => pd.isVisible()) && (await tick("Milk").getAttribute("aria-checked")) === was);
+        await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
+        // Its picture opens them too (layout E, Dec 3).
+        await rowOf("Milk").locator("[data-row-photo]").tap();
+        ok("shop: tapping a Safeway row's picture opens its details and doesn't tick it", await within150(() => pd.isVisible()) && (await tick("Milk").getAttribute("aria-checked")) === was);
         await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
         ok("app: the page itself never zooms (Matt, Dec 1: scrolling only; the product picture zooms by itself)", (await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "pan-x pan-y");
         ok("shop: a row without a Safeway product has no details to open", (await tick("Coffee").count()) === 1 && (await page.getByRole("button", { name: /^Coffee\. Details$/ }).count()) === 0);
@@ -1012,12 +1018,11 @@ const began = Date.now();
         await page.getByRole("radio", { name: "All" }).tap();
         ok("shop: All shows every store again", await until(async () => (await page.locator("main section h2").allInnerTexts()).join() === "Safeway,Trader Joe's,Costco", 2000));
       }
-      // None of the old things are back on Shop: the Safeway groups, thumbnails on rows, Clear, a
+      // None of the old things are back on Shop: the Safeway groups, Clear, a
       // "connected" status (no timer keeps one fresh, Nov 11).
       {
         const old = [];
         if (await page.getByRole("heading", { name: /^(Same as last time|To find|In the cart)$/ }).count()) old.push("the Safeway groups");
-        if (await page.locator("main img").count()) old.push("thumbnails");
         if (await page.getByRole("button", { name: "Clear", exact: true }).count()) old.push("Clear");
         if (await page.getByText(/Can't reach Safeway right now|isn't connected/).count()) old.push("a guess whether the helper's there");
         ok("shop: none of the old things are back", !old.length, old.join(", "));
@@ -1273,20 +1278,23 @@ const began = Date.now();
     await settingsHere("Shop");
     {
       const rows = page.locator("[data-shop-row]");
-      ok(`${tag}: every Shop row is one height`, (await rows.count()) > 3 && await rows.evaluateAll((rs) => new Set(rs.map((r) => Math.round(r.getBoundingClientRect().height))).size === 1));
-      ok(`${tag}: no thumbnails on Shop rows`, (await page.locator("[data-shop-row] img").count()) === 0);
+      // Layout E (Matt, Dec 3): rows grow with their name, up to two lines; Safeway rows have a picture's space (a picture
+      // once there's a product), the other stores none, and the names in a store start at one edge.
+      ok(`${tag}: Safeway rows with a product have a picture; Trader Joe's and Costco rows have no picture space`,
+        (await page.locator("main section").filter({ has: page.getByRole("heading", { name: "Safeway", exact: true }) }).locator("[data-row-photo]").count()) >= 2
+        && (await page.locator("main section").filter({ has: page.getByRole("heading", { name: /^(Trader Joe's|Costco)$/ }) }).locator("[data-shop-row] img, [data-shop-row] [data-row-photo]").count()) === 0);
+      ok(`${tag}: names in each store line up`, await page.locator("main section").evaluateAll((ss) => ss.every((s) => new Set([...s.querySelectorAll("[data-row-name]")].map((n) => Math.round(n.getBoundingClientRect().left))).size <= 1)));
       // A long name is cut short, never pushing the control or ⋯ off the row.
-      ok(`${tag}: long names truncate and every row's controls stay on it`, await rows.evaluateAll((rs) => rs.every((r) => { const b = r.getBoundingClientRect(); return r.scrollWidth <= r.clientWidth && [...r.children].every((c) => c.getBoundingClientRect().right <= b.right + 0.5); })));
-      // Every row's words fit inside it (Nov 24: a long Safeway-site cart name wrapped to three lines and hid its price):
-      // the name on one line, cut short, and the line under it (product, amount or price) wholly inside the row.
-      ok(`${tag}: every Shop row's name is one line and the line under it shows whole`, await rows.evaluateAll((rs) => rs.every((r) => {
+      ok(`${tag}: long names truncate and every row's controls stay on it`, await rows.evaluateAll((rs) => rs.every((r) => { const b = r.getBoundingClientRect(); return r.scrollWidth <= r.clientWidth && [...r.querySelectorAll("button")].every((c) => c.getBoundingClientRect().right <= b.right + 0.5); })));
+      // Every row's words fit inside it (Nov 24: a long Safeway-site cart name hid its price): the name on at most two lines,
+      // and the line under it (size, price, amount) wholly inside the row.
+      ok(`${tag}: every Shop row's name is at most two lines and the line under it shows whole`, await rows.evaluateAll((rs) => rs.every((r) => {
         const b = r.getBoundingClientRect(), name = r.querySelector("[data-row-name]"), under = r.querySelector("[data-row-sub]");
         const n = name.getBoundingClientRect(), u = under?.getBoundingClientRect();
-        return n.height <= parseFloat(getComputedStyle(name).lineHeight) + 1 && n.top >= b.top - 0.5 && (!u || (u.top >= n.bottom - 0.5 && u.bottom <= b.bottom + 0.5));
+        return n.height <= 2 * parseFloat(getComputedStyle(name).lineHeight) + 1 && n.top >= b.top - 0.5 && (!u || (u.top >= n.bottom - 0.5 && u.bottom <= b.bottom + 0.5));
       })), await rows.evaluateAll((rs) => rs.map((r) => `${Math.round(r.getBoundingClientRect().height)}:${r.innerText.replace(/\s+/g, " ").slice(0, 40)}`).join(" | ")));
       const loose = rows.filter({ hasText: "Sparkling Water" });
-      ok(`${tag}: a long-named cart thing from Safeway's site keeps the row's height and shows its price`, (await loose.count()) === 1 && await loose.getByText("$5.99", { exact: true }).isVisible()
-        && Math.round((await loose.boundingBox()).height) === Math.round((await rows.first().boundingBox()).height));
+      ok(`${tag}: a long-named cart thing from Safeway's site shows its price`, (await loose.count()) === 1 && await loose.getByText(/\$5\.99/).isVisible());
       ok(`${tag}: a long-named Safeway row keeps its control`, await page.getByRole("button", { name: /^(Add|Find) Extra large organic/ }).isVisible());
       const co = await page.getByRole("button", { name: "Check out" }).boundingBox();
       ok(`${tag}: Check out sits above the list`, Boolean(co) && co.y < (await rows.first().boundingBox()).y, JSON.stringify(co));

@@ -126,16 +126,25 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
 
 The Shop tab (`components/Shop.tsx`, with Find and the cart's workings in `Safeway.tsx`, logic in `lib/shop.ts` with
 tests) is one page, grouped by store: Safeway, then Trader Joe's, then Costco (a store with nothing doesn't show), with a
-filter pinned under the top bar (All or one store). Every row is the same height (the name on one line, cut short with …, so the line under it always shows) with a tick (got it, in the store or
-delivered), the household's name for the thing, and one small line: for a Safeway thing with a chosen product, Safeway's
-product name and "Need …"; otherwise the amount. While Safeway can be reached, a Safeway row also has + (its favorite into
+filter pinned under the top bar (All or one store). Within each store, rows sit under that store's areas (Marcela, Dec 3,
+like AnyList; `lib/areas.ts`, with tests): Safeway Produce, Bakery, Deli, Meat & seafood, Dairy & eggs, Pantry, Snacks &
+drinks, Frozen, Household, Other; Trader Joe's Produce, Bread, Dairy & cheese, Meat, Pantry, Snacks, Frozen, Other; Costco
+Produce, Meat, Bakery, Dairy, Pantry, Frozen, Household, Other; empty areas hidden. Areas are Shop's only: the List's four
+sections stay as they are. A thing's area in each store is remembered by its name in the Ingredients tab (one column per
+store), guessed with its store and section in the same filing question; things on the list without them are guessed once
+as the list is read; until then Pantry, Freezer and Household things show in that area and the rest in Other. A row's ⋯
+has Move to (each other area of its store), remembered by name. Rows follow layout E (Matt, Dec 3): a tick (got it, in
+the store or delivered), on Safeway rows a small product picture (its space kept empty for a thing still to Find, so names
+line up; none at the other stores), then the name across the row on up to two lines, and under it the small line with the
+row's control and ⋯ at its right. A Safeway thing with a chosen product shows Safeway's product name, its size taken off the
+end and put on the small line ("16 oz · $4.49 · Need 2"); otherwise the household's name and the amount. While Safeway can be reached, a Safeway row also has + (its favorite into
 the cart), Find (Safeway's choices with pictures, in a sheet, one item at a time) or − n + once it's in the cart; the
 line above the list has an Add favorites button just left of Shop's ⋯ (no count, styled like the row +; Sam, Nov 24) when more than one favorite product (Find shows it as "Your favorite"; Sam, Nov 24: "Yes update usual to favorite") is not in the cart yet, on All or Safeway; Check out always has its cart picture and the line fits whole at 375 and 390 wide, the status words being what give way; and things put in the cart on Safeway's own site end the Safeway group. On the line above the list,
 Check out and a small status line sit on the left and Shop's ⋯ on the right. There's no price there (Sam, Nov 24: "We
 can drop the dollar amount by cart"; the total is on the Check out sheet). A product's details (Marcela, Nov 29:
 the whole name, the picture big enough to read, what flavor it is) open from a Safeway row's name or its ⋯ (Product details;
 only the check ticks a row, Matt, Dec 1: "only tapping the check mark should check it"; a row with no Safeway product
-has nothing to open, and Shop rows have no pictures) and from a product's picture or name in Find (`Product.tsx`):
+has nothing to open; a row's picture opens them too) and from a product's picture or name in Find (`Product.tsx`):
 the whole name as the title, the price, and the picture under it (1200 wide from Safeway's picture server, zooming in place by a tap
 or two fingers, the page never zooming), then a More details button (Matt, Dec 1: "let's not open full details until the user taps a button"), which shows Safeway's other pictures of it, size, price by the unit,
 shoppers' stars, aisle, flavor or type, description, ingredients, directions, warnings and nutrition, all in the app (Matt,
