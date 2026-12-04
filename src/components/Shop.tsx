@@ -7,7 +7,7 @@ import { cartTotal, findItems, money, shownAmount, type FindItem } from "@/lib/s
 import { LOOKING, STEP_WORDS, cartReadWords } from "@/lib/steps";
 import { cartRows, heldIds, tiesOf } from "@/lib/stock-rows";
 import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type SafewayOff } from "./Safeway";
-import { Alert, BrandBar, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
+import { Alert, BrandBar, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Row, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
 import { AREAS, areaOf, byArea, OTHER, splitSize } from "@/lib/areas";
@@ -66,12 +66,13 @@ function More({ name, options, onPick }: { name: string; options: MoreOption[]; 
  * The ⋯ choices for a list item: its Safeway product's details (Marcela, Nov 29: the whole name, the picture big; the row
  * itself is the tick, so they're here), pick another Safeway product (when there's one to change), or get it somewhere else.
  */
-function moreFor(it: Item, inCart: number, canPick: boolean, hasProduct: boolean, area: string) {
+function moreFor(it: Item, inCart: number, canPick: boolean, hasProduct: boolean) {
   return [
     { value: "details", label: "Product details", off: !hasProduct },
     { value: "pick", label: "Pick another", off: !canPick },
-    // Another area of its store on Shop (Marcela, Dec 3), remembered by its name; the one it's in isn't offered.
-    ...AREAS[it.store].filter((a) => a !== area).map((a) => ({ value: `area:${a}`, label: `Move to ${a}` })),
+    // Another area of its store on Shop (Marcela, Dec 3), in its own short sheet (Matt, Dec 3: one choice per area made
+    // this menu far too long).
+    { value: "area", label: "Change area" },
     ...STORES.map((s) => ({ value: s, label: `Get it at ${STORE_NAMES[s]}`, off: s === it.store || inCart > 0 })),
   ];
 }
@@ -160,11 +161,11 @@ function ShopRow({ title, label = title, sub, checked, onTick, onOpen, photo, co
   return (
     <div className="flex items-stretch pr-2" data-shop-row>
       {onTick
-        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={label} data-row-tick className="flex shrink-0 items-start pl-4 pr-2 pt-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
+        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={label} data-row-tick className="flex shrink-0 items-center pl-4 pr-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
         : <span aria-hidden className="w-12 shrink-0" />}
       {photo !== undefined && (photo && onOpen
-        ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden data-row-photo className="mr-2.5 mt-2 shrink-0 self-start rounded-lg active:opacity-60"><RowPhoto src={photo} /></button>
-        : <span aria-hidden className="mr-2.5 mt-2 w-[46px] shrink-0">{photo && <RowPhoto src={photo} />}</span>)}
+        ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden data-row-photo className="mr-2.5 shrink-0 self-center rounded-lg active:opacity-60"><RowPhoto src={photo} /></button>
+        : <span aria-hidden data-row-photo-space className="mr-2.5 size-[46px] shrink-0 self-center">{photo && <RowPhoto src={photo} />}</span>)}
       <div className="min-w-0 flex-1 pl-1 pt-2">
         {onOpen
           ? <button type="button" onClick={onOpen} aria-label={`${label}. Details`} data-row-open className="block w-full rounded-md text-left active:bg-sunk">{name}</button>
@@ -205,6 +206,8 @@ const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub 
 type Control = "cart" | "wait" | "plus" | "find" | "remove" | "";
 /** A tap on a row, handed to Shop: tick, a number for − n +, Add, Find (or Pick another), or Get it at another store. */
 type RowTap = { what: "tick" | "plus" | "find" | "details" | "remove" } | { what: "cart" | "wait"; qty: number } | { what: "move"; store: Store } | { what: "area"; area: string };
+/** Change area's sheet (Dec 3): the row's thing and the area it's in now. */
+type AreaPick = { it: Item; area: string };
 
 /**
  * A list item's row, drawn again only when what it shows changes (a tick redraws its own row, not the list). Everything
@@ -223,7 +226,7 @@ const ShopItemRow = memo(function ShopItemRow({ it, title, sub, photo, area, con
     : null;
   return (
     <ShopRow title={title} label={label} sub={sub} photo={photo} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
-      more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct, area)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : v.startsWith("area:") ? { what: "area", area: v.slice(5) } : { what: "move", store: v as Store })} />} />
+      more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : v === "area" ? { what: "area", area } : { what: "move", store: v as Store })} />} />
   );
 }, sameProps);
 
@@ -252,6 +255,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const [removing, setRemoving] = useState<{ line: CartLine; item: string } | null>(null); // an out-of-stock cart thing waiting on Remove's confirm, with its row's item
   const [checkingOut, setCheckingOut] = useState(false); // the Check out sheet (Nov 13)
   const [where, setWhere] = useState<Where>("all");
+  const [pickingArea, setPickingArea] = useState<AreaPick | null>(null); // Change area's sheet
   const areas = list?.areas ?? {};
   const { items, toFind, findable, infos } = useMemo(() => {
     const all = list?.items ?? [], staples = list?.staples ?? [];
@@ -306,7 +310,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     if (t.what === "tick") return tickIt(it, !it.checked);
     if (t.what === "find") return setFinding(it.id);
     if (t.what === "move") return act.move(it, t.store);
-    if (t.what === "area") return act.area(it, t.area);
+    if (t.what === "area") return setPickingArea({ it, area: t.area });
     const f = infos.get(it.id), l = lineOf.get(it.id);
     if (t.what === "details") {
       const seen = l ? { id: l.productId, name: l.name, image: l.image, price: l.price } : f?.picked;
@@ -438,6 +442,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
         </Sheet>
       )}
       {details && <ProductSheet p={details} onClose={() => setDetails(null)} />}
+      {pickingArea && <AreaSheet pick={pickingArea} onPick={(a) => { setPickingArea(null); if (a !== pickingArea.area) act.area(pickingArea.it, a); }} onClose={() => setPickingArea(null)} />}
       {checkingOut && <CheckoutSheet count={count} total={total} estimate={estimate} onClose={() => { setCheckingOut(false); void sw.refresh(); }} />}
       <ConfirmSheet open={ordering} title="Mark the cart bought?" message="Everything in the cart comes off Shop, as bought." confirm="Mark it bought"
         onConfirm={() => {
@@ -460,6 +465,23 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       {/* Safeway's problems (a search or a cart change that didn't happen) show over the page, Find's sheet too. */}
       <Alert open={Boolean(sw.problem)} title="That didn't go through" message={sw.problem ?? ""} onClose={() => sw.setProblem(null)} />
     </div>
+  );
+}
+
+/**
+ * Change area (Dec 3): the store's areas in its order, the one it's in now checked; a pick moves it at once and is
+ * remembered by its name.
+ */
+function AreaSheet({ pick, onPick, onClose }: { pick: AreaPick; onPick: (area: string) => void; onClose: () => void }) {
+  const name = cap(pick.it.item);
+  return (
+    <Sheet label="Change area" title={name} note={`${name} at ${STORE_NAMES[pick.it.store]}, in ${pick.area}`} onClose={onClose}>
+      <div className="pb-2">
+        <Group header={`Area at ${STORE_NAMES[pick.it.store]}`}>
+          {AREAS[pick.it.store].map((a) => <Row key={a} title={a} role="radio" checked={a === pick.area} accessory="check" onClick={() => onPick(a)} />)}
+        </Group>
+      </div>
+    </Sheet>
   );
 }
 

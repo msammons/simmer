@@ -951,6 +951,25 @@ const began = Date.now();
         ok("app: the page itself never zooms (Matt, Dec 1: scrolling only; the product picture zooms by itself)", (await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "pan-x pan-y");
         ok("shop: a row without a Safeway product has no details to open", (await tick("Coffee").count()) === 1 && (await page.getByRole("button", { name: /^Coffee\. Details$/ }).count()) === 0);
       }
+      // Change area (Matt, Dec 3): one ⋯ choice opening a short sheet of the store's areas, the one it's in checked; a pick
+      // moves the row at once.
+      {
+        const more = page.getByRole("button", { name: "More for Coffee" });
+        const labels = (await readMore(more)).map((o) => o.label);
+        ok("shop: a row's ⋯ has one Change area and no Move to choices", labels.includes("Change area") && !labels.some((l) => l.startsWith("Move to")), labels.join());
+        const areaOfRow = () => rowOf("Coffee").evaluate((r) => r.closest("[data-shop-area]")?.getAttribute("data-shop-area"));
+        const was = await areaOfRow();
+        await pickMore(more, "Change area");
+        const as = page.getByRole("dialog", { name: "Change area" });
+        await as.waitFor();
+        const radios = await as.getByRole("radio").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}${b.getAttribute("aria-checked") === "true" ? "*" : ""}`));
+        ok("shop: Change area lists the store's areas in order with the current one checked", radios.join() === ["Produce", "Meat", "Bakery", "Dairy", "Pantry", "Frozen", "Household", "Other"].map((a) => (a === was ? `${a}*` : a)).join(), radios.join());
+        const to = was === "Frozen" ? "Bakery" : "Frozen";
+        await as.getByRole("radio", { name: to }).tap();
+        ok("shop: picking an area moves the row there within 150 ms", await within150(async () => (await as.count()) === 0 && (await areaOfRow()) === to));
+        await idle();
+        await pickMore(more, "Change area"); await as.getByRole("radio", { name: was }).tap(); await gone(as); await idle();
+      }
       ok("shop: a cart thing added on Safeway ends the Safeway group, with its price", (await swGroup.locator("[data-shop-row]").last().innerText()).includes("Sparkling Water"));
       ok("shop: no Done shopping; Show checked starts on (Nov 14)", (await page.getByRole("button", { name: "Done shopping" }).count()) === 0 && (await showCheckedText()) === "✓ Show checked");
       // Add puts the usual in the cart: − n + at once, the helper's answer behind it.
@@ -1284,6 +1303,11 @@ const began = Date.now();
       ok(`${tag}: Safeway rows with a product have a picture; Trader Joe's and Costco rows have no picture space`,
         (await page.locator("main section").filter({ has: page.getByRole("heading", { name: "Safeway", exact: true }) }).locator("[data-row-photo]").count()) >= 2
         && (await page.locator("main section").filter({ has: page.getByRole("heading", { name: /^(Trader Joe's|Costco)$/ }) }).locator("[data-shop-row] img, [data-shop-row] [data-row-photo]").count()) === 0);
+      // The check and the picture (or its empty space) sit on the row's middle, whatever the name's line count (Matt, Dec 3).
+      ok(`${tag}: each row's check and picture are centred on the row`, await rows.evaluateAll((rs) => rs.every((r) => {
+        const b = r.getBoundingClientRect(), mid = b.top + b.height / 2;
+        return [r.querySelector("[data-row-tick] > span"), r.querySelector("[data-row-photo], [data-row-photo-space]")].every((el) => { if (!el) return true; const e = el.getBoundingClientRect(); return Math.abs(e.top + e.height / 2 - mid) <= 1; });
+      })));
       ok(`${tag}: names in each store line up`, await page.locator("main section").evaluateAll((ss) => ss.every((s) => new Set([...s.querySelectorAll("[data-row-name]")].map((n) => Math.round(n.getBoundingClientRect().left))).size <= 1)));
       // A long name is cut short, never pushing the control or ⋯ off the row.
       ok(`${tag}: long names truncate and every row's controls stay on it`, await rows.evaluateAll((rs) => rs.every((r) => { const b = r.getBoundingClientRect(); return r.scrollWidth <= r.clientWidth && [...r.querySelectorAll("button")].every((c) => c.getBoundingClientRect().right <= b.right + 0.5); })));

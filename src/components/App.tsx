@@ -280,7 +280,7 @@ export default function App() {
       },
       check: (it, checked) => isStandIn(it.id) ? undefined : void change({ op: "check", id: it.id, checked }, (l) => ({ ...l, items: l.items.map((x) => (x.id === it.id ? { ...x, checked } : x)) })),
       move: (it, to) => isStandIn(it.id) ? undefined : void change({ op: "move", id: it.id, store: to }, (l) => ({ ...l, items: l.items.map((x) => (x.id === it.id ? { ...x, store: to } : x)) })),
-      // Shop's Move to an area (Dec 3): shown at once, remembered by its name on the server.
+      // Shop's Change area (Dec 3): shown at once, remembered by its name on the server.
       area: (it, area) => { const k = norm(it.item); void change({ op: "area", item: it.item, store: it.store, area }, (l) => ({ ...l, areas: { ...l.areas, [k]: { ...l.areas?.[k], [it.store]: area } } })); },
       // `cart`: the ids in the Safeway cart, which come off as bought too.
       done: (s, cart) => change({ op: "done", store: s, cart: Boolean(cart) }, (l) => ({ ...l, items: l.items.filter((x) => !(x.store === s && x.checked) && !cart?.includes(x.id)) })),
