@@ -970,6 +970,11 @@ const began = Date.now();
         await idle();
         await pickMore(more, "Change area"); await as.getByRole("radio", { name: was }).tap(); await gone(as); await idle();
       }
+      // Each area its own card, its name above it, outside it (Matt, Dec 3: "cell groups should be separated by section").
+      ok("shop: each area is its own card, its name above the card, outside it", await swGroup.locator("[data-shop-area]").evaluateAll((as) => as.length >= 2 && as.every((a) => {
+        const [h, card] = a.children;
+        return a.children.length === 2 && h.tagName === "H3" && card.querySelectorAll("[data-shop-row]").length > 0 && !card.querySelector("h3") && h.getBoundingClientRect().bottom <= card.getBoundingClientRect().top;
+      })));
       ok("shop: a cart thing added on Safeway ends the Safeway group, with its price", (await swGroup.locator("[data-shop-row]").last().innerText()).includes("Sparkling Water"));
       ok("shop: no Done shopping; Show checked starts on (Nov 14)", (await page.getByRole("button", { name: "Done shopping" }).count()) === 0 && (await showCheckedText()) === "✓ Show checked");
       // Add puts the usual in the cart: − n + at once, the helper's answer behind it.

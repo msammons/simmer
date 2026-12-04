@@ -21,7 +21,7 @@ import { CheckoutSheet } from "./Checkout";
 
 /**
  * Shop (Sam, Nov 12): one page, grouped by store (Safeway, Trader Joe's, Costco; a store with nothing doesn't show).
- * Within a store, rows sit under its areas (Dec 3, lib/areas.ts). Every row is the same (layout E, Dec 3): a tick, a
+ * Within a store, each area is its own card, its name above it (Dec 3, lib/areas.ts). Every row is the same (layout E, Dec 3): a tick, a
  * Safeway row's product picture, the name (Safeway's product without its size, or the household's name) on up to two
  * lines, and one small line under it (size, price, how much is needed, or just the amount). While Safeway can be reached, a Safeway
  * row also has Add (its usual product into the cart), Find (Safeway's choices, in a sheet) or − n + once it's in the
@@ -422,16 +422,17 @@ export function ShopScreen({ act }: { act: ShopActions }) {
                 control={live && (l.unavailable ? <RemoveButton name={name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact qty={l.qty} name={name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
             ) }; }));
             return (
-              <div key={s} className="space-y-2">
-                <Group header={STORE_NAMES[s]}>
-                  {byArea(s, rows, (r) => r.area).map((g) => (
-                    <div key={g.area} data-shop-area={g.area}>
-                      <h3 className="px-4 pb-0.5 pt-3 t-foot font-semibold text-muted">{g.area}</h3>
-                      <div className="sm-rule-full">{g.rows.map((r) => r.node)}</div>
-                    </div>
-                  ))}
-                </Group>
-              </div>
+              // Each area its own card with its name above it, outside it (Matt, Dec 3: "cell groups should be separated by
+              // section"); the store's name above its areas, a step larger, so the two never read as the same level.
+              <section key={s} data-shop-store={s} className="space-y-3">
+                <div className="px-4"><h2 className="t-headline text-ink">{STORE_NAMES[s]}</h2></div>
+                {byArea(s, rows, (r) => r.area).map((g) => (
+                  <div key={g.area} data-shop-area={g.area} className="space-y-1.5">
+                    <h3 className="px-4 t-foot font-semibold text-muted">{g.area}</h3>
+                    <div className="sm-rule-full overflow-hidden rounded-[1.375rem] bg-card">{g.rows.map((r) => r.node)}</div>
+                  </div>
+                ))}
+              </section>
             );
           })}
         </>
