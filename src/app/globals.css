@@ -198,6 +198,8 @@ button, a, [role="button"] {
 .sm-inset-list > * + *::before { content: ""; position: absolute; top: 0; left: 64px; right: 0; height: 1px; background: var(--line); pointer-events: none; }
 .sm-inset-check > * + * { position: relative; }
 .sm-inset-check > * + *::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 1px; background: var(--line); pointer-events: none; }
+/* Shop's rows (Matt, Dec 3): the line runs the card's whole width, from its left edge. */
+.sm-rule-full > * + * { border-top: 1px solid var(--line); }
 
 
 /*

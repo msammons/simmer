@@ -423,11 +423,11 @@ export function ShopScreen({ act }: { act: ShopActions }) {
             ) }; }));
             return (
               <div key={s} className="space-y-2">
-                <Group header={STORE_NAMES[s]} inset="check">
+                <Group header={STORE_NAMES[s]}>
                   {byArea(s, rows, (r) => r.area).map((g) => (
                     <div key={g.area} data-shop-area={g.area}>
                       <h3 className="px-4 pb-0.5 pt-3 t-foot font-semibold text-muted">{g.area}</h3>
-                      <div className="sm-inset-check">{g.rows.map((r) => r.node)}</div>
+                      <div className="sm-rule-full">{g.rows.map((r) => r.node)}</div>
                     </div>
                   ))}
                 </Group>
