@@ -65,7 +65,7 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
 
 - **Meals** (`Week.tsx`): opens on today; days from today (7, or 14 with Show more days), each with its meals and, last,
   one Add meal row; every past day with a meal sits above, kept for good (Nov 24). Add meal opens a sheet of her recipes
-  (search, a pill for each kind with All first, every kind under its heading); a meal's ⋯ moves it to another day or
+  (search, a pill for each kind with All first, every kind under its heading); typed words that aren't one of her recipes' names are offered first as Add “Pizza out”, a write-in meal (Marcela, Dec 3): her words as the meal, under the pill's kind, with no ingredients, nothing for the List or Shop, and not saved to Recipes (`writeIn`); a meal's ⋯ moves it to another day or
   takes it off (asking first). A meal shopped for, or whose day has passed, is dimmed (`isOld` in `lib/week.ts`); its ⋯
   switches it back on (on today, if its day has passed), putting its things on the list again. Any new meal's things go on
   the list whatever its day (`onTheList`). New plan is also offered on Check out's "Ordered" result.
@@ -102,7 +102,7 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
 - **List items are what's bought** (`parseIngredient`, `bothOf`, `listName` in `lib/words.ts`): no sizes or cuts, "or"
   picks one, "X and Y" splits into two when both are known things, and names that mean the same are one line (spices
   without "ground", kosher salt and salt).
-- **Recipes** (`Recipes.tsx`): Add recipe (from a link, photo, file or typed), then the collection. A recipe's page has
+- **Recipes** (`Recipes.tsx`): Add recipe (from a link, photo, file or typed), then the collection. A typed name alone is saved with a guessed effort and no ingredients (Marcela, Dec 3: "Don't want ai recipes!!"), and an ingredient whose words aren't in what was read is dropped (`checkAgainst`). A recipe's page has
   Add to the plan (which asks for a day), its ingredients, steps and notes.
 - **Settings** (`Settings.tsx`, `Ordering.tsx`): first a muted line, "Hold the Settings button on any screen to send
   feedback."; then Ordering and Safeway's sign-in; then the look, one Theme row showing the theme's name that opens the

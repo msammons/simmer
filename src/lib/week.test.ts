@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromDraft, type Draft, type Recipe } from "./recipes";
-import { firstCounts, isOld, kindOf, onTheList, plainName, lunchShopping, type LunchOption } from "./week";
+import { firstCounts, isOld, kindOf, offerWriteIn, onTheList, plainName, lunchShopping, writeIn, type LunchOption } from "./week";
 
 const base: Draft = { name: "", effort: "quick", minutes: null, serves: null, protein: "", ingredients: [], steps: [], store: "", season: [], for: "everyone", kidOk: "", makeAhead: false, tags: [], source: "", rating: null, notes: "" };
 const r = (id: string, p: Partial<Draft>): Recipe => fromDraft({ ...base, name: id, id, ...p });
@@ -87,5 +87,21 @@ describe("a deleted recipe's name on an old meal (Nov 24)", () => {
     expect(plainName("sheet-pan-gnocchi-3f9a0c1b2d4e5f6a7b")).toBe("Sheet pan gnocchi");
     expect(plainName("Dinner with G&G")).toBe("Dinner with G&G");
     expect(plainName("tacos")).toBe("tacos");
+  });
+});
+
+describe("write-in meals (Marcela, Dec 3)", () => {
+  it("are her own words, tidied, under the pill's kind or as a dinner", () => {
+    expect(writeIn("  Pizza   out ", null, "2026-12-04")).toEqual({ kind: "regular", recipe: "Pizza out", pinned: true, day: "2026-12-04" });
+    expect(writeIn("Chili leftovers", "side", "2026-12-04")?.kind).toBe("side");
+    expect(writeIn("   ", null, "2026-12-04")).toBeNull();
+    expect(writeIn("x".repeat(200), null, "2026-12-04")?.recipe).toHaveLength(80);
+    expect(plainName(writeIn("Pizza out", null, "2026-12-04")!.recipe)).toBe("Pizza out");
+  });
+  it("are offered once she types, unless the words are one of her recipes' names", () => {
+    expect(offerWriteIn("Pizza out", ["Turkey chili", "Tacos"])).toBe(true);
+    expect(offerWriteIn("  ", ["Tacos"])).toBe(false);
+    expect(offerWriteIn("tacos", ["Turkey chili", "Tacos"])).toBe(false);
+    expect(offerWriteIn("Taco", ["Tacos"])).toBe(false); // the same name, one or many
   });
 });
