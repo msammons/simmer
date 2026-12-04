@@ -108,7 +108,7 @@ describe("guesses made after the answer (review, Nov 19)", () => {
       delete process.env.GEMINI_API_KEY;
     }
   });
-  it("guess Shop's areas once for things already filed, leaving their store, section and line alone", async () => {
+  it("guess Shop's areas once for things already filed, in the read's own answer (Matt, Dec 3), leaving their store, section and line alone", async () => {
     process.env.GEMINI_API_KEY = "test-key";
     const gemini = await import("./gemini");
     const spy = vi.spyOn(gemini, "generateJson").mockImplementation((async () => ({
@@ -119,13 +119,34 @@ describe("guesses made after the answer (review, Nov 19)", () => {
       put("Ingredients", [["name", "section", "store"], ["zzq jam", "fresh", "safeway"]]);
       put("List", [["id", "item", "quantity", "store", "section", "checked", "check"], ["j1", "zzq jam", "", "safeway", "fresh", "no", ""]]);
       later.length = 0;
-      expect((await loadList()).areas).toEqual({});
-      await Promise.all(later.splice(0).map((f) => f()));
+      expect((await loadList()).areas["zzq jam"]).toEqual({ safeway: "Pantry", "trader-joes": "Snacks", costco: "Other" });
+      expect(later).toHaveLength(0);
       expect(spy).toHaveBeenCalledTimes(1);
       const l = await loadList();
       expect(l.areas["zzq jam"]).toEqual({ safeway: "Pantry", "trader-joes": "Snacks", costco: "Other" });
       expect(l.items[0]).toMatchObject({ store: "safeway", section: "fresh" });
       expect(tab("Ingredients")[1].slice(0, 3)).toEqual(["zzq jam", "fresh", "safeway"]);
+      await Promise.all(later.splice(0).map((f) => f()));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+      delete process.env.GEMINI_API_KEY;
+    }
+  });
+  it("a new thing added in a change that answers with the list comes back in its store, section and area, asked once", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    const gemini = await import("./gemini");
+    const spy = vi.spyOn(gemini, "generateJson").mockImplementation((async () => ({
+      data: { items: [{ name: "zzq hummus tub", store: "safeway", section: "fresh", safeway_area: "Deli", trader_joes_area: "Dairy & cheese", costco_area: "Dairy" }] }, model: "m", sources: [],
+    })) as never);
+    try {
+      const { addItem, loadList } = await import("./groceries");
+      const { transact } = await import("./store");
+      later.length = 0;
+      // As the list route does: the change and the list it answers with, one transaction.
+      const l = await transact(async () => { await addItem("zzq hummus tub", "Robin", "", { store: "safeway" }); return loadList(); });
+      expect(l.areas["zzq hummus tub"]).toEqual({ safeway: "Deli", "trader-joes": "Dairy & cheese", costco: "Dairy" });
+      expect(l.items.filter((x) => x.item === "zzq hummus tub")).toHaveLength(1);
       await Promise.all(later.splice(0).map((f) => f()));
       expect(spy).toHaveBeenCalledTimes(1);
     } finally {

@@ -4,7 +4,7 @@
 // transaction (store/tabs.ts).
 import { after } from "next/server";
 import { generateJson } from "./gemini";
-import { append, atomically, change, load, loadAll, memo, outside, save, strings, table, transact } from "./store";
+import { append, atomically, change, inTransaction, load, loadAll, memo, outside, save, strings, table, transact } from "./store";
 import { AppError } from "./errors";
 import { withinCap } from "./ops/caps";
 import { newId, yes } from "./parse";
@@ -116,25 +116,58 @@ export const SECTION_READS = [INGREDIENTS.tab];
 
 /**
  * The list, the kept things, the groups, and where each thing on the list is in each store (Dec 3: Shop's areas, by
- * name as norm() makes it). Things on Shop whose areas aren't all known yet are guessed once, after the answer (no
- * timers: on a read or a change, like the rest), and show in a stand-in area until then (areas.ts areaOf).
+ * name as norm() makes it). Things on Shop whose areas aren't all known yet are guessed once, and (Dec 3, Matt: three
+ * cart things showed under Other until the next open) the answer waits for that one question, so the areas come with it;
+ * no timers or pushes. A thing added in the same change and not known yet (guessLater) goes in the same question, store
+ * and section too, so a new thing lands in its area at once. Past NOW_LIMIT names, or if the guess doesn't come back in
+ * time, the rest show in a stand-in area (areas.ts areaOf) until the next read. `guess: false` for reads inside a change
+ * that only need the rows (the change's own answer guesses).
  */
-export async function loadList(): Promise<{ items: Item[]; staples: Staple[]; groups: Group[]; areas: Record<string, Areas> }> {
+export async function loadList(opts: { guess?: boolean } = {}): Promise<{ items: Item[]; staples: Staple[]; groups: Group[]; areas: Record<string, Areas> }> {
   const [items, staples, groups, filed] = await loadAll(LIST, STAPLES, GROUPS, INGREDIENTS); // one read
   const saved = new Map<string, Areas | undefined>();
   for (const f of filed) if (!saved.has(norm(f.name))) saved.set(norm(f.name), f.areas);
   const areas: Record<string, Areas> = {};
-  const missing: Ask[] = [];
+  const missing = new Map<string, Ask>();
   for (const x of items) {
     const k = norm(x.item), a = saved.get(k);
     if (a && Object.keys(a).length) areas[k] = a;
-    if (!x.check && !allAreas(a) && !AREAS_ASKED.has(k)) missing.push({ name: x.item, store: x.store, section: x.section, areasOnly: true });
+    if (!x.check && !allAreas(a) && !AREAS_ASKED.has(k)) missing.set(k, { name: x.item, store: x.store, section: x.section, areasOnly: true });
   }
-  if (missing.length) {
-    for (const x of missing) AREAS_ASKED.add(norm(x.name));
-    await guessLater(missing);
+  if (opts.guess !== false) {
+    // Added in this change and not known yet: asked whole (store, section and areas), in place of its areas alone.
+    for (const x of takeAdded()) missing.set(norm(x.name), x);
+    const ask = [...missing.values()];
+    if (ask.length) {
+      for (const x of ask) AREAS_ASKED.add(norm(x.name));
+      const got = await guessNow(ask.slice(0, NOW_LIMIT));
+      if (ask.length > NOW_LIMIT) await guessLater(ask.slice(NOW_LIMIT));
+      // What she moved stays hers: a guess only fills an area not known.
+      for (const [k, a] of got) areas[k] = { ...a, ...areas[k] };
+    }
   }
   return { items, staples, groups: groupsOf(groups, staples), areas };
+}
+/** At most this many names are guessed while a read waits (one question; more go after the answer). */
+const NOW_LIMIT = 20;
+/** How long a read waits on the guess, at most, before answering without it. */
+const NOW_WAIT_MS = 8_000;
+
+/**
+ * Guesses now, outside the read's transaction (its writes are their own; a change around it runs again from the rows
+ * written, which have the areas). The areas guessed, by name. A guess that doesn't come back is asked again next read.
+ */
+async function guessNow(ask: Ask[]): Promise<Map<string, Areas>> {
+  if (!process.env.GEMINI_API_KEY) return new Map();
+  const asked = memo();
+  for (const x of ask) asked.set(`file:${norm(x.name)}`, true);
+  try {
+    return await outside(() => guessFilings(ask, NOW_WAIT_MS));
+  } catch (e) {
+    console.error("couldn't file", ask.map((x) => x.name), e);
+    for (const x of ask) AREAS_ASKED.delete(norm(x.name));
+    return new Map();
+  }
 }
 /**
  * Names whose areas this server has asked for already (Dec 3), so a guess that came back without one isn't asked again
@@ -191,27 +224,37 @@ function guessLater(names: Ask[]): Promise<void> | void {
   const ask = names.filter((x) => !asked.has(`file:${norm(x.name)}`));
   if (!ask.length || !process.env.GEMINI_API_KEY) return;
   for (const x of ask) asked.set(`file:${norm(x.name)}`, true);
-  const run = () => guessFilings(ask).catch((e) => console.error("couldn't file", ask.map((x) => x.name), e));
+  const run = () => guessFilings(ask).then(() => undefined, (e) => console.error("couldn't file", ask.map((x) => x.name), e));
   // Outside the change's transaction (Nov 19, review): after() keeps its context, and the refile joined it once it was
   // already written, so the guesses were lost and asked again.
   try { after(() => outside(run)); } catch { return run(); }
+  // A change that answers with the list asks these in its answer's question (loadList), so the new thing shows in its
+  // place at once; the one after the answer then finds them remembered and asks nothing.
+  if (inTransaction()) added().push(...ask);
 }
+/** Things added in this change and still to be guessed (kept with the change, so a retry doesn't ask again). */
+const added = (): Ask[] => {
+  const m = memo();
+  if (!m.has("guess:added")) m.set("guess:added", []);
+  return m.get("guess:added") as Ask[];
+};
+const takeAdded = (): Ask[] => added().splice(0);
 
 type Guess = { name: string; store: string; section: string; safeway_area: string; trader_joes_area: string; costco_area: string };
 /**
  * One question for things not known yet: their store, their section, and (Dec 3) their area in each store for Shop.
  * A thing already filed whose areas aren't all there is asked too, for the areas only (its store and section stay).
  */
-async function guessFilings(names: Ask[]) {
+async function guessFilings(names: Ask[], timeoutMs = 20_000): Promise<Map<string, Areas>> {
   const saved = await savedFilings(); // remembered meanwhile (she moved it, or another add asked): not asked again
   const ask = [...new Map(names.filter((x) => !allAreas(saved.get(norm(x.name))?.areas)).map((x) => [norm(x.name), x])).values()].slice(0, 80);
-  if (!ask.length) return;
-  if (!(await withinCap("filing"))) return;
+  if (!ask.length) return new Map();
+  if (!(await withinCap("filing"))) return new Map();
   const areaProp = (s: Store) => ({ type: "STRING", enum: [...AREAS[s]] });
   const { data } = await generateJson<{ items: Guess[] }>(
     `Family grocery list items, one per line. For each, with its name exactly as written: which store they would usually buy it at, which part of the list it is, and which area of each store it is found in. Stores: safeway (most things; the default), trader-joes (only Trader Joe's own products, like their frozen meals or dressings), costco (bulk household things like toilet paper). Sections: fresh (produce, dairy, meat, bread), pantry (shelf-stable food), freezer, household (not food). Areas, as each store is laid out: Safeway: ${AREAS.safeway.join(", ")}. Trader Joe's: ${AREAS["trader-joes"].join(", ")}. Costco: ${AREAS.costco.join(", ")}. Use Other only when nothing else fits.\n\n${ask.map((x) => x.name).join("\n")}`,
     { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, store: { type: "STRING", enum: [...STORES] }, section: { type: "STRING", enum: [...SECTIONS] }, safeway_area: areaProp("safeway"), trader_joes_area: areaProp("trader-joes"), costco_area: areaProp("costco") }, required: ["name", "store", "section", "safeway_area", "trader_joes_area", "costco_area"] } } }, required: ["items"] },
-    { light: true, timeoutMs: 20_000 },
+    { light: true, timeoutMs },
   );
   const answers = Array.isArray(data.items) ? data.items : [];
   const got = new Map(answers.map((g) => [norm(String(g?.name ?? "")), g]));
@@ -222,6 +265,7 @@ async function guessFilings(names: Ask[]) {
     return [{ name: x.name, kept: Boolean(x.store), areasOnly: x.areasOnly, f: { store: x.store ?? asStore(String(g.store ?? "")), section: x.areasOnly && x.section ? x.section : asSection(String(g.section ?? "")), areas } }];
   });
   if (guessed.length) await transact(() => refile(guessed));
+  return new Map(guessed.map((g) => [norm(g.name), g.f.areas ?? {}]));
 }
 
 /** Guesses remembered, and the lines and kept things still in the default place moved (`kept`: her store stays). */
@@ -480,7 +524,7 @@ export const emptyLists = (held: Held = new Set()) => finishShop(held, false);
  * check: pantry items for "Check you have these"; an item already on the list for real stays there.
  */
 export const addItems = atomically(async (entries: { item: string; quantity: string; for: string; check?: boolean }[], by: string): Promise<number> => {
-  const { items, staples } = await loadList();
+  const { items, staples } = await loadList({ guess: false });
   // What the house keeps (Stock) is only highlighted there, to check; so is everything a dinner needs, fresh too (Sam,
   // Nov 14: Shop had every fresh thing she'd never said Need to); the rest goes on a list.
   const kept = new Set(staples.map((s) => norm(s.item)));

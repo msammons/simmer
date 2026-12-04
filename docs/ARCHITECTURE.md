@@ -132,8 +132,12 @@ drinks, Frozen, Household, Other; Trader Joe's Produce, Bread, Dairy & cheese, M
 Produce, Meat, Bakery, Dairy, Pantry, Frozen, Household, Other; empty areas hidden. Areas are Shop's only: the List's four
 sections stay as they are. A thing's area in each store is remembered by its name in the Ingredients tab (one column per
 store), guessed with its store and section in the same filing question; things on the list without them are guessed once
-as the list is read; until then Pantry, Freezer and Household things show in that area and the rest in Other. A row's ⋯
-has Move to (each other area of its store), remembered by name. Rows follow layout E (Matt, Dec 3): a tick (got it, in
+as the list is read, and the list's answer waits for that one question (up to 20 names, at most 8 s; Matt, Dec 3: guessed
+after the answer, they showed under Other until the next open), so a read or a change (an add too) comes back with its
+areas; past that, Pantry, Freezer and Household things show in that area and the rest in Other until the next read. A
+row's ⋯ has Change area, a short sheet of its store's areas in order with the one it's in checked (Matt, Dec 3: one
+choice per area made the ⋯ far too long); a pick moves it at once, remembered by name. The check and the picture (or its
+empty space) sit on the row's middle. Rows follow layout E (Matt, Dec 3): a tick (got it, in
 the store or delivered), on Safeway rows a small product picture (its space kept empty for a thing still to Find, so names
 line up; none at the other stores), then the name across the row on up to two lines, and under it the small line with the
 row's control and ⋯ at its right. A Safeway thing with a chosen product shows Safeway's product name, its size taken off the

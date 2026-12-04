@@ -57,7 +57,7 @@ export const POST = api(async (req) => {
         const text = clean(b.text);
         await addStaple(text, isSection(b.section) ? b.section : undefined, { ...(isKind(b.kind) && { kind: b.kind }), ...(typeof b.group === "string" && { group: clean(b.group, 40) }) });
         if (b.need === true && text) {
-          const { items, staples } = await loadList();
+          const { items, staples } = await loadList({ guess: false });
           const s = staples.find((x) => norm(x.item) === norm(text));
           const row = items.find((x) => !x.checked && norm(x.item) === norm(text));
           if (row) await needItem(row.id);
