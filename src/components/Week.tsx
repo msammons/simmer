@@ -2,15 +2,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Dish, Kind, NewDish, PlanData, Recipe } from "@/lib/client";
 import { searchRecipes } from "@/lib/search";
-import { KIND_NAMES, kindOf, plainName } from "@/lib/week";
+import { KIND_NAMES, kindOf, offerWriteIn, plainName, writeIn } from "@/lib/week";
 import { addDays, todayIn } from "@/lib/time";
+import { norm } from "@/lib/words";
 import { BrandBar, ConfirmSheet, Group, Held, MoreMenu, Row, Sheet } from "./ui";
 import { Icon } from "./icons";
 
 // The Meals tab is a list of days from today, each with its meals, picked from her recipes (Nov 16, from Robin's run;
 // Simmer doesn't pick meals itself). Kids' lunches, snacks and desserts are mostly Stock; Lunch stays as an option.
 
-/** A meal's name: the recipe's, or the free text she typed. */
+/** A meal's name: the recipe's, or her own words for a write-in meal (Dec 3). */
 export const mealName = (id: string, recipes: Recipe[]) => recipes.find((r) => r.id === id)?.name ?? plainName(id);
 
 
@@ -126,7 +127,7 @@ export function MealsScreen({ plan, recipes, onOpen, onRemove, onMove, onAdd, on
       {moving && <PickDaySheet name={mealName(moving.recipe, recipes)} dishes={dishes} recipes={recipes} onClose={() => setMoving(null)} onPick={(day) => { const d = moving; setMoving(null); if (day !== d.day) onMove(d, day); }} />}
       {/* Taking one off asks first (Nov 9: a confirm, never an Undo). */}
       <ConfirmSheet open={Boolean(taking)} title={taking ? `Take ${mealName(taking.recipe, recipes)} off the plan?` : ""} confirm="Take it off" danger
-        message="What only it needed comes off the list."
+        message={taking && !byId.has(taking.recipe) ? undefined : "What only it needed comes off the list."}
         onConfirm={() => { if (taking) onRemove(taking); setTaking(null); }} onCancel={() => setTaking(null)} />
     </div>
   );
@@ -141,8 +142,9 @@ function Nothing({ children }: { children: string }) {
 
 /**
  * Add one of a kind to this week: her recipes of that kind, A–Z, to pick from (no suggestions: Simmer doesn't pick
- * meals, Nov 10); the search box finds any recipe, which goes in under its own kind. Recipes only. One already planned
- * shows "Planned" and can't go in twice.
+ * meals, Nov 10); the search box finds any recipe, which goes in under its own kind. One already planned shows "Planned"
+ * and can't go in twice. Typing also offers her words as the meal itself, first (Marcela, Dec 3: "pizza out, chili
+ * leftovers"): Add “Pizza out” puts it on the day with nothing for the list, and it isn't saved to Recipes (writeIn).
  */
 export function AddMealSheet({ kind, day, plan, recipes, onAdd, onClose }: { kind: Kind | null; day: string; plan: PlanData; recipes: Recipe[]; onAdd: (dish: NewDish) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -162,6 +164,11 @@ export function AddMealSheet({ kind, day, plan, recipes, onAdd, onClose }: { kin
     onAdd(dish);
     onClose();
   }
+  // Her words as the meal (Dec 3), unless they're one of her recipes' names; "Planned" if they're on this day already.
+  const ownWords = useMemo(() => (offerWriteIn(term, recipes.map((r) => r.name)) ? writeIn(term, only || null, day) : null), [term, recipes, only, day]);
+  const writeInRow = ownWords && ([...planned].some((p) => norm(p) === norm(ownWords.recipe))
+    ? <Row key="write-in" title={`Add “${ownWords.recipe}”`} value="Planned" disabled />
+    : <Row key="write-in" title={`Add “${ownWords.recipe}”`} onClick={() => add(ownWords)} />);
   // Just the name (Sam, Nov 10: no lines under rows).
   const row = (r: Recipe) => {
     const here = planned.has(r.id);
@@ -183,8 +190,9 @@ export function AddMealSheet({ kind, day, plan, recipes, onAdd, onClose }: { kin
         </div>
         {term || only ? (
           <Group>
+            {writeInRow}
             {term ? found.slice(0, 30).map((r) => row(r)) : mine.map((r) => row(r))}
-            {term && !found.length && <Nothing>{`No recipe called “${term.slice(0, 80)}”`}</Nothing>}
+            {term && !found.length && !writeInRow && <Nothing>{`No recipe called “${term.slice(0, 80)}”`}</Nothing>}
             {!term && !mine.length && <Nothing>No recipes</Nothing>}
           </Group>
         ) : mine.length ? (

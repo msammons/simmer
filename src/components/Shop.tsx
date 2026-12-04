@@ -7,9 +7,12 @@ import { cartTotal, findItems, money, shownAmount, type FindItem } from "@/lib/s
 import { LOOKING, STEP_WORDS, cartReadWords } from "@/lib/steps";
 import { cartRows, heldIds, tiesOf } from "@/lib/stock-rows";
 import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type SafewayOff } from "./Safeway";
-import { Alert, BrandBar, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
+import { Alert, BrandBar, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Row, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
+import { AREAS, areaOf, byArea, OTHER, splitSize } from "@/lib/areas";
+import { bigPicture, pictureFor } from "@/lib/product";
+import { norm } from "@/lib/words";
 // Check out isn't loaded on demand (Nov 19): a tap before it arrived opened the sheet late, and it saved only ~3 KB.
 import { CheckoutSheet } from "./Checkout";
 
@@ -18,8 +21,9 @@ import { CheckoutSheet } from "./Checkout";
 
 /**
  * Shop (Sam, Nov 12): one page, grouped by store (Safeway, Trader Joe's, Costco; a store with nothing doesn't show).
- * Every row is the same: a tick (got it, in the store or delivered), the household's name for the thing, and one small
- * line under it (Safeway's product and how much is needed, or just the amount). While Safeway can be reached, a Safeway
+ * Within a store, each area is its own card, its name above it (Dec 3, lib/areas.ts). Every row is the same (layout E, Dec 3): a tick, a
+ * Safeway row's product picture, the name (Safeway's product without its size, or the household's name) on up to two
+ * lines, and one small line under it (size, price, how much is needed, or just the amount). While Safeway can be reached, a Safeway
  * row also has Add (its usual product into the cart), Find (Safeway's choices, in a sheet) or − n + once it's in the
  * cart; Add favorites (Sam, Nov 24: a button, no count) sits left of Shop's ⋯ on the line above the list, and cart things added on Safeway's own site end the
  * group. When Safeway can't be reached (a job the helper didn't pick up), its rows are a plain checklist. One Done
@@ -46,6 +50,8 @@ export type ShopActions = {
   add: (text: string, store?: Store) => Promise<unknown>;
   check: (it: Item, checked: boolean) => void;
   move: (it: Item, store: Store) => void;
+  /** Moved to another area of its store on Shop (Dec 3), remembered by its name. */
+  area: (it: Item, area: string) => void;
   /** The order went through: `cart` (the list ids in the Safeway cart) comes off the Safeway list as bought. */
   done: (store: Store, cart?: string[]) => Promise<unknown>;
 };
@@ -64,6 +70,9 @@ function moreFor(it: Item, inCart: number, canPick: boolean, hasProduct: boolean
   return [
     { value: "details", label: "Product details", off: !hasProduct },
     { value: "pick", label: "Pick another", off: !canPick },
+    // Another area of its store on Shop (Marcela, Dec 3), in its own short sheet (Matt, Dec 3: one choice per area made
+    // this menu far too long).
+    { value: "area", label: "Change area" },
     ...STORES.map((s) => ({ value: s, label: `Get it at ${STORE_NAMES[s]}`, off: s === it.store || inCart > 0 })),
   ];
 }
@@ -136,35 +145,56 @@ function TopLine({ cart, menu, add }: { cart: CartButton | null; menu: React.Rea
 }
 
 /**
- * One row, the same everywhere: one fixed height with room for two lines (as Stock's rows), so rows are even. `onTick`:
- * the check is its own button, and only it ticks (Matt, Dec 1: "only tapping the check mark should check it"). `onOpen`:
- * the name and the small line are one button opening the product's details (Marcela, Nov 29); with nothing to open they
- * do nothing. Without `onTick` (a cart thing that isn't on the list) the check's space stays, so the names line up.
+ * One row (layout E, Matt, Dec 3): the name across the whole width, up to two lines (Marcela: "read full product names"),
+ * and under it the small line (size, price, how much is needed) with the row's control and ⋯ at its right. Rows grow with
+ * their name. `onTick`: the check is its own button, and only it ticks (Matt, Dec 1: "only tapping the check mark should
+ * check it"); 48 points across, the row's whole height. `onOpen`: the picture, the name and the small line open the
+ * product's details (Marcela, Nov 29); with nothing to open they do nothing. Without `onTick` (a cart thing that isn't on
+ * the list) the check's space stays, so the names line up. `photo`: the product's picture (Safeway rows); "" keeps its
+ * space empty (a Safeway thing still to Find), so names line up; left out (other stores), there's no space for one.
  */
-function ShopRow({ title, sub, checked, onTick, onOpen, control, more }: {
-  title: string; sub?: string; checked?: boolean; onTick?: () => void; onOpen?: () => void; control?: React.ReactNode; more: React.ReactNode;
+function ShopRow({ title, label = title, sub, checked, onTick, onOpen, photo, control, more }: {
+  title: string; label?: string; sub?: string; checked?: boolean; onTick?: () => void; onOpen?: () => void; photo?: string; control?: React.ReactNode; more: React.ReactNode;
 }) {
-  const lines = (
-    <>
-      {/* One line, cut short with …, so a long name never pushes the line under it (a price) out of the row: every row is
-          one height. The whole name is in its details. */}
-      <span data-row-name className={`block truncate t-body ${checked ? "text-muted line-through" : ""}`}>{title}</span>
-      {sub && <span data-row-sub className="block truncate t-foot text-muted">{sub}</span>}
-    </>
-  );
+  const name = <span data-row-name className={`line-clamp-2 t-body ${checked ? "text-muted line-through" : ""}`}>{title}</span>;
+  const small = <span data-row-sub className="block truncate t-foot text-muted">{sub}</span>;
   return (
-    <div className="flex h-[3.75rem] items-center gap-2 pr-2" data-shop-row>
+    <div className="flex items-stretch pr-2" data-shop-row>
       {onTick
-        // The whole height and a wide strip, so the check is easy to hit (48 points across).
-        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={title} data-row-tick className="flex h-full shrink-0 items-center pl-4 pr-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
-        : <span aria-hidden className="h-full w-12 shrink-0" />}
-      {onOpen
-        ? <button type="button" onClick={onOpen} aria-label={`${title}. Details`} data-row-open className="flex h-full min-w-0 flex-1 flex-col justify-center pl-1 text-left active:bg-sunk">{lines}</button>
-        : <span className="flex h-full min-w-0 flex-1 flex-col justify-center pl-1">{lines}</span>}
-      {control}
-      {more}
+        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={label} data-row-tick className="flex shrink-0 items-center pl-4 pr-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
+        : <span aria-hidden className="w-12 shrink-0" />}
+      {photo !== undefined && (photo && onOpen
+        ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden data-row-photo className="mr-2.5 shrink-0 self-center rounded-lg active:opacity-60"><RowPhoto src={photo} /></button>
+        : <span aria-hidden data-row-photo-space className="mr-2.5 size-[46px] shrink-0 self-center">{photo && <RowPhoto src={photo} />}</span>)}
+      <div className="min-w-0 flex-1 pl-1 pt-2">
+        {onOpen
+          ? <button type="button" onClick={onOpen} aria-label={`${label}. Details`} data-row-open className="block w-full rounded-md text-left active:bg-sunk">{name}</button>
+          : name}
+        <div className="flex min-h-9 items-center gap-2 pb-1">
+          {onOpen
+            ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden className="min-w-0 flex-1 self-stretch text-left">{small}</button>
+            : <span className="min-w-0 flex-1">{small}</span>}
+          {control}
+          {more}
+        </div>
+      </div>
     </div>
   );
+}
+
+/**
+ * A Safeway product's picture for a row, small: its own picture's address, or else Safeway's picture by its id (as its
+ * details do). Kept on the phone once seen (public/sw.js).
+ */
+const rowPicture = (p: { id: string; image?: string }) => (p.image ? bigPicture(p.image, 138) : pictureFor(p.id, 138));
+
+/** A product's picture on a row; a bag when it won't load. */
+function RowPhoto({ src: url }: { src: string }) {
+  const [broken, setBroken] = useState("");
+  return broken === url
+    ? <span className="flex size-[46px] items-center justify-center rounded-lg bg-sunk text-muted"><Icon name="bag" className="size-5" /></span>
+    // eslint-disable-next-line @next/next/no-img-element -- Safeway's own picture, shown from Safeway
+    : <img src={url} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(url)} className="size-[46px] rounded-lg bg-white object-contain p-0.5" />;
 }
 
 const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub font-semibold transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] active:scale-95";
@@ -175,24 +205,28 @@ const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub 
  */
 type Control = "cart" | "wait" | "plus" | "find" | "remove" | "";
 /** A tap on a row, handed to Shop: tick, a number for − n +, Add, Find (or Pick another), or Get it at another store. */
-type RowTap = { what: "tick" | "plus" | "find" | "details" | "remove" } | { what: "cart" | "wait"; qty: number } | { what: "move"; store: Store };
+type RowTap = { what: "tick" | "plus" | "find" | "details" | "remove" } | { what: "cart" | "wait"; qty: number } | { what: "move"; store: Store } | { what: "area"; area: string };
+/** Change area's sheet (Dec 3): the row's thing and the area it's in now. */
+type AreaPick = { it: Item; area: string };
 
 /**
  * A list item's row, drawn again only when what it shows changes (a tick redraws its own row, not the list). Everything
  * it gets is plain data and one tap handler that stays the same.
  */
-const ShopItemRow = memo(function ShopItemRow({ it, sub, control, qty, inCart, canPick, hasProduct, onTap }: {
-  it: Item; sub?: string; control: Control; qty: number; inCart: number; canPick: boolean; hasProduct: boolean; onTap: (it: Item, tap: RowTap) => void;
+const ShopItemRow = memo(function ShopItemRow({ it, title, sub, photo, area, control, qty, inCart, canPick, hasProduct, onTap }: {
+  it: Item; title: string; sub?: string; photo?: string; area: string; control: Control; qty: number; inCart: number; canPick: boolean; hasProduct: boolean; onTap: (it: Item, tap: RowTap) => void;
 }) {
+  // Her name for it leads what's said for the check, the control and the ⋯ ("Milk, Lucerne 2% Reduced Fat Milk").
   const name = cap(it.item);
+  const label = title === name ? name : `${name}, ${title}`;
   const c = control === "cart" || control === "wait" ? <Stepper compact qty={qty} name={name} onChange={(q) => onTap(it, { what: control, qty: q })} />
     : control === "plus" ? <CartPlus name={name} onClick={() => onTap(it, { what: "plus" })} />
     : control === "find" ? <button onClick={() => onTap(it, { what: "find" })} aria-label={`Find ${name} at Safeway`} className={`${pill} glass text-accent`}>Find</button>
     : control === "remove" ? <RemoveButton name={name} onClick={() => onTap(it, { what: "remove" })} />
     : null;
   return (
-    <ShopRow title={name} sub={sub} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
-      more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : { what: "move", store: v as Store })} />} />
+    <ShopRow title={title} label={label} sub={sub} photo={photo} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
+      more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : v === "area" ? { what: "area", area } : { what: "move", store: v as Store })} />} />
   );
 }, sameProps);
 
@@ -221,6 +255,8 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const [removing, setRemoving] = useState<{ line: CartLine; item: string } | null>(null); // an out-of-stock cart thing waiting on Remove's confirm, with its row's item
   const [checkingOut, setCheckingOut] = useState(false); // the Check out sheet (Nov 13)
   const [where, setWhere] = useState<Where>("all");
+  const [pickingArea, setPickingArea] = useState<AreaPick | null>(null); // Change area's sheet
+  const areas = list?.areas ?? {};
   const { items, toFind, findable, infos } = useMemo(() => {
     const all = list?.items ?? [], staples = list?.staples ?? [];
     const items = all.filter((i) => !(i.check && !i.checked)); // what Stock highlights isn't on the list yet
@@ -274,6 +310,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     if (t.what === "tick") return tickIt(it, !it.checked);
     if (t.what === "find") return setFinding(it.id);
     if (t.what === "move") return act.move(it, t.store);
+    if (t.what === "area") return setPickingArea({ it, area: t.area });
     const f = infos.get(it.id), l = lineOf.get(it.id);
     if (t.what === "details") {
       const seen = l ? { id: l.productId, name: l.name, image: l.image, price: l.price } : f?.picked;
@@ -290,18 +327,24 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const onTap = useCallback((it: Item, t: RowTap) => latestTap.current(it, t), []);
 
   /** A list item's row. */
-  const itemRow = (it: Item) => {
+  const itemRow = (it: Item, area: string) => {
     const n = inCart(it);
     const f = infos.get(it.id);
     const l = lineOf.get(it.id);
     const waiting = f?.picked ? sw.pending[f.picked.id] ?? 0 : 0; // just added, on its way to Safeway
     const amount = shownAmount(it.quantity);
     const need = amount;
-    // Safeway's product and how many under the name (back Nov 17: Sam wanted the product kept, only the extra words gone).
-    const name = l?.name ?? f?.picked?.name;
-    // Out of stock on Safeway (Dec 2): Safeway's words first, in place of how many.
-    const sub = it.store === "safeway" && l?.unavailable ? [l.unavailable, name].filter(Boolean).join(" · ")
-      : it.store === "safeway" && name ? [name, need && `Need ${need}`].filter(Boolean).join(" · ") : need ? (it.store === "safeway" ? `Need ${need}` : need) : undefined;
+    // Safeway's product as the name, whole across the row (layout E, Dec 3: Marcela wants to read full product names),
+    // its size moved to the small line with the price and how many: "16 oz · $4.49 · Need 2". The details keep the whole
+    // name. Out of stock on Safeway (Dec 2): Safeway's words first, in place of how many.
+    const product = it.store === "safeway" ? l?.name ?? f?.picked?.name : undefined;
+    const { name: shown, size } = product ? splitSize(product) : { name: cap(it.item), size: "" };
+    const sub = product && l?.unavailable ? [l.unavailable, size].filter(Boolean).join(" · ")
+      : product ? [size, l?.price, need && `Need ${need}`].filter(Boolean).join(" · ") || undefined
+      : need ? (it.store === "safeway" ? `Need ${need}` : need) : undefined;
+    // Safeway rows have a picture's space; one with no product yet keeps it empty, so names line up.
+    const seen = l ? { id: l.productId, image: l.image } : f?.picked;
+    const photo = it.store === "safeway" ? (seen ? rowPicture(seen) : "") : undefined;
     let control: Control = "", qty = 0;
     if (it.store === "safeway" && live) {
       if (l?.unavailable) control = "remove";
@@ -312,7 +355,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     }
     const canPick = it.store === "safeway" && live && findable.has(it.id) && Boolean(f?.picked || l);
     const hasProduct = it.store === "safeway" && Boolean(l || f?.picked);
-    return <ShopItemRow key={it.id} it={it} sub={sub} control={control} qty={qty} inCart={n} canPick={canPick} hasProduct={hasProduct} onTap={onTap} />;
+    return <ShopItemRow key={it.id} it={it} title={shown} sub={sub} photo={photo} area={area} control={control} qty={qty} inCart={n} canPick={canPick} hasProduct={hasProduct} onTap={onTap} />;
   };
 
   /** The helper's step while Safeway's cart is read (Nov 23), in words; Looking… before its first step and after its
@@ -369,19 +412,29 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               <button type="button" onClick={() => void sw.fill(usual.map(want))} className={`${pill} glass !px-3 text-accent`}>Add favorites</button>
             )} />
           {!shown.length && <EmptyState icon="cart" title="Everything's got" />}
-          {shown.map((s) => (
-            <div key={s} className="space-y-2">
-            <Group header={STORE_NAMES[s]} inset="check">
-              {visible.filter((i) => i.store === s).map(itemRow)}
-              {/* Put in the cart on Safeway's own site: in the cart, but not for anything on the list. */}
-              {s === "safeway" && loose.map((l) => (
-                <ShopRow key={l.productId} title={l.name} sub={l.unavailable || l.price || undefined} onOpen={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })}
-                  more={<More name={l.name} options={[{ value: "details", label: "Product details" }]} onPick={() => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price })} />}
-                  control={live && (l.unavailable ? <RemoveButton name={l.name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact qty={l.qty} name={l.name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
-              ))}
-            </Group>
-            </div>
-          ))}
+          {shown.map((s) => {
+            // Under the store's areas (Marcela, Dec 3, like AnyList), in the store's order; an area with nothing is hidden.
+            const rows = visible.filter((i) => i.store === s).map((it) => { const area = areaOf(s, it.section, areas[norm(it.item)]); return { area, node: itemRow(it, area) }; });
+            // Put in the cart on Safeway's own site: in the cart, but not for anything on the list; under Other, at the end.
+            if (s === "safeway") rows.push(...loose.map((l) => { const { name, size } = splitSize(l.name); const open = () => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price }); return { area: OTHER, node: (
+              <ShopRow key={l.productId} title={name} sub={[l.unavailable, size, !l.unavailable && l.price].filter(Boolean).join(" · ") || undefined} photo={rowPicture({ id: l.productId, image: l.image })} onOpen={open}
+                more={<More name={name} options={[{ value: "details", label: "Product details" }]} onPick={open} />}
+                control={live && (l.unavailable ? <RemoveButton name={name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact qty={l.qty} name={name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
+            ) }; }));
+            return (
+              // Each area its own card with its name above it, outside it (Matt, Dec 3: "cell groups should be separated by
+              // section"); the store's name above its areas, a step larger, so the two never read as the same level.
+              <section key={s} data-shop-store={s} className="space-y-3">
+                <div className="px-4"><h2 className="t-headline text-ink">{STORE_NAMES[s]}</h2></div>
+                {byArea(s, rows, (r) => r.area).map((g) => (
+                  <div key={g.area} data-shop-area={g.area} className="space-y-1.5">
+                    <h3 className="px-4 t-foot font-semibold text-muted">{g.area}</h3>
+                    <div className="sm-rule-full overflow-hidden rounded-[1.375rem] bg-card">{g.rows.map((r) => r.node)}</div>
+                  </div>
+                ))}
+              </section>
+            );
+          })}
         </>
       )}
       {finding && findable.has(finding) && (
@@ -390,6 +443,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
         </Sheet>
       )}
       {details && <ProductSheet p={details} onClose={() => setDetails(null)} />}
+      {pickingArea && <AreaSheet pick={pickingArea} onPick={(a) => { setPickingArea(null); if (a !== pickingArea.area) act.area(pickingArea.it, a); }} onClose={() => setPickingArea(null)} />}
       {checkingOut && <CheckoutSheet count={count} total={total} estimate={estimate} onClose={() => { setCheckingOut(false); void sw.refresh(); }} />}
       <ConfirmSheet open={ordering} title="Mark the cart bought?" message="Everything in the cart comes off Shop, as bought." confirm="Mark it bought"
         onConfirm={() => {
@@ -412,6 +466,23 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       {/* Safeway's problems (a search or a cart change that didn't happen) show over the page, Find's sheet too. */}
       <Alert open={Boolean(sw.problem)} title="That didn't go through" message={sw.problem ?? ""} onClose={() => sw.setProblem(null)} />
     </div>
+  );
+}
+
+/**
+ * Change area (Dec 3): the store's areas in its order, the one it's in now checked; a pick moves it at once and is
+ * remembered by its name.
+ */
+function AreaSheet({ pick, onPick, onClose }: { pick: AreaPick; onPick: (area: string) => void; onClose: () => void }) {
+  const name = cap(pick.it.item);
+  return (
+    <Sheet label="Change area" title={name} note={`${name} at ${STORE_NAMES[pick.it.store]}, in ${pick.area}`} onClose={onClose}>
+      <div className="pb-2">
+        <Group header={`Area at ${STORE_NAMES[pick.it.store]}`}>
+          {AREAS[pick.it.store].map((a) => <Row key={a} title={a} role="radio" checked={a === pick.area} accessory="check" onClick={() => onPick(a)} />)}
+        </Group>
+      </div>
+    </Sheet>
   );
 }
 

@@ -4,7 +4,7 @@
 // transaction (store/tabs.ts).
 import { after } from "next/server";
 import { generateJson } from "./gemini";
-import { append, atomically, change, load, loadAll, memo, outside, save, strings, table, transact } from "./store";
+import { append, atomically, change, inTransaction, load, loadAll, memo, outside, save, strings, table, transact } from "./store";
 import { AppError } from "./errors";
 import { withinCap } from "./ops/caps";
 import { newId, yes } from "./parse";
@@ -12,6 +12,7 @@ import { known, norm, parseEntry, plainFractions, UNIT_NAMES } from "./words";
 import { afterChange, groupsOf, putInGroup, renamed, union, type Group } from "./groups";
 import { heldIds, removalOf } from "./stock-rows";
 import { retieCart } from "./safeway";
+import { allAreas, AREAS, asArea, OTHER, type Areas } from "./areas";
 
 export const STORES = ["safeway", "trader-joes", "costco"] as const;
 export type Store = (typeof STORES)[number];
@@ -87,13 +88,21 @@ const GROUPS = table<Group>({
   key: (g) => `${g.section}|${norm(g.name)}`,
 });
 
-type Filing = { store: Store; section: Section };
+/** areas (Dec 3): its area in each store, on Shop only (areas.ts); left out, what's remembered stays. */
+type Filing = { store: Store; section: Section; areas?: Areas };
+/** Each store's area column in the Ingredients tab. */
+const AREA_CELL: Record<Store, string> = { safeway: "safeway_area", "trader-joes": "trader_joes_area", costco: "costco_area" };
 /** The app's memory of where things go, one row per name (the first for a name wins). */
 const INGREDIENTS = table<Filing & { name: string }>({
   tab: "Ingredients",
-  headers: ["name", "section", "store"],
-  read: (get) => (norm(get("name")) ? { name: get("name"), store: asStore(get("store")), section: asSection(get("section")) } : null),
-  cells: (f) => ({ name: f.name, section: f.section, store: f.store }),
+  headers: ["name", "section", "store", ...STORES.map((s) => AREA_CELL[s])],
+  read: (get) => {
+    if (!norm(get("name"))) return null;
+    const areas: Areas = {};
+    for (const s of STORES) { const a = asArea(s, get(AREA_CELL[s])); if (a) areas[s] = a; }
+    return { name: get("name"), store: asStore(get("store")), section: asSection(get("section")), areas };
+  },
+  cells: (f) => ({ name: f.name, section: f.section, store: f.store, ...Object.fromEntries(STORES.map((s) => [AREA_CELL[s], f.areas?.[s]])) }),
   key: (f) => norm(f.name),
 });
 
@@ -101,14 +110,70 @@ const INGREDIENTS = table<Filing & { name: string }>({
 const BOUGHT = strings("Bought", ["item", "quantity", "store", "date_bought", "for"]);
 
 /** Every tab loadList reads, for its "nothing changed" answers (ops/fresh.ts; a test keeps this in step). */
-export const LIST_READS = [LIST.tab, STAPLES.tab, GROUPS.tab];
+export const LIST_READS = [LIST.tab, STAPLES.tab, GROUPS.tab, INGREDIENTS.tab];
 /** The tab savedSections reads. */
 export const SECTION_READS = [INGREDIENTS.tab];
 
-export async function loadList(): Promise<{ items: Item[]; staples: Staple[]; groups: Group[] }> {
-  const [items, staples, groups] = await loadAll(LIST, STAPLES, GROUPS); // one read
-  return { items, staples, groups: groupsOf(groups, staples) };
+/**
+ * The list, the kept things, the groups, and where each thing on the list is in each store (Dec 3: Shop's areas, by
+ * name as norm() makes it). Things on Shop whose areas aren't all known yet are guessed once, and (Dec 3, Matt: three
+ * cart things showed under Other until the next open) the answer waits for that one question, so the areas come with it;
+ * no timers or pushes. A thing added in the same change and not known yet (guessLater) goes in the same question, store
+ * and section too, so a new thing lands in its area at once. Past NOW_LIMIT names, or if the guess doesn't come back in
+ * time, the rest show in a stand-in area (areas.ts areaOf) until the next read. `guess: false` for reads inside a change
+ * that only need the rows (the change's own answer guesses).
+ */
+export async function loadList(opts: { guess?: boolean } = {}): Promise<{ items: Item[]; staples: Staple[]; groups: Group[]; areas: Record<string, Areas> }> {
+  const [items, staples, groups, filed] = await loadAll(LIST, STAPLES, GROUPS, INGREDIENTS); // one read
+  const saved = new Map<string, Areas | undefined>();
+  for (const f of filed) if (!saved.has(norm(f.name))) saved.set(norm(f.name), f.areas);
+  const areas: Record<string, Areas> = {};
+  const missing = new Map<string, Ask>();
+  for (const x of items) {
+    const k = norm(x.item), a = saved.get(k);
+    if (a && Object.keys(a).length) areas[k] = a;
+    if (!x.check && !allAreas(a) && !AREAS_ASKED.has(k)) missing.set(k, { name: x.item, store: x.store, section: x.section, areasOnly: true });
+  }
+  if (opts.guess !== false) {
+    // Added in this change and not known yet: asked whole (store, section and areas), in place of its areas alone.
+    for (const x of takeAdded()) missing.set(norm(x.name), x);
+    const ask = [...missing.values()];
+    if (ask.length) {
+      for (const x of ask) AREAS_ASKED.add(norm(x.name));
+      const got = await guessNow(ask.slice(0, NOW_LIMIT));
+      if (ask.length > NOW_LIMIT) await guessLater(ask.slice(NOW_LIMIT));
+      // What she moved stays hers: a guess only fills an area not known.
+      for (const [k, a] of got) areas[k] = { ...a, ...areas[k] };
+    }
+  }
+  return { items, staples, groups: groupsOf(groups, staples), areas };
 }
+/** At most this many names are guessed while a read waits (one question; more go after the answer). */
+const NOW_LIMIT = 20;
+/** How long a read waits on the guess, at most, before answering without it. */
+const NOW_WAIT_MS = 8_000;
+
+/**
+ * Guesses now, outside the read's transaction (its writes are their own; a change around it runs again from the rows
+ * written, which have the areas). The areas guessed, by name. A guess that doesn't come back is asked again next read.
+ */
+async function guessNow(ask: Ask[]): Promise<Map<string, Areas>> {
+  if (!process.env.GEMINI_API_KEY) return new Map();
+  const asked = memo();
+  for (const x of ask) asked.set(`file:${norm(x.name)}`, true);
+  try {
+    return await outside(() => guessFilings(ask, NOW_WAIT_MS));
+  } catch (e) {
+    console.error("couldn't file", ask.map((x) => x.name), e);
+    for (const x of ask) AREAS_ASKED.delete(norm(x.name));
+    return new Map();
+  }
+}
+/**
+ * Names whose areas this server has asked for already (Dec 3), so a guess that came back without one isn't asked again
+ * on every read; a new server asks once more. Kept small.
+ */
+const AREAS_ASKED = new Set<string>();
 
 // ---- filing: which store and section an item goes in
 
@@ -118,7 +183,7 @@ const DEFAULT: Filing = { store: "safeway", section: "fresh" };
 /** Where things go, as remembered (the Ingredients tab), by name. */
 async function savedFilings(): Promise<Map<string, Filing>> {
   const out = new Map<string, Filing>();
-  for (const f of await load(INGREDIENTS)) if (!out.has(norm(f.name))) out.set(norm(f.name), { store: f.store, section: f.section });
+  for (const f of await load(INGREDIENTS)) if (!out.has(norm(f.name))) out.set(norm(f.name), { store: f.store, section: f.section, areas: f.areas });
   return out;
 }
 
@@ -149,40 +214,71 @@ async function fileAll(names: { name: string; store?: Store }[]): Promise<{ fili
  * in the default place move to where they go. Outside a request (tests, scripts) it's done now. A change worked out
  * again (store/tabs.ts) doesn't ask again.
  */
-function guessLater(names: { name: string; store?: Store }[]): Promise<void> | void {
+/**
+ * A thing to guess. `store`: hers, kept whatever the guess. `areasOnly` (Dec 3, a thing already on the list): only its
+ * areas are guessed; its store and `section` stay as the list has them, and no line moves.
+ */
+type Ask = { name: string; store?: Store; section?: Section; areasOnly?: boolean };
+function guessLater(names: Ask[]): Promise<void> | void {
   const asked = memo();
   const ask = names.filter((x) => !asked.has(`file:${norm(x.name)}`));
   if (!ask.length || !process.env.GEMINI_API_KEY) return;
   for (const x of ask) asked.set(`file:${norm(x.name)}`, true);
-  const run = () => guessFilings(ask).catch((e) => console.error("couldn't file", ask.map((x) => x.name), e));
+  const run = () => guessFilings(ask).then(() => undefined, (e) => console.error("couldn't file", ask.map((x) => x.name), e));
   // Outside the change's transaction (Nov 19, review): after() keeps its context, and the refile joined it once it was
   // already written, so the guesses were lost and asked again.
   try { after(() => outside(run)); } catch { return run(); }
+  // A change that answers with the list asks these in its answer's question (loadList), so the new thing shows in its
+  // place at once; the one after the answer then finds them remembered and asks nothing.
+  if (inTransaction()) added().push(...ask);
 }
+/** Things added in this change and still to be guessed (kept with the change, so a retry doesn't ask again). */
+const added = (): Ask[] => {
+  const m = memo();
+  if (!m.has("guess:added")) m.set("guess:added", []);
+  return m.get("guess:added") as Ask[];
+};
+const takeAdded = (): Ask[] => added().splice(0);
 
-async function guessFilings(names: { name: string; store?: Store }[]) {
+type Guess = { name: string; store: string; section: string; safeway_area: string; trader_joes_area: string; costco_area: string };
+/**
+ * One question for things not known yet: their store, their section, and (Dec 3) their area in each store for Shop.
+ * A thing already filed whose areas aren't all there is asked too, for the areas only (its store and section stay).
+ */
+async function guessFilings(names: Ask[], timeoutMs = 20_000): Promise<Map<string, Areas>> {
   const saved = await savedFilings(); // remembered meanwhile (she moved it, or another add asked): not asked again
-  const ask = [...new Map(names.filter((x) => !saved.has(norm(x.name))).map((x) => [norm(x.name), x])).values()].slice(0, 80);
-  if (!ask.length) return;
-  if (!(await withinCap("filing"))) return;
-  const { data } = await generateJson<{ items: { name: string; store: string; section: string }[] }>(
-    `Family grocery list items, one per line. For each, with its name exactly as written: which store they would usually buy it at, and which part of the list it is. Stores: safeway (most things; the default), trader-joes (only Trader Joe's own products, like their frozen meals or dressings), costco (bulk household things like toilet paper). Sections: fresh (produce, dairy, meat, bread), pantry (shelf-stable food), freezer, household (not food).\n\n${ask.map((x) => x.name).join("\n")}`,
-    { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, store: { type: "STRING", enum: [...STORES] }, section: { type: "STRING", enum: [...SECTIONS] } }, required: ["name", "store", "section"] } } }, required: ["items"] },
-    { light: true, timeoutMs: 20_000 },
+  const ask = [...new Map(names.filter((x) => !allAreas(saved.get(norm(x.name))?.areas)).map((x) => [norm(x.name), x])).values()].slice(0, 80);
+  if (!ask.length) return new Map();
+  if (!(await withinCap("filing"))) return new Map();
+  const areaProp = (s: Store) => ({ type: "STRING", enum: [...AREAS[s]] });
+  const { data } = await generateJson<{ items: Guess[] }>(
+    `Family grocery list items, one per line. For each, with its name exactly as written: which store they would usually buy it at, which part of the list it is, and which area of each store it is found in. Stores: safeway (most things; the default), trader-joes (only Trader Joe's own products, like their frozen meals or dressings), costco (bulk household things like toilet paper). Sections: fresh (produce, dairy, meat, bread), pantry (shelf-stable food), freezer, household (not food). Areas, as each store is laid out: Safeway: ${AREAS.safeway.join(", ")}. Trader Joe's: ${AREAS["trader-joes"].join(", ")}. Costco: ${AREAS.costco.join(", ")}. Use Other only when nothing else fits.\n\n${ask.map((x) => x.name).join("\n")}`,
+    { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, store: { type: "STRING", enum: [...STORES] }, section: { type: "STRING", enum: [...SECTIONS] }, safeway_area: areaProp("safeway"), trader_joes_area: areaProp("trader-joes"), costco_area: areaProp("costco") }, required: ["name", "store", "section", "safeway_area", "trader_joes_area", "costco_area"] } } }, required: ["items"] },
+    { light: true, timeoutMs },
   );
   const answers = Array.isArray(data.items) ? data.items : [];
   const got = new Map(answers.map((g) => [norm(String(g?.name ?? "")), g]));
   const guessed = ask.flatMap((x, i) => {
     const g = got.get(norm(x.name)) ?? (answers.length === ask.length ? answers[i] : undefined);
-    return g ? [{ name: x.name, kept: Boolean(x.store), f: { store: x.store ?? asStore(String(g.store ?? "")), section: asSection(String(g.section ?? "")) } }] : [];
+    if (!g) return [];
+    const areas = Object.fromEntries(STORES.map((s) => [s, asArea(s, g[AREA_CELL[s] as keyof Guess]) ?? OTHER])) as Areas;
+    return [{ name: x.name, kept: Boolean(x.store), areasOnly: x.areasOnly, f: { store: x.store ?? asStore(String(g.store ?? "")), section: x.areasOnly && x.section ? x.section : asSection(String(g.section ?? "")), areas } }];
   });
   if (guessed.length) await transact(() => refile(guessed));
+  return new Map(guessed.map((g) => [norm(g.name), g.f.areas ?? {}]));
 }
 
 /** Guesses remembered, and the lines and kept things still in the default place moved (`kept`: her store stays). */
-async function refile(guessed: { name: string; kept: boolean; f: Filing }[]) {
+async function refile(guessed: { name: string; kept: boolean; areasOnly?: boolean; f: Filing }[]) {
   const now = await savedFilings();
-  const by = new Map(guessed.filter((g) => !now.has(norm(g.name))).map((g) => [norm(g.name), g]));
+  // Filed already, areas missing (Dec 3): only the areas it lacks are added; its store, section and her moves stay. A
+  // thing on the list never filed is remembered as the list has it, with its areas; its line stays where it is.
+  await rememberFilings(guessed.flatMap((g) => {
+    const was = now.get(norm(g.name));
+    return was ? (allAreas(was.areas) ? [] : [{ name: g.name, f: { ...was, areas: { ...g.f.areas, ...was.areas } } }])
+      : g.areasOnly ? [{ name: g.name, f: g.f }] : [];
+  }));
+  const by = new Map(guessed.filter((g) => !g.areasOnly && !now.has(norm(g.name))).map((g) => [norm(g.name), g]));
   if (!by.size) return;
   await rememberFilings([...by.values()]);
   await editList((await load(LIST)).flatMap((x) => {
@@ -206,6 +302,19 @@ export const fileSection = atomically(async (name: string, section: Section): Pr
   await rememberFilings([{ name, f: { store, section } }]);
   if (section !== "fresh" && section !== "pantry" && section !== "freezer") return;
   await editList((await load(LIST)).filter((x) => norm(x.item) === norm(name) && x.section !== section).map((x) => [x.id, { section }]));
+});
+
+/**
+ * Moves a thing to another area of a store on Shop (Marcela, Dec 3: like AnyList, her move is remembered by its name, so
+ * it always lands there). Its store and section stay as they are.
+ */
+export const fileArea = atomically(async (name: string, store: Store, area: string): Promise<void> => {
+  const a = asArea(store, area);
+  if (!a) throw new AppError("Which part of the store?");
+  const was = (await savedFilings()).get(norm(name));
+  const it = was ? undefined : (await load(LIST)).find((x) => norm(x.item) === norm(name));
+  const base = was ?? (it ? { store: it.store, section: it.section } : { store: known(name)?.store ?? DEFAULT.store, section: known(name)?.section ?? DEFAULT.section });
+  await rememberFilings([{ name, f: { ...base, areas: { ...was?.areas, [store]: a } } }]);
 });
 
 /** Remembers where things go: the row already there for a name is changed (the first, if there are two), the rest added. */
@@ -415,7 +524,7 @@ export const emptyLists = (held: Held = new Set()) => finishShop(held, false);
  * check: pantry items for "Check you have these"; an item already on the list for real stays there.
  */
 export const addItems = atomically(async (entries: { item: string; quantity: string; for: string; check?: boolean }[], by: string): Promise<number> => {
-  const { items, staples } = await loadList();
+  const { items, staples } = await loadList({ guess: false });
   // What the house keeps (Stock) is only highlighted there, to check; so is everything a dinner needs, fresh too (Sam,
   // Nov 14: Shop had every fresh thing she'd never said Need to); the rest goes on a list.
   const kept = new Set(staples.map((s) => norm(s.item)));
