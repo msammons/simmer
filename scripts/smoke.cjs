@@ -728,36 +728,39 @@ const began = Date.now();
             const addEl = document.querySelector("[data-floating-bar] [aria-label='Add item']");
             const add = box(addEl);
             const st = document.querySelector("[data-cart-status]"), stb = box(st);
-            const coPic = coEl.querySelector("svg"), coTxt = coEl.querySelector("span[aria-hidden]");
-            const addPic = addEl.querySelector("svg"), addTxt = addEl.querySelector("span[aria-hidden]");
+            const coPic = coEl.querySelector("svg");
+            const addPic = addEl.querySelector("svg");
             const mid = (b) => b.top + b.height / 2;
+            const cx = (b) => b.left + b.width / 2;
             const headerOk = Math.abs(h2.left - card.left) <= 1 && Math.abs(flt.right - card.right) <= 1
               && h2.right <= (fav ? fav.left : flt.left) + 0.5
               && (!fav || (fav.right <= flt.left + 0.5 && Math.abs(mid(fav) - mid(flt)) <= 1.5));
-            const iconTextOk = Boolean(coPic && coTxt && addPic && addTxt)
-              && box(coPic).right <= box(coTxt).left + 1
-              && box(addTxt).right <= box(addPic).left + 1;
+            const iconPillOk = Math.round(co.width) === 88 && Math.round(co.height) === 44
+              && Math.round(add.width) === 88 && Math.round(add.height) === 44
+              && coEl.textContent.trim() === "" && addEl.textContent.trim() === ""
+              && Boolean(coPic && addPic) && box(coPic).width >= 22 && box(addPic).width >= 22
+              && Math.abs(cx(box(coPic)) - cx(co)) <= 1.5 && Math.abs(mid(box(coPic)) - mid(co)) <= 1.5
+              && Math.abs(cx(box(addPic)) - cx(add)) <= 1.5 && Math.abs(mid(box(addPic)) - mid(add)) <= 1.5;
             const nestedOk = Math.abs(co.left - (capsule.left + 4)) <= 1.5 && Math.abs(add.right - (capsule.right - 4)) <= 1.5;
             const noPillBg = getComputedStyle(st).backgroundColor === "rgba(0, 0, 0, 0)";
-            const ok = headerOk && iconTextOk && nestedOk && noPillBg
-              && Math.round(co.height) === 44 && Math.round(add.height) === 44
+            const ok = headerOk && iconPillOk && nestedOk && noPillBg
               && co.right <= stb.left + 0.5 && stb.right <= add.left + 0.5
               && Math.abs(mid(co) - mid(stb)) <= 1.5 && Math.abs(mid(co) - mid(add)) <= 1.5
               && bar.bottom <= nav.top + 1
               && document.documentElement.scrollWidth <= innerWidth;
             st.textContent = st.dataset.was;
-            return ok || JSON.stringify({ headerOk, iconTextOk, nestedOk, noPillBg, capsule, h2, card, fav, flt, co, add, stb, navTop: nav.top, sw: document.documentElement.scrollWidth, w: innerWidth });
+            return ok || JSON.stringify({ headerOk, iconPillOk, nestedOk, noPillBg, capsule, h2, card, fav, flt, co, add, stb, navTop: nav.top, sw: document.documentElement.scrollWidth, w: innerWidth });
           });
           return r;
         };
         const fits390 = await barFits();
-        ok("shop: flush header (Safeway, Add favorites, Filter) & mirrored floating pills (Check/out left, borderless status, Add/item right) fit at 390", fits390 === true, fits390);
+        ok("shop: flush header & centered 88x44 icon pills (Check out left, borderless status, Add item right) fit at 390", fits390 === true, fits390);
         // Also check with longest store label ("Safeway") at 375 wide.
         await openFilter(); await filterDlg.getByRole("radio", { name: /^Safeway/ }).tap(); await gone(filterDlg);
         const vp = page.viewportSize();
         await page.setViewportSize({ width: 375, height: 667 }); await frames();
         const fits375 = await barFits();
-        ok("shop: Safeway header + mirrored floating pills and borderless status fit whole at 375 wide", fits375 === true, fits375);
+        ok("shop: Safeway header + 88x44 icon pills and borderless status fit whole at 375 wide", fits375 === true, fits375);
         await page.setViewportSize(vp); await frames();
         await openFilter(); await filterDlg.getByRole("radio", { name: /^All/ }).tap(); await gone(filterDlg);
       }
@@ -1415,7 +1418,7 @@ const began = Date.now();
       const co = await page.getByRole("button", { name: "Check out" }).boundingBox();
       const add = await page.locator("[data-floating-bar]").getByRole("button", { name: "Add item" }).boundingBox();
       const nav = await tabs.boundingBox();
-      ok(`${tag}: Check out sits bottom-left (44h) and Add item bottom-right above TabBar`, Boolean(co && add && nav) && Math.round(co.height) === 44 && Math.round(add.height) === 44 && co.x < add.x && co.y + co.height <= nav.y + 1, JSON.stringify({ co, add, nav }));
+      ok(`${tag}: 88x44 Check out sits bottom-left and 88x44 Add item bottom-right above TabBar`, Boolean(co && add && nav) && Math.round(co.width) === 88 && Math.round(co.height) === 44 && Math.round(add.width) === 88 && Math.round(add.height) === 44 && co.x < add.x && co.y + co.height <= nav.y + 1, JSON.stringify({ co, add, nav }));
     }
     await page.screenshot({ path: `${dir}/5a-shop-${tag}.png`, fullPage: true });
     await page.evaluate(() => { const el = document.getElementById("scroller"); if (el) el.scrollTop = el.scrollHeight; }); await frames();

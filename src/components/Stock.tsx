@@ -152,7 +152,7 @@ export function StockScreen({ act: given }: { act: StockActions }) {
       {list && (
         <FloatingBar>
           <div className="ml-auto">
-            <FloatingAdd label="Add item to the list" lines={["Add", "item"]} onClick={() => setAdding(true)} />
+            <FloatingAdd label="Add item to the list" onClick={() => setAdding(true)} />
           </div>
         </FloatingBar>
       )}

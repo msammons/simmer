@@ -448,16 +448,8 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       <Icon name="down" className="size-3.5 shrink-0 opacity-75" strokeWidth={2} />
     </button>
   );
-  const coBase = "pointer-events-auto relative flex h-11 shrink-0 items-center gap-1.5 rounded-full pl-3 pr-3.5 transition";
-  const coContent = (
-    <>
-      <Icon name="cart" className="size-5 shrink-0" strokeWidth={2} />
-      <span aria-hidden className="flex flex-col text-left text-[11px] font-semibold leading-[1.08] tracking-[-0.01em]">
-        <span>Check</span>
-        <span>out</span>
-      </span>
-    </>
-  );
+  const coBase = "pointer-events-auto relative flex h-11 w-[88px] shrink-0 items-center justify-center rounded-full transition";
+  const coContent = <Icon name="cart" className="size-6" strokeWidth={2} />;
   const offBar = cartForBar && cartForBar.state !== "ready" && cartForBar.state !== "empty" ? cartForBar : null;
   const statusClass = "pointer-events-auto max-w-full truncate t-foot font-medium text-muted empty:hidden";
   const statusText = cartForBar && (
@@ -545,7 +537,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
             </>
           )}
           <div className={cartForBar ? "shrink-0" : "ml-auto shrink-0"}>
-            <FloatingAdd label="Add item" lines={["Add", "item"]} onClick={() => setAdding(true)} />
+            <FloatingAdd label="Add item" onClick={() => setAdding(true)} />
           </div>
         </FloatingBar>
       )}
