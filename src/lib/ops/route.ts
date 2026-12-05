@@ -33,10 +33,12 @@ export function report(e: unknown, req: Request, where?: string) {
 
 /**
  * Slow answers reach the owner too (Dec 4): an answer that took SLOW_MS or more is added to the error list as
- * "Slow: N ms", read with scripts/errors.mjs, so the phones' waits are measured like everything else. Routes that wait
- * on purpose (the helper's jobs, checkout, reading a recipe from a link) are left out.
+ * "Slow: N ms", read with scripts/errors.mjs, so the phones' waits are measured like everything else. One second: on
+ * Dec 4 every answer on Dev came back in 150-830 ms measured at the browser (network included), so a second of the
+ * server's own time is already several times normal. Routes that wait on purpose (the helper's jobs, checkout, reading
+ * a recipe from a link) are left out.
  */
-export const SLOW_MS = 3_000;
+export const SLOW_MS = 1_000;
 const WAITS_ON_PURPOSE = new Set(["/api/safeway/jobs", "/api/checkout", "/api/recipes/read"]);
 export function noteIfSlow(req: Request, ms: number) {
   if (ms < SLOW_MS || WAITS_ON_PURPOSE.has(pathOf(req.url))) return;
