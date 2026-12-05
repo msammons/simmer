@@ -257,6 +257,14 @@ passcode by message from its parent, only from a Chrome helper page, never from 
 
 ## Running it
 
+- **After each merge into dev, agents open hosted Dev (https://simmer-dev-morales.vercel.app; simmer-test.vercel.app answers "not found" as of Dec 4) in the built-in browser at phone size (375×812), screenshot it,
+  and fix anything plainly wrong before telling Matt it's ready.** Matt signs in to Dev there once; agents never type or
+  read the passcode.
+- **At the start of each feedback round**, give Dev the household's real data: `node scripts/copy-prod-to-dev.mjs`
+  (shows what it would copy and leave), then `--apply`. It reads Prod with the read-only Redis token, writes only
+  `simmer-test:` keys, backs up Dev's tabs first (put back with `scripts/restore.mjs`), and copies only the household's
+  tabs and product details: Dev keeps its own ordering settings, store and card, Face ID, Safeway sign-in, cart copy,
+  helper, checkout state, lockouts, errors, feedback and backups. A new key stays Dev's until it's added to the script.
 - `npm run dev` for local work (no Redis needed: it starts from the samples in `data/`, kept in memory until it stops).
 - `npm test` (vitest), `npm run lint`, `npx tsc --noEmit`.
 - Browser smoke test (any day, sample data; behaviour once at phone size, layout in phone light, phone dark and one

@@ -179,7 +179,7 @@ const began = Date.now();
 
     // ======== Behaviour: once, at phone size in light mode ========
     if (behaviour) {
-      ok("brand: says Alpha by the logo", await page.getByText("Alpha", { exact: true }).first().isVisible());
+      ok("brand: says Beta by the logo", await page.getByText("Beta", { exact: true }).first().isVisible());
       // Meals by day (Nov 16, from Robin's run): days from today, 7 with Show more for 14; each day's adds (in its first row's ⋯)
       // open her recipes of that kind for that day. Simmer picks nothing itself.
       const dayGroup = (name) => page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) });

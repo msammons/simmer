@@ -84,9 +84,9 @@ export function Brand({ size = "sm" }: { size?: "sm" | "md" }) {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span className={`font-brand font-extrabold leading-none tracking-[-0.03em] text-ink ${s[1]}`}>Simmer</span>
-        {/* Still being tried out (Sam, Nov 10); Preview/dev deployments show DEV so Prod and Dev are unmistakable. */}
+        {/* Still being tried out (Sam, Nov 10; Beta from Dec 4); Preview/dev deployments show DEV so Prod and Dev are unmistakable. */}
         <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wider text-accent">
-          {isDev ? "Dev" : "Alpha"}
+          {isDev ? "Dev" : "Beta"}
         </span>
       </span>
     </span>
