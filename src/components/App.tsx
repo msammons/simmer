@@ -18,6 +18,9 @@ import { todayIn } from "@/lib/time";
 import { useNote } from "@/lib/feedback";
 import { FeedbackHost } from "./Feedback";
 
+/** Set only by `npm run dev:live` on Matt's Mac, where the server asks no passcode (lib/auth.ts). */
+const LOCAL_LIVE = process.env.NEXT_PUBLIC_LOCAL_LIVE === "1";
+
 // Settings (with ordering) loads on its own, after the app is up (see `preload`), not with the first screen. A load that
 // fails (offline) is said in the shared alert, with Try again, and is tried afresh next time.
 type SettingsSheetType = typeof import("./Settings").SettingsSheet;
@@ -346,13 +349,13 @@ export default function App() {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     applyTheme(store.theme()); // layout.tsx already set it; this keeps React in step
     // When the connection comes back after opening offline, load the household.
-    const on = () => { if (!loaded.current && store.passcode()) loadHousehold(); };
+    const on = () => { if (!loaded.current && (store.passcode() || LOCAL_LIVE)) loadHousehold(); };
     window.addEventListener("online", on);
     // Started from a microtask: the first screen comes from storage and the network, not from this effect directly.
     const resume = takeResume();
     queueMicrotask(async () => {
-      if (framed() && !store.passcode()) await passcodeFromPanel();
-      if (!store.passcode()) setPhase("passcode");
+      if (framed() && !store.passcode() && !LOCAL_LIVE) await passcodeFromPanel();
+      if (!store.passcode() && !LOCAL_LIVE) setPhase("passcode");
       // Turned down for a while (too many wrong passcodes here): the app opens with what's saved, as when offline.
       else loadHousehold().then((ok) => {
         if (!ok) return;

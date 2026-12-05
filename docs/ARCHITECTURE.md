@@ -257,6 +257,21 @@ passcode by message from its parent, only from a Chrome helper page, never from 
 
 ## Running it
 
+- `npm run dev:live` on Matt's Mac: the app at http://127.0.0.1:3918 against Dev's data (`simmer-test`), no passcode
+  asked. `scripts/dev-live.mjs` pulls Dev's keys from Vercel into `.env.live` (git-ignored; `-- --pull` again after a key
+  changes), sets the prefix itself and listens on this Mac only. The passcode is skipped only by a dev server with the
+  flag that script sets (`lib/auth.ts`); a Vercel build always asks. Under it nothing reaches Safeway or ordering, enforced
+  on the server: no helper wake-ups or jobs, no checkout, test runs, orders, ordering settings or Face ID changes; other
+  taps change Dev's data. It refuses to start with any prefix but `simmer-test`. On its very first start Next may stop to
+  show a newer-version notice; the script starts it again (never run the upgrade).
+- **Agents check every change in `dev:live` at phone size (375×812) with a screenshot before telling Matt it's ready**,
+  and fix anything plainly wrong first. Start it with a background `npm run dev:live`, then open it in the built-in
+  browser (not `preview_start`, which can pick up another repo's launch file).
+- **At the start of each feedback round**, give Dev the household's real data: `node scripts/copy-prod-to-dev.mjs`
+  (shows what it would copy and leave), then `--apply`. It reads Prod with the read-only Redis token, writes only
+  `simmer-test:` keys, backs up Dev's tabs first (put back with `scripts/restore.mjs`), and copies only the household's
+  tabs and product details: Dev keeps its own ordering settings, store and card, Face ID, Safeway sign-in, cart copy,
+  helper, checkout state, lockouts, errors, feedback and backups. A new key stays Dev's until it's added to the script.
 - `npm run dev` for local work (no Redis needed: it starts from the samples in `data/`, kept in memory until it stops).
 - `npm test` (vitest), `npm run lint`, `npx tsc --noEmit`.
 - Browser smoke test (any day, sample data; behaviour once at phone size, layout in phone light, phone dark and one
