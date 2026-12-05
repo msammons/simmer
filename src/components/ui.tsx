@@ -35,18 +35,54 @@ export function scrollAppTo(top: number, smooth = false) {
   scroller()?.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
 }
 
-/** Primary: tinted glass, one per screen. Secondary: clear glass. Plain: accent text. */
+/** Primary: tinted glass, one per screen. Secondary: clear glass. Plain: accent text. Danger: red alert fill. */
 export function Button({ children, onClick, href, disabled, type = "button", variant = "primary", size = "lg", icon, className = "" }: {
   children: ReactNode; onClick?: () => void; href?: string; disabled?: boolean; type?: "button" | "submit";
-  variant?: "primary" | "secondary" | "plain"; size?: "lg" | "md"; icon?: IconName; className?: string;
+  variant?: "primary" | "secondary" | "plain" | "danger"; size?: "lg" | "md"; icon?: IconName; className?: string;
 }) {
-  const look = variant === "primary" ? "glass-tint text-on-accent disabled:shadow-none" : variant === "secondary" ? "glass text-accent" : "text-accent";
+  const look = variant === "primary" ? "glass-tint text-on-accent disabled:shadow-none"
+    : variant === "danger" ? "bg-alert text-on-alert"
+    : variant === "secondary" ? "glass text-accent" : "text-accent";
   const box = size === "lg" ? "h-[52px] px-6 t-headline" : "h-11 px-4 t-sub font-semibold";
   const cls = `inline-flex items-center justify-center gap-2 rounded-full ${box} ${look} ${PRESS} ${className}`;
   const inner = <>{icon && <Icon name={icon} className="size-5" strokeWidth={2} />}{children}</>;
   return href
     ? <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" className={cls}>{inner}</a>
     : <button type={type} onClick={onClick} disabled={disabled} className={cls}>{inner}</button>;
+}
+
+/** Shared input styles across forms, sheets, and inline editors. */
+export const INPUT = "w-full rounded-2xl bg-card px-4 py-3 text-base outline-none ring-accent focus:ring-2";
+export const INPUT_PILL = "h-[52px] w-full rounded-full bg-card px-5 text-base outline-none ring-accent focus:ring-2";
+export const INPUT_SUNK = "w-full rounded-2xl bg-sunk px-4 py-3 text-base outline-none ring-accent focus:ring-2";
+
+/** A round check, filled when it's got. */
+export function Check({ on }: { on: boolean }) {
+  return (
+    <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-accent bg-accent text-on-accent" : "border-muted/50"}`} aria-hidden>
+      {on && <Icon name="check" className="size-4" strokeWidth={2.5} />}
+    </span>
+  );
+}
+
+/** A selectable filter/picker pill with at least a 44px touch target. */
+export function Chip({ children, selected, onClick, role, className = "" }: {
+  children: ReactNode; selected: boolean; onClick: () => void; role?: "radio"; className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role={role}
+      aria-checked={role ? selected : undefined}
+      aria-pressed={role ? undefined : selected}
+      onClick={onClick}
+      className={`relative h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 t-sub font-semibold transition before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] active:scale-95 ${
+        selected ? "glass-tint text-on-accent" : "bg-sunk text-ink"
+      } ${className}`}
+    >
+      {children}
+    </button>
+  );
 }
 
 /**
@@ -59,10 +95,11 @@ export function AddField({ value, onChange, placeholder, label, autoFocus }: {
   return (
     <span className="relative flex min-w-0 flex-1">
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} enterKeyHint="done" autoFocus={autoFocus}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
         className="h-[52px] min-w-0 flex-1 rounded-full bg-card pl-5 pr-14 text-base outline-none ring-accent focus:ring-2" />
       <button type="submit" aria-label="Add"
         className={`absolute right-1 top-1 inline-flex size-11 items-center justify-center rounded-full text-muted active:bg-sunk ${PRESS}`}>
-        <Icon name="plus" className="size-6" strokeWidth={2.2} />
+        <Icon name="plus" className="size-6" strokeWidth={2} />
       </button>
     </span>
   );
@@ -117,7 +154,7 @@ export function IconButton({ icon, label, onClick, href, tone = "ink" }: { icon:
  */
 export function TopBar({ title, subtitle, onBack, backLabel = "", trailing }: {
   title: ReactNode; subtitle?: ReactNode; onBack?: () => void;
-  /** "Back to Meals": names the screen below (Nov 11, as in every Morales app). */
+  /** "Back to Meals": names the screen below (Nov 11, as in every studio app). */
   backLabel?: string; trailing?: ReactNode;
 }) {
   return (
@@ -126,7 +163,7 @@ export function TopBar({ title, subtitle, onBack, backLabel = "", trailing }: {
       <header className="space-y-1 !mb-4">
         <div className="flex items-center gap-2.5">
           {onBack && <BackButton onBack={onBack} label={backLabel} className="self-start mt-[3px]" />}
-          <h1 className="min-w-0 text-[32px] font-bold leading-[1.15] tracking-tight">{title}</h1>
+          <h1 className="min-w-0 t-large">{title}</h1>
         </div>
         {subtitle && <p className="t-sub text-muted">{subtitle}</p>}
       </header>
@@ -138,7 +175,7 @@ export function TopBar({ title, subtitle, onBack, backLabel = "", trailing }: {
 function BackButton({ onBack, label, className = "" }: { onBack: () => void; label: string; className?: string }) {
   return (
     <button type="button" onClick={onBack} aria-label={label} className={`glass relative before:absolute before:-inset-1.5 before:content-[''] -ml-1 flex size-9 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-90 ${className}`}>
-      <Icon name="left" className="size-[18px]" strokeWidth={2.4} />
+      <Icon name="left" className="size-[18px]" strokeWidth={2} />
     </button>
   );
 }
@@ -214,7 +251,7 @@ export function EmptyState({ icon, title, children, action }: { icon: IconName; 
 }
 
 /** An inset grouped list (iOS settings style), with an optional small header and footer. */
-export function Group({ header, footer, children, aside, inset }: { header?: ReactNode; footer?: ReactNode; children: ReactNode; aside?: ReactNode; inset?: boolean | "check" }) {
+export function Group({ header, footer, children, aside, inset, listRole, listLabel }: { header?: ReactNode; footer?: ReactNode; children: ReactNode; aside?: ReactNode; inset?: boolean | "check"; listRole?: "radiogroup"; listLabel?: string }) {
   const divider = inset === "check" ? "sm-inset-check" : inset ? "sm-inset-list" : "divide-y divide-line [&>*]:border-line";
   return (
     <section className="space-y-1.5">
@@ -224,7 +261,7 @@ export function Group({ header, footer, children, aside, inset }: { header?: Rea
           {aside}
         </div>
       )}
-      <div className={`overflow-hidden rounded-[1.375rem] bg-card ${divider}`}>{children}</div>
+      <div role={listRole} aria-label={listLabel} className={`overflow-hidden rounded-[1.375rem] bg-card ${divider}`}>{children}</div>
       {footer && <p className="px-4 t-foot text-muted">{footer}</p>}
     </section>
   );
@@ -257,9 +294,9 @@ export function Row({ icon, lead, title, subtitle, value, accessory, onClick, hr
       {/* A value on a row you can tap reads as the action ("Directions", "Try again"); otherwise it's information. */}
       {/* At most a little over half the row, cut short with "…" (Nov 14: a long store address ran over "Pickup store"). */}
       {value && <span className={`min-w-0 max-w-[55%] shrink-0 truncate text-right t-sub ${(href || onClick) && accessory !== "chevron" ? "text-accent" : "text-muted"}`}>{value}</span>}
-      {accessory === "chevron" ? <Icon name="right" className="size-4 text-muted/70" strokeWidth={2.2} />
-        : accessory === "external" ? <Icon name="external" className="size-4 text-muted/70" strokeWidth={2.2} />
-        : accessory === "check" ? <Icon name="check" className={`size-5 text-accent ${checked ? "" : "invisible"}`} strokeWidth={2.4} />
+      {accessory === "chevron" ? <Icon name="right" className="size-4 text-muted/70" strokeWidth={2} />
+        : accessory === "external" ? <Icon name="external" className="size-4 text-muted/70" strokeWidth={2} />
+        : accessory === "check" ? <Icon name="check" className={`size-5 text-accent ${checked ? "" : "invisible"}`} strokeWidth={2.2} />
         : accessory}
     </>
   );
@@ -270,12 +307,83 @@ export function Row({ icon, lead, title, subtitle, value, accessory, onClick, hr
   return <div className={cls}>{inner}</div>;
 }
 
+type ModalEntry = {
+  priority: number;
+  dismiss: RefObject<() => void>;
+  container: RefObject<HTMLElement | null>;
+  keyboardUsed: boolean;
+};
+const modalStack: ModalEntry[] = [];
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function topModal(): ModalEntry | undefined {
+  let top: ModalEntry | undefined;
+  for (const entry of modalStack) if (!top || entry.priority >= top.priority) top = entry;
+  return top;
+}
+
+function onModalKeyDown(e: KeyboardEvent) {
+  const top = topModal();
+  if (!top) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    top.dismiss.current();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const root = top.container.current;
+  if (!root) return;
+  top.keyboardUsed = true;
+  const els = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+    if (el.tabIndex < 0) return false;
+    const style = getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  });
+  if (els.length === 0) { e.preventDefault(); return; }
+  const first = els[0], last = els[els.length - 1];
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || !root.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  } else if (e.shiftKey && active === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+/** Priority-ordered modal stack for top-only Escape, Tab focus trapping, background inert, and keyboard focus restoration. */
+function useModal(priority: number, dismiss: RefObject<() => void>, container: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const wasKeyboard = Boolean(prev?.matches?.(":focus-visible"));
+    const entry: ModalEntry = { priority, dismiss, container, keyboardUsed: false };
+    if (modalStack.length === 0) {
+      document.addEventListener("keydown", onModalKeyDown, true);
+      scroller()?.setAttribute("inert", "");
+    }
+    modalStack.push(entry);
+    return () => {
+      const idx = modalStack.indexOf(entry);
+      if (idx >= 0) modalStack.splice(idx, 1);
+      if (modalStack.length === 0) {
+        document.removeEventListener("keydown", onModalKeyDown, true);
+        scroller()?.removeAttribute("inert");
+      }
+      if ((wasKeyboard || entry.keyboardUsed) && prev?.isConnected) prev.focus({ preventScroll: true });
+    };
+  }, [priority, dismiss, container]);
+}
+
 /**
  * A pop-up in the middle of the screen, over a dimmed page (Nov 17, Sam: confirms and problems as a pop-up, the same in
  * every studio app): a headline, a muted line, then its buttons. Drawn by the app, so its buttons say what they do and a
  * removal is red; the phone's own pop-up can only say OK and Cancel. Tapping outside or Escape is the way out.
  */
-export function Dialog({ title, message, children, onDismiss, above, clear, private: hidden }: {
+export function Dialog({ title, message, children, onDismiss, above, clear, alert, private: hidden }: {
   title: string; message?: ReactNode; children: ReactNode; onDismiss: () => void;
   // Feedback notes only the title (Nov 24): for ordering's pop-ups, whose lines name the store, card, limit or a code.
   private?: boolean;
@@ -283,6 +391,7 @@ export function Dialog({ title, message, children, onDismiss, above, clear, priv
   // Nothing faded behind it, so what's open stays in view (Sam, Nov 24: Feedback); a hairline and shadow set it apart.
   // Taps outside still stop at an invisible layer, and do nothing: only its own buttons close it.
   clear?: boolean;
+  alert?: boolean;
 }) {
   useNote("popup", title, popupDetail(message, hidden));
   // A pop-up with a field (Feedback) stays in the part of the screen the keyboard leaves, centred there.
@@ -290,20 +399,14 @@ export function Dialog({ title, message, children, onDismiss, above, clear, priv
   const view = useTypingView(card);
   const dismiss = useRef(onDismiss);
   useEffect(() => { dismiss.current = onDismiss; });
-  useEffect(() => {
-    // No focus moved here: in Chrome on iPhone that drew the browser's blue ring around Cancel (Nov 17).
-    // Escape closes this pop-up only (Nov 19): a sheet under it listens on window, which this keeps the key from reaching.
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); e.stopPropagation(); dismiss.current(); } };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, []);
+  useModal(above ? 60 : 50, dismiss, card);
   return createPortal(
     <div style={view ? { top: view.top, height: view.height, bottom: "auto" } : undefined} className={`fixed inset-0 ${above ? "z-[60]" : "z-50"} flex items-center justify-center px-6 ${clear ? "" : "bg-black/40 backdrop-blur-[2px] sm-dialog-dim"}`} onClick={(e) => { if (!clear && e.target === e.currentTarget) onDismiss(); }}>
       <div ref={card} role="dialog" aria-modal="true" aria-label={title}
         className={`sm-dialog w-full max-w-[20rem] space-y-4 rounded-[1.5rem] bg-card p-5 text-center shadow-2xl ${clear ? "border border-line" : ""}`}>
         <div className="space-y-1.5">
           <h2 className="t-headline">{title}</h2>
-          {message && <p role="alert" className="whitespace-pre-line t-sub text-muted">{message}</p>}
+          {message && <p role={alert ? "alert" : undefined} className="whitespace-pre-line t-sub text-muted">{message}</p>}
         </div>
         <div className="space-y-2">{children}</div>
       </div>
@@ -325,7 +428,7 @@ export function Alert({ open, title, message, onClose, onRetry, private: hidden 
   useEffect(() => { if (open) noteAlert(title, message, hidden); }, [open, title, message, hidden]);
   if (!open || typeof document === "undefined") return null;
   return (
-    <Dialog title={title} message={message} onDismiss={onClose} private={hidden}>
+    <Dialog alert title={title} message={message} onDismiss={onClose} private={hidden}>
       {onRetry && <Button className="w-full" onClick={onRetry}>Try again</Button>}
       <Button variant={onRetry ? "secondary" : undefined} className="w-full" onClick={onClose}>OK</Button>
     </Dialog>
@@ -359,11 +462,7 @@ export function ConfirmSheet({ open, title, message, confirm, onConfirm, onCance
   if (!open || typeof document === "undefined") return null;
   return (
     <Dialog title={title} message={message} onDismiss={onCancel} private={hidden}>
-      {danger ? (
-        <button type="button" onClick={onConfirm} className={`inline-flex h-[52px] w-full items-center justify-center rounded-full bg-alert px-6 t-headline text-white ${PRESS}`}>{confirm}</button>
-      ) : (
-        <Button className="w-full" onClick={onConfirm}>{confirm}</Button>
-      )}
+      <Button variant={danger ? "danger" : "primary"} className="w-full" onClick={onConfirm}>{confirm}</Button>
       <Button variant="secondary" className="w-full" onClick={onCancel}>Cancel</Button>
     </Dialog>
   );
@@ -408,7 +507,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`min-w-0 flex-auto truncate whitespace-nowrap rounded-full px-1.5 py-1.5 t-sub font-medium transition ${value === o.value ? "glass text-ink" : "text-muted"}`}
+          className={`relative min-w-0 flex-auto truncate whitespace-nowrap rounded-full px-1.5 py-2 t-sub font-medium transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] ${value === o.value ? "glass text-ink" : "text-muted"}`}
         >
           {o.label}
         </button>
@@ -520,8 +619,12 @@ export function useSwipe(target: React.RefObject<HTMLElement | null>, handlers: 
       const dx = ev.changedTouches[0].clientX - g.x;
       const fast = Math.abs(dx) > 40 && Date.now() - g.t < 250;
       g = null;
-      reset(true);
-      if (dx > SWIPE_PX || (fast && dx > 0)) h.current.onRight?.();
+      if (dx > SWIPE_PX || (fast && dx > 0)) {
+        h.current.onRight?.();
+        requestAnimationFrame(() => reset(false));
+      } else {
+        reset(true);
+      }
     };
     window.addEventListener("touchstart", start, { passive: true });
     window.addEventListener("touchmove", move, { passive: true });
@@ -543,10 +646,11 @@ export function useSwipe(target: React.RefObject<HTMLElement | null>, handlers: 
  * (from the grabber, or anywhere once its content is scrolled to the top), tapping the dimmed area, or pressing Escape.
  */
 let openSheets = 0; // sheets open right now (see Sheet: the page behind stays still while any is)
-export function Sheet({ children, onClose, label, title, footer, wide, tall, note }: {
+export function Sheet({ children, onClose, label, title, footer, wide, tall, hideClose, note }: {
   children: ReactNode; onClose: () => void; label: string; footer?: ReactNode;
   wide?: boolean; // on a wide screen, as wide as the screen allows (Safeway's choices show as a grid)
   tall?: boolean; // full height whatever it holds: a search keeps its box in one place while the results change
+  hideClose?: boolean; // action sheets dismiss by bottom Cancel, backdrop tap, swipe down, or Escape
   title?: ReactNode; // a centered heading under the grabber, for picker sheets
   note?: string; // what it shows, in one line, for feedback (lib/feedback.ts); a written title is used when there's none
 }) {
@@ -556,6 +660,7 @@ export function Sheet({ children, onClose, label, title, footer, wide, tall, not
   useEffect(() => { close.current = onClose; });
   const panel = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  useModal(20, close, panel);
   // A sheet with a text field rides above the keyboard, like the tab bar; only the sheet being typed in, so one open on
   // top of another leaves the one behind where it is.
   const view = useTypingView(panel); // typing in this sheet with the keyboard up
@@ -573,9 +678,7 @@ export function Sheet({ children, onClose, label, title, footer, wide, tall, not
     // opened (an alert over the picker) never leave the page locked (Nov 11: Stock and Lists stopped scrolling).
     const behind = scroller();
     if (behind && openSheets++ === 0) behind.style.overflow = "hidden";
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && close.current();
-    window.addEventListener("keydown", esc);
-    return () => { if (behind && --openSheets === 0) behind.style.overflow = ""; window.removeEventListener("keydown", esc); };
+    return () => { if (behind && --openSheets === 0) behind.style.overflow = ""; };
   }, []);
   useEffect(() => {
     const p = panel.current;
@@ -648,7 +751,8 @@ export function Sheet({ children, onClose, label, title, footer, wide, tall, not
       p.removeEventListener("transitioncancel", gone);
     };
   }, []);
-  return (
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div ref={root} style={view ? { top: view.top, height: view.height, bottom: "auto" } : undefined} className="fixed inset-0 z-20 flex items-end" role="dialog" aria-modal="true" aria-label={label}>
       {/* The dimmed area closes it by touch; the × below is the Close a screen reader or keyboard finds. */}
       <button type="button" aria-hidden tabIndex={-1} onClick={onClose} className="absolute inset-0 animate-[fade_.2s_ease-out] bg-black/25" />
@@ -657,15 +761,18 @@ export function Sheet({ children, onClose, label, title, footer, wide, tall, not
         <div data-handle className="relative flex cursor-grab flex-col items-center gap-2 pb-3 pt-2">
           <span className="h-[5px] w-9 rounded-full bg-muted/40" />
           {/* A close you can see (Nov 9): the strip above a tall sheet is thin, and a pull down isn't obvious. */}
-          <button type="button" aria-label="Close" onClick={onClose} className="glass absolute right-3 top-3 flex size-8 items-center justify-center rounded-full text-muted transition active:scale-90 before:absolute before:-inset-1.5 before:content-['']">
-            <Icon name="close" className="size-[18px]" strokeWidth={2.2} />
-          </button>
+          {!hideClose && (
+            <button type="button" aria-label="Close" onClick={onClose} className="glass absolute right-3 top-3 flex size-8 items-center justify-center rounded-full text-muted transition active:scale-90 before:absolute before:-inset-1.5 before:content-['']">
+              <Icon name="close" className="size-[18px]" strokeWidth={2} />
+            </button>
+          )}
           {title && <h2 className="t-headline px-12 text-center text-balance">{title}</h2>}
         </div>
         <div ref={body} data-sheet-body className="overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
         {footer && <div className="border-t border-line/70 px-4 pb-4 pt-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -673,7 +780,7 @@ export function Sheet({ children, onClose, label, title, footer, wide, tall, not
  * ⋯ as a native-style bottom Action Sheet: centered rows, destructive items in red, and Cancel below.
  * `label` names the trigger button for screen readers.
  */
-export type MoreOption = { value: string; label: string; off?: boolean; danger?: boolean };
+export type MoreOption = { value: string; label: string; off?: boolean; danger?: boolean; checked?: boolean };
 export function MoreMenu({ label, title, options, onPick }: {
   label: string; title: string; options: MoreOption[]; onPick: (value: string) => void;
 }) {
@@ -684,12 +791,12 @@ export function MoreMenu({ label, title, options, onPick }: {
         type="button"
         aria-label={label}
         onClick={() => setOpen(true)}
-        className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-[22px] leading-none text-muted transition before:absolute before:-inset-1 before:content-[''] active:scale-90 active:bg-sunk"
+        className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition before:absolute before:-inset-1 before:content-[''] active:scale-90 active:bg-sunk"
       >
-        <span aria-hidden>⋯</span>
+        <Icon name="more" className="size-5" strokeWidth={2.6} />
       </button>
       {open && (
-        <Sheet label={label} title={title} onClose={() => setOpen(false)}>
+        <Sheet label={label} title={title} hideClose onClose={() => setOpen(false)}>
           <div className="space-y-3 pb-1">
             <Group>
               {options.map((o) => {
@@ -699,14 +806,16 @@ export function MoreMenu({ label, title, options, onPick }: {
                     key={o.value}
                     type="button"
                     disabled={o.off}
+                    aria-pressed={o.checked}
                     onClick={() => {
                       setOpen(false);
                       onPick(o.value);
                     }}
-                    className={`flex min-h-[52px] w-full items-center justify-center px-4 py-3 text-center t-body font-medium transition active:bg-sunk disabled:opacity-45 ${
+                    className={`relative flex min-h-[52px] w-full items-center justify-center px-10 py-3 text-center t-body font-medium transition active:bg-sunk disabled:opacity-45 ${
                       isDanger ? "text-alert" : "text-ink"
                     }`}
                   >
+                    {o.checked && <Icon name="check" className="absolute left-4 size-5 text-accent" strokeWidth={2.2} />}
                     {o.label}
                   </button>
                 );

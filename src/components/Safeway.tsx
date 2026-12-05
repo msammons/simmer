@@ -11,7 +11,7 @@ import { addedFor, askOf, goneFromSafeway, goneText, withoutPicks, notTaken, sho
 import { stepWords } from "@/lib/steps";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
-import { Button, EmptyState, Group, scrollAppTo } from "./ui";
+import { Button, EmptyState, Group, INPUT_PILL, scrollAppTo } from "./ui";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -330,7 +330,7 @@ export function CartPlus({ name, onClick }: { name: string; onClick: () => void 
   return (
     <button aria-label={`Add ${name} to the cart`} onClick={onClick}
       className="glass relative flex size-8 shrink-0 items-center justify-center rounded-full text-accent transition active:scale-90 before:absolute before:-inset-1.5 before:content-['']">
-      <Icon name="plus" className="size-[18px]" strokeWidth={2.2} />
+      <Icon name="plus" className="size-[18px]" strokeWidth={2} />
     </button>
   );
 }
@@ -346,11 +346,11 @@ export function Stepper({ qty, name, off, compact, onChange }: { qty: number; na
   return (
     <div className={`flex shrink-0 items-center ${compact ? "gap-1" : "gap-1.5"}`}>
       <button className={btn} disabled={off} aria-label={qty <= 1 ? `Take ${name} out of the cart` : `One less ${name}`} onClick={() => onChange(qty - 1)}>
-        <Icon name="minus" className="size-[18px]" strokeWidth={2.2} />
+        <Icon name="minus" className="size-[18px]" strokeWidth={2} />
       </button>
       <span className={`flex ${compact ? "w-5" : "w-6"} justify-center t-headline tabular-nums`} aria-label={`${qty} in the cart`}>{qty}</span>
       <button className={btn} aria-label={`One more ${name}`} disabled={off || qty >= 24} onClick={() => onChange(qty + 1)}>
-        <Icon name="plus" className="size-[18px]" strokeWidth={2.2} />
+        <Icon name="plus" className="size-[18px]" strokeWidth={2} />
       </button>
     </div>
   );
@@ -478,7 +478,7 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
   }, [shownKey, firstOrder]);
 
   if (!items.length) {
-    return <EmptyState icon="bag" title="Nothing to find" action={<Button variant="secondary" onClick={onList}>Back to the list</Button>} />;
+    return <EmptyState icon="bag" title="Nothing to find" action={<Button variant="secondary" onClick={onList}>Back to Shop</Button>} />;
   }
   if (!it) {
     return <EmptyState icon="check" title="That's everything" action={<Button onClick={onCart}>See the cart</Button>} />;
@@ -507,12 +507,12 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
   return (
     <div ref={root} className="space-y-5">
       <div>
-        <h2 className="text-[26px] font-bold leading-tight tracking-tight">{cap(it.item)}</h2>
+        <h2 className="t-title">{cap(it.item)}</h2>
         <p className="t-sub text-muted">{[it.want > 1 ? `${it.want} wanted` : shownAmount(it.quantity) && `${shownAmount(it.quantity)} on the list`, inCartForIt ? `In the cart · ${inCartForIt}` : ""].filter(Boolean).join(" · ") || "One wanted"}</p>
       </div>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const q = query.trim(); if (q) search(q, true); }}>
         <input value={query} onChange={(e) => setTyped((t) => ({ ...t, [it.id]: e.target.value }))} aria-label={`Search ${store}`} placeholder={`Search ${store}`} enterKeyHint="search"
-          className="h-[52px] min-w-0 flex-1 rounded-full bg-card px-5 text-base outline-none ring-accent focus:ring-2" />
+          className={`${INPUT_PILL} min-w-0 flex-1 w-auto`} />
         <Button type="submit" variant="secondary" disabled={!query.trim() || s?.state === "loading"} className="shrink-0 px-5">Search</Button>
       </form>
       {(!s || s.state === "loading") && (
@@ -537,12 +537,12 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
           <Group header={`Add it on ${store} instead`} footer={`Opens ${store}. Once it's in the cart there, tap Got it.`}>
             {it.picked && (
               <ProductRow p={{ name: it.picked.name, image: it.picked.image }} sub={<span className="font-semibold text-accent">Your favorite</span>} onOpen={() => it.picked && setDetails(it.picked)}
-                control={<a href={productLink(it.picked.id)} target="_blank" rel="noreferrer" className="glass flex h-10 shrink-0 items-center rounded-full px-4 t-sub font-semibold text-accent">Open</a>} />
+                control={<Button size="md" variant="secondary" href={productLink(it.picked.id)} className="shrink-0">Open</Button>} />
             )}
             <a href={searchLink(query || it.item)} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3 active:bg-sunk">
               <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-sunk text-accent"><Icon name="search" className="size-6" /></span>
               <span className="min-w-0 flex-1"><span className="block t-body">Search {store} for &ldquo;{query || it.item}&rdquo;</span></span>
-              <Icon name="external" className="size-4 text-muted/70" strokeWidth={2.2} />
+              <Icon name="external" className="size-4 text-muted/70" strokeWidth={2} />
             </a>
           </Group>
         </>
@@ -569,11 +569,11 @@ export function FindView({ store, items, index, onIndex, sw, onCart, onList, onG
         <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-bg backdrop-blur-2xl [mask-image:linear-gradient(to_top,black_80%,transparent)]" />
         <div className="flex items-center gap-2">
           {index > 0
-            ? <button type="button" aria-label={`Back to ${cap(items[index - 1].item)}`} onClick={() => move(index - 1)} className={`glass ${pill} w-[52px] shrink-0 px-0 text-accent`}><Icon name="left" className="size-5" strokeWidth={2.4} /></button>
+            ? <button type="button" aria-label={`Back to ${cap(items[index - 1].item)}`} onClick={() => move(index - 1)} className={`glass ${pill} w-[52px] shrink-0 px-0 text-accent`}><Icon name="left" className="size-5" strokeWidth={2} /></button>
             : null}
           <p className="shrink-0 px-1 t-foot font-semibold text-muted tabular-nums">{index + 1} of {items.length}</p>
           {inCartForIt
-            ? <button type="button" onClick={next} className={`glass-tint ${pill} flex-1 text-on-accent`}><span className="truncate">{to < 0 ? "See the cart" : `Next: ${cap(items[to].item)}`}</span><Icon name="right" className="size-4 shrink-0" strokeWidth={2.4} /></button>
+            ? <button type="button" onClick={next} className={`glass-tint ${pill} flex-1 text-on-accent`}><span className="truncate">{to < 0 ? "See the cart" : `Next: ${cap(items[to].item)}`}</span><Icon name="right" className="size-4 shrink-0" strokeWidth={2} /></button>
             : s?.state === "failed"
               ? <>
                 <button type="button" onClick={() => { onGot(it.id); if (!last) move(index + 1); }} className={`glass-tint ${pill} flex-1 text-on-accent`}>Got it</button>

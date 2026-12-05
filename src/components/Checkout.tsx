@@ -19,7 +19,7 @@ import { money } from "@/lib/shop";
 import { afterReadAgain, afterTestRun, dayAfterGone, readyButtons, stopButtons, timesRanOut } from "@/lib/checkout-sheet";
 import { waitWords, type CheckoutWait } from "@/lib/steps";
 import { usePrepared, useOrdering } from "./Ordering";
-import { Alert, Button, ConfirmSheet, Group, Held, Row, Segmented, Sheet, StartPlan } from "./ui";
+import { Alert, Button, Chip, ConfirmSheet, Group, Held, Row, Segmented, Sheet, StartPlan } from "./ui";
 
 /** Bags for this order (Nov 16, Sam: "user chooses bags"): picked with the time; the last choice comes back next time. */
 type Bags = "own" | "store";
@@ -277,7 +277,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
       {/* Bags (Nov 16): one control, with the time; with a reading showing it shows the reading's bags (review, Nov 24). */}
       {((run.stage === "times" && !run.loading) || run.stage === "ready") && (
         <div className="space-y-2">
-          <p className="px-4 t-sub font-semibold text-muted">Bags</p>
+          <p className="px-4 t-foot font-semibold text-muted">Bags</p>
           <Segmented label="Bags" value={bags} options={BAGS} onChange={changeBags} />
         </div>
       )}
@@ -293,8 +293,8 @@ function TestRun({ onClose }: { onClose: () => void }) {
             {/* With the Bags control above (a reading showing), its row would say it twice. */}
             {run.stage !== "ready" && <Row icon="bag" title="Bags" value={bagsWords(view.bagsOwn)} />}
             <Row icon="card" title="Card" value={view.card ? `•••• ${view.card}` : "Couldn't be read"} />
-            <Row icon="bag" title="Items" value={view.items === null ? "Couldn't be read" : String(view.items)} />
-            {view.feesCents ? <Row icon="bag" title="Taxes and fees" value={cents(view.feesCents)} /> : null}
+            <Row icon="list" title="Items" value={view.items === null ? "Couldn't be read" : String(view.items)} />
+            {view.feesCents ? <Row icon="receipt" title="Taxes and fees" value={cents(view.feesCents)} /> : null}
             <Row icon="cart" title="Total" value={cents(view.totalCents)} />
           </>
         ) : <Row icon="refresh" title="Try again" onClick={() => getTimes()} />}
@@ -361,8 +361,7 @@ function TimesList({ view, picked, loading, words, onDay, onPick }: { view: Time
       <Group header="Pickup day">
         <div role="radiogroup" aria-label="Pickup day" className="flex gap-2 overflow-x-auto p-3">
           {view.days.map((d) => (
-            <button key={d.key} role="radio" aria-checked={d.key === chosen} onClick={() => onDay(d.key)}
-              className={`shrink-0 rounded-full px-3.5 py-2 t-sub font-semibold whitespace-nowrap ${d.key === chosen ? "bg-accent text-on-accent" : "glass text-accent"}`}>{d.label}</button>
+            <Chip key={d.key} role="radio" selected={d.key === chosen} onClick={() => onDay(d.key)}>{d.label}</Chip>
           ))}
         </div>
       </Group>

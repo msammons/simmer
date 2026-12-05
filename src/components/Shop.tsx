@@ -7,7 +7,7 @@ import { cartTotal, findItems, money, shownAmount, type FindItem } from "@/lib/s
 import { LOOKING, STEP_WORDS, cartReadWords } from "@/lib/steps";
 import { cartRows, heldIds, tiesOf } from "@/lib/stock-rows";
 import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type SafewayOff } from "./Safeway";
-import { Alert, BrandBar, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Row, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
+import { Alert, BrandBar, Check, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Row, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
 import { AREAS, areaOf, byArea, splitSize } from "@/lib/areas";
@@ -36,15 +36,6 @@ const STORES = Object.keys(STORE_NAMES) as Store[];
 type Where = "all" | Store;
 const WHERE: { value: Where; label: string }[] = [{ value: "all", label: "All" }, ...STORES.map((s) => ({ value: s as Where, label: STORE_NAMES[s] }))];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** A round check, filled when it's got. */
-export function Check({ on }: { on: boolean }) {
-  return (
-    <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-accent bg-accent text-on-accent" : "border-muted/50"}`} aria-hidden>
-      {on && <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3"><path d="M5 12l5 5 9-10" /></svg>}
-    </span>
-  );
-}
 
 export type ShopActions = {
   add: (text: string, store?: Store) => Promise<unknown>;
@@ -401,7 +392,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           <TopLine menu={(
           <MoreMenu label="More for Shop" title="Shop"
             options={[
-              { value: "checked", label: showGot ? "✓ Show checked" : "Show checked" },
+              { value: "checked", label: "Show checked", checked: showGot },
               /* For when Simmer can't tell by itself that the order went through (Sam, Nov 17: into this ⋯, from a link under Safeway). */
               ...(lines.length > 0 ? [{ value: "bought", label: "Mark the Safeway cart bought" }] : []),
             ]}
@@ -479,7 +470,7 @@ function AreaSheet({ pick, onPick, onClose }: { pick: AreaPick; onPick: (area: s
   return (
     <Sheet label="Change area" title={name} note={`${name} at ${STORE_NAMES[pick.it.store]}, in ${pick.area}`} onClose={onClose}>
       <div className="pb-2">
-        <Group header={`Area at ${STORE_NAMES[pick.it.store]}`}>
+        <Group header={`Area at ${STORE_NAMES[pick.it.store]}`} listRole="radiogroup" listLabel={`Area at ${STORE_NAMES[pick.it.store]}`}>
           {AREAS[pick.it.store].map((a) => <Row key={a} title={a} role="radio" checked={a === pick.area} accessory="check" onClick={() => onPick(a)} />)}
         </Group>
       </div>

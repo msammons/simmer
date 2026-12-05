@@ -15,25 +15,26 @@
   --card: #FFFFFF;
   --sunk: #EFE7DF;
   --ink: #000000;
-  --muted: #6E6A66;
+  --muted: #65605B;
   --line: #E8DED4;
   --on-accent: #FFFFFF;
   --warn-bg: #FFF4D6;
   --warn-ink: #8A5A00;
-  --alert: #FF3B30;
+  --alert: #D70015;
+  --on-alert: #FFFFFF;
   /* Simmer (the default), matching the icon: tomato. */
   --accent: #C2462B;
   --g1: #EE6A45;
   --g2: #D9512F;
   --g3: #B5381F;
 }
-:root[data-theme="apricot"] { --accent: #C9532C; --g1: #F6B25C; --g2: #E8803F; --g3: #C9532C; }
-:root[data-theme="blue"] { --accent: #007AFF; }
-:root[data-theme="indigo"] { --accent: #5856D6; }
-:root[data-theme="pink"] { --accent: #FF2D55; }
-:root[data-theme="orange"] { --accent: #FF9500; }
-:root[data-theme="teal"] { --accent: #30B0C7; }
-:root[data-theme="green"] { --accent: #34C759; }
+:root[data-theme="apricot"] { --accent: #B8491F; --g1: #F6B25C; --g2: #E8803F; --g3: #B8491F; }
+:root[data-theme="blue"] { --accent: #0062CC; }
+:root[data-theme="indigo"] { --accent: #4A48C4; }
+:root[data-theme="pink"] { --accent: #CC1E45; }
+:root[data-theme="orange"] { --accent: #AD5700; }
+:root[data-theme="teal"] { --accent: #0E748A; }
+:root[data-theme="green"] { --accent: #1F7A36; }
 
 @media (prefers-color-scheme: dark) {
   :root {
@@ -41,23 +42,23 @@
     --card: #1E1815;
     --sunk: #2C2420;
     --ink: #FFFFFF;
-    --muted: #A09B96;
+    --muted: #A6A09A;
     --line: #3A302B;
     --warn-bg: #3A2E10;
     --warn-ink: #FFD60A;
-    --alert: #FF453A;
+    --alert: #FF6961;
+    --on-alert: #1A0E09;
     /* Simmer in dark mode: a lighter tomato, with dark text on it. */
     --accent: #F07A5C;
     --on-accent: #1A0E09;
   }
-  :root[data-theme="apricot"] { --accent: #F28A55; }
-  :root[data-theme]:not([data-theme="simmer"]) { --on-accent: #FFFFFF; }
-  :root[data-theme="blue"] { --accent: #0A84FF; }
-  :root[data-theme="indigo"] { --accent: #5E5CE6; }
-  :root[data-theme="pink"] { --accent: #FF375F; }
-  :root[data-theme="orange"] { --accent: #FF9F0A; }
-  :root[data-theme="teal"] { --accent: #40C8E0; }
-  :root[data-theme="green"] { --accent: #30D158; }
+  :root[data-theme="apricot"] { --accent: #F28A55; --on-accent: #1A0E09; }
+  :root[data-theme="blue"] { --accent: #4DA3FF; --on-accent: #081424; }
+  :root[data-theme="indigo"] { --accent: #8E8CFF; --on-accent: #0F0E26; }
+  :root[data-theme="pink"] { --accent: #FF6482; --on-accent: #21070E; }
+  :root[data-theme="orange"] { --accent: #FFB340; --on-accent: #1F1200; }
+  :root[data-theme="teal"] { --accent: #40C8E0; --on-accent: #061A1F; }
+  :root[data-theme="green"] { --accent: #30D158; --on-accent: #061C0B; }
 }
 
 /* The one-color themes: a gradient made from their accent. */
@@ -79,6 +80,7 @@
   --color-warn-bg: var(--warn-bg);
   --color-warn-ink: var(--warn-ink);
   --color-alert: var(--alert);
+  --color-on-alert: var(--on-alert);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --font-brand: ui-rounded, "SF Pro Rounded", "SF Pro Display", system-ui, sans-serif;
 }
@@ -119,6 +121,14 @@ button, a, [role="button"] {
   touch-action: manipulation;
   -webkit-touch-callout: none;
   user-select: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: none;
 }
 
 /* Type scale, after iOS text styles. Use these instead of one-off sizes. */
@@ -177,7 +187,7 @@ button, a, [role="button"] {
   to { stroke-dashoffset: -64; }
 }
 
-/* Loading looks the same in every Morales app (Head Out's): grey shapes where the content will be, with a soft sweep. */
+/* Loading looks the same in every studio app (Head Out's): grey shapes where the content will be, with a soft sweep. */
 @keyframes shimmer {
   from { background-position: 150% 0; }
   to { background-position: -50% 0; }
