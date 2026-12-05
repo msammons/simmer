@@ -109,7 +109,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* No zooming the page (Matt, Dec 1): scrolling only, so neither a pinch nor a double tap zooms it. The product picture
+/* No zooming the page (Sam, Dec 1): scrolling only, so neither a pinch nor a double tap zooms it. The product picture
    zooms by itself (Product.tsx); App also stops iPhone's own pinch. */
 html { touch-action: pan-x pan-y; }
 
@@ -198,7 +198,7 @@ button, a, [role="button"] {
 .sm-inset-list > * + *::before { content: ""; position: absolute; top: 0; left: 64px; right: 0; height: 1px; background: var(--line); pointer-events: none; }
 .sm-inset-check > * + * { position: relative; }
 .sm-inset-check > * + *::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 1px; background: var(--line); pointer-events: none; }
-/* Shop's rows (Matt, Dec 3): the line runs the card's whole width, from its left edge. */
+/* Shop's rows (Sam, Dec 3): the line runs the card's whole width, from its left edge. */
 .sm-rule-full > * + * { border-top: 1px solid var(--line); }
 
 

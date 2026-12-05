@@ -470,7 +470,7 @@ describe("Put in a group (review, Nov 24)", () => {
   });
 });
 
-// Shop's areas for things put in the cart on Safeway's own site (Matt, Dec 4: "Yes, guess them"; they sat under Other).
+// Shop's areas for things put in the cart on Safeway's own site (Sam, Dec 4: "Yes, guess them"; they sat under Other).
 describe("areas for cart things not on the list", () => {
   it("guesses a loose cart line's Safeway area by its product name, in the list's answer, and remembers it", async () => {
     process.env.GEMINI_API_KEY = "test-key";

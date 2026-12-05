@@ -1,10 +1,10 @@
 "use client";
-// A Safeway product's details, in a sheet (Marcela, Nov 29: "I would like to see the entire name of the product and
+// A Safeway product's details, in a sheet (Robin, Nov 29: "I would like to see the entire name of the product and
 // would also like to click on the image and see it big so I can read the info. Like what flavor of yogurt"). The whole
 // name is the sheet's title and the picture is big under it, both at once; the picture zooms in place (a tap, or two
 // fingers) so a label's small print can be read, and Safeway's other pictures of it (the back, the nutrition label) are
 // a tap away. Below: price, size, price by the unit, stars, aisle, flavor or type, description, ingredients and nutrition from
-// Safeway's page, all in the app (Matt, Dec 1: no link out to Safeway, and no extra notes)
+// Safeway's page, all in the app (Sam, Dec 1: no link out to Safeway, and no extra notes)
 // (lib/product.ts), loaded when the sheet opens and kept, so the next open is instant.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -23,7 +23,7 @@ export type ProductSeen = { id: string; name: string; image?: string; price?: st
 const known = new Map<string, ProductDetails | null>();
 const reading = new Map<string, Promise<ProductDetails | null>>();
 /**
- * The details, read only when "More details" is tapped (Matt, Dec 1): kept on the server, else read off Safeway's page by
+ * The details, read only when "More details" is tapped (Sam, Dec 1): kept on the server, else read off Safeway's page by
  * the helper on the computer (Safeway's bot check turns Simmer's server away). Throws when they didn't come.
  */
 function read(id: string, run: Safeway["run"], onStep: (step: string | undefined) => void): Promise<ProductDetails | null> {
@@ -161,7 +161,7 @@ function Nutrition({ n }: { n: NonNullable<ProductDetails["nutrition"]> }) {
 /** The details sheet. `p`: what the row knows; the rest comes from Safeway's page. */
 export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => void }) {
   const { run } = useSafewayCart();
-  // Opened with what the row knows (the name, the big picture, the price); the rest only on "More details" (Matt, Dec 1).
+  // Opened with what the row knows (the name, the big picture, the price); the rest only on "More details" (Sam, Dec 1).
   const [asked, setAsked] = useState(false);
   const [, setGot] = useState(0); // a read that finished: draw again from `known`
   const [failed, setFailed] = useState(false);

@@ -329,12 +329,12 @@ describe("Remove from the list keeps only the dinner's amount", () => {
   });
 });
 
-describe("write-in meals (Marcela, Dec 3)", () => {
+describe("write-in meals (Robin, Dec 3)", () => {
   it("go on a day with nothing for the list, come off, and are kept with old meals", async () => {
     await clearPlanned();
     await clearPlanned(false);
     const day = addDays(todayIn(), 2);
-    const saved = await savePlan([{ kind: "regular", recipe: "Pizza out", pinned: true, day }, { kind: "regular", recipe: "Chili leftovers", pinned: true, day }], [], null, "Marcela");
+    const saved = await savePlan([{ kind: "regular", recipe: "Pizza out", pinned: true, day }, { kind: "regular", recipe: "Chili leftovers", pinned: true, day }], [], null, "Robin");
     expect(saved.added).toBe(0);
     expect((await loadList()).items).toEqual([]);
     const { loadRecipes } = await import("./recipes");
@@ -343,7 +343,7 @@ describe("write-in meals (Marcela, Dec 3)", () => {
     expect(p.dishes.filter((d) => d.day === day).map((d) => d.recipe)).toEqual(["Pizza out", "Chili leftovers"]);
     const pizza = p.dishes.find((d) => d.recipe === "Pizza out")!;
     expect(await removePlanned(pizza.id)).toEqual({ removed: 0 });
-    await changePlanned(p.dishes.find((d) => d.recipe === "Chili leftovers")!.id, { day: addDays(day, 1) }, "Marcela");
+    await changePlanned(p.dishes.find((d) => d.recipe === "Chili leftovers")!.id, { day: addDays(day, 1) }, "Robin");
     await clearPlanned(true);
     p = await loadPlan();
     expect(p.dishes).toEqual([]);
@@ -351,7 +351,7 @@ describe("write-in meals (Marcela, Dec 3)", () => {
     expect(p.old.some((d) => d.recipe === "Pizza out")).toBe(false);
     expect((await loadList()).items).toEqual([]);
     const back = p.old.find((d) => d.recipe === "Chili leftovers")!;
-    expect(await switchOn(back.id, "Marcela")).toEqual({ added: 0 });
+    expect(await switchOn(back.id, "Robin")).toEqual({ added: 0 });
     await tidyStock();
     await clearPlanned();
   });

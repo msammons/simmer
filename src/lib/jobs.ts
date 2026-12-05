@@ -580,7 +580,7 @@ export async function finishJob(id: string, reported: boolean, reportedRaw: Reco
     // back the pick that Remove forgot.
     if (qty > 0 && Number(a.qty) > 0 && str(a.item, 80)) await savePick({ item: str(a.item, 80), id: str(a.productId, 20), name, image }).catch((e) => console.error("couldn't keep the pick", e));
   }
-  // An add for a product Safeway doesn't show any more (Matt, Dec 2: "the almond milk was no longer valid so adding
+  // An add for a product Safeway doesn't show any more (Sam, Dec 2: "the almond milk was no longer valid so adding
   // didnt work"): forgotten as the pick everywhere, as Remove does, so its row shows Find even if the app that asked
   // was closed before the answer came.
   if (!ok && j.kind === "setQty" && goneFromSafeway(str(raw.error, 40), { qty: Number(j.args.qty), how: { on: j.args.on === "cart" ? "cart" : undefined } })) {

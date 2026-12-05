@@ -224,7 +224,7 @@ passcode by message from its parent, only from a Chrome helper page, never from 
   `addDays`/`dateIn`. Use `hourCycle: "h23"` (some browsers write midnight as 24). The household's time zone is `TZ`.
 - **Updates while the app is open.** An iPhone can keep the app in memory for days. When it comes back to the front on a
   screen at rest, it checks `/api/version` (at most once a minute) and reloads into a new build, returning to the same
-  screen. Add new screens to `RESTING` in `App.tsx` only if a reload there loses nothing.
+  screen. Add new screens to `atRest()` in `App.tsx` (and `here.current.resting`) only if a reload there loses nothing.
 - **Waits.** No spinners and no "Saving…": a tap shows its result at once and saves behind it (taps on a quantity go to
   Safeway as one change when the last is done), a slow first read shimmers, and a Safeway job is followed by a request the
   server answers when it's done or after about 20 s. Nothing in the app or the helper runs on a timer or polls: it loads
@@ -273,12 +273,12 @@ passcode by message from its parent, only from a Chrome helper page, never from 
   and `URL=http://localhost:3202/,http://localhost:3203/,http://localhost:3204/` the three setups run at once (about 40 s
   in place of two minutes), as CI does. It has no fixed pauses: each step waits for what it stands for, with a limit;
   the few timed waits left measure something on purpose and say so.
-- **Shipping** a branch: `node scripts/ship.mjs --title "…" --body <file>` (the body ends with the Claude Code line).
-  It pushes the branch (never forced), opens its pull request if there's none, waits for the "check" run on the pushed
-  commit to appear and pass (stops on a failure), merges it with a merge commit, checks out and pulls main
-  (fast-forward only; from a worktree it only fetches), waits for Vercel's production deployment of that commit to be Ready, and runs
-  `scripts/release-helper.mjs` when origin/main's helper version differs from extension/'s (Prod's loaded copy; from a worktree, which has
-  no extension/, it says so and leaves it). Each step prints its time.
+- **Shipping** a feature branch to Dev: `node scripts/ship.mjs --title "…" --body <file>`.
+  It pushes the branch (never forced), opens its pull request into `dev` if there's none, waits for the "check" run on the pushed
+  commit to appear and pass (stops on a failure), merges it with a merge commit into `dev`, checks out and pulls `dev`
+  (fast-forward only; from a worktree it only fetches), waits for Vercel's preview deployment of that commit to be Ready, and runs
+  `scripts/release-helper.mjs dev` when origin/dev's helper version differs from `extension-dev/`'s (Dev's loaded copy; from a worktree, which has
+  no `extension-dev/`, it says so and leaves it). Each step prints its time. Prod only moves via `--promote` below.
 - **Promoting Dev to Prod** (Dec 2): `node scripts/ship.mjs --promote`, run from the main checkout (it needs `.vercel/`
   and `extension/`); `--dry-run` does the checks and prints the pull request it would open, then stops. Dev (the `dev`
   branch, data prefix `simmer-test`) is where changes land first; Prod (`main`) is the household's. In order:
@@ -354,8 +354,8 @@ Safety that runs on events, never on a schedule, and shows nothing on screen (No
   ones deleted entirely; a tab too big for one request is left out (and logged), never the whole backup; the Checkout
   tabs are never copied. Put one back by hand only: `node scripts/restore.mjs <env file>` lists them, `… <time | latest>`
   shows what would change, `--apply` writes every tab and counts up its version in one EVAL.
-- **Checks on GitHub** (`.github/workflows/check.yml`): every pull request and push to main runs types, lint, tests, the
-  build and the browser smoke test against `next start` (sample data, test passcode, no Redis, no secrets). Playwright is
+- **Checks on GitHub** (`.github/workflows/check.yml`): every pull request runs types, lint, tests, a
+  production build, the browser smoke test against `next start`, and the headless extension end-to-end test (`scripts/extension-test.mjs`) against stand-in Safeway pages (sample data, test passcode, no Redis, no secrets). Playwright is
   installed outside the project in CI and found through `NODE_PATH`, as on the Mac, so it isn't a dependency. Quick
   (Nov 23): node_modules is kept between runs by the lock file and Node version (npm ci only when either changes),
   Playwright and its Chromium by Playwright's version (Chromium's system libraries installed only if the runner lacks

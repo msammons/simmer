@@ -116,7 +116,7 @@ export const SECTION_READS = [INGREDIENTS.tab];
 
 /**
  * The list, the kept things, the groups, and where each thing on the list is in each store (Dec 3: Shop's areas, by
- * name as norm() makes it). Things on Shop whose areas aren't all known yet are guessed once, and (Dec 3, Matt: three
+ * name as norm() makes it). Things on Shop whose areas aren't all known yet are guessed once, and (Dec 3, Sam: three
  * cart things showed under Other until the next open) the answer waits for that one question, so the areas come with it;
  * no timers or pushes. A thing added in the same change and not known yet (guessLater) goes in the same question, store
  * and section too, so a new thing lands in its area at once. Past NOW_LIMIT names, or if the guess doesn't come back in
@@ -311,7 +311,7 @@ export const fileSection = atomically(async (name: string, section: Section): Pr
 });
 
 /**
- * Moves a thing to another area of a store on Shop (Marcela, Dec 3: like AnyList, her move is remembered by its name, so
+ * Moves a thing to another area of a store on Shop (Robin, Dec 3: like AnyList, her move is remembered by its name, so
  * it always lands there). Its store and section stay as they are.
  */
 export const fileArea = atomically(async (name: string, store: Store, area: string): Promise<void> => {

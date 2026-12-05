@@ -42,7 +42,7 @@ write anyone's real name, email or address in code, data, tests, commits or PR t
 5. After it merges, open Dev at phone size (375×812), look at what changed with real data, and fix anything plainly
    wrong before calling it ready.
 6. Promotion to Prod, only when Sam says: from the main checkout on `main`,
-   `SIMMER_DATA_PREFIX=simmer-test node scripts/ship.mjs --promote --dry-run`, then without `--dry-run`. It refuses
+   `node scripts/ship.mjs --promote --dry-run` (sets `SIMMER_DATA_PREFIX=simmer-test` itself), then without `--dry-run`. It refuses
    unless Dev's test run passed on Dev's checkout fingerprint, merges dev into main with a merge commit, keeps dev level,
    waits for Vercel, and releases the helper if its version changed.
 
@@ -78,7 +78,7 @@ Each script takes a freshly pulled env file (`vercel env pull <file> --environme
 - `scripts/feedback.mjs <file> [n]`: Robin's feedback (she holds Settings for half a second to leave it).
 - `scripts/errors.mjs <file> [n]`: unexpected server errors, plus any answer that took a second or more ("Slow: N ms";
   the helper's jobs, checkout and reading a recipe from a link wait on purpose and are left out).
-- `scripts/helper-status.mjs`: the helper's recent jobs, each with timed steps.
+- `scripts/helper-status.mjs <file> [n]`: the helper's recent jobs, each with timed steps.
 - `scripts/restore.mjs <file> <time> [--apply]`: put tabs back from a backup.
 
 ## Product decisions to keep

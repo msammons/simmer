@@ -392,7 +392,7 @@ describe("signed in, set to In Store (live, Nov 25)", () => {
   // Robin's account on the Mac: signed in, Safeway set to In Store, and Safeway's note not a customer's. The cart is sent
   // home; the header's button (showing the store) is built a moment after the home page loads. Sam, Nov 25: In Store is
   // switched to Pickup at the household's store by the same presses as Delivery.
-  const STORE = `Safeway ${OUR_STREET} Petaluma, CA 00000`;
+  const STORE = `Safeway ${OUR_STREET} Town, CA 00000`;
   const live = (kind, args = {}) => ({ id: `j${++ids}`, kind, args, page: PAGE, settings: SETTINGS, store: STORE, google: SAM });
   let told;
   beforeEach(() => { told = []; world.simmer = async (op, b) => { if (op === "step") told.push(b); return { ok: true }; }; });
@@ -453,7 +453,7 @@ describe("signed in, set to In Store (live, Nov 25)", () => {
 });
 
 describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be automated\")", () => {
-  const STORE = `Safeway ${OUR_STREET} Petaluma, CA 00000`;
+  const STORE = `Safeway ${OUR_STREET} Town, CA 00000`;
   const withStore = (kind, args = {}) => ({ id: `j${++ids}`, kind, args, page: PAGE, settings: SETTINGS, store: STORE });
   const runS = async (kind, args) => (await drive(helper.runJob(withStore(kind, args), null))).value;
   const noPickupNow = () => { world.note({ userType: "C", preference: "" }); world.shop.cartGone = true; world.shop.box = { selected: "" }; };
@@ -615,7 +615,7 @@ describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be 
     expect(r.result.products.map((p) => [p.id, p.qty, p.unavailable ?? ""])).toEqual([["960001", 1, "This item is out of stock"], ["960090", 2, ""]]);
   });
 
-  it("Remove on an out-of-stock product (Matt, Dec 2): only that row's Remove is pressed, and it's out of the cart", async () => {
+  it("Remove on an out-of-stock product (Sam, Dec 2): only that row's Remove is pressed, and it's out of the cart", async () => {
     world.note({ userType: "C", preference: "Dug" });
     world.shop.cart = { "960001": 1, "960090": 2 };
     world.shop.outOfStock = { "960001": "Out of Stock" };
@@ -691,7 +691,7 @@ describe("progress told to Simmer as it goes (Nov 23, Sam: \"some sort of status
   const stepsOf = (id) => told.filter((t) => t.id === id).map((t) => t.step);
   /** `want` appears in `list` in this order (other steps may come between). */
   const inOrder = (list, want) => { let i = 0; for (const x of list) if (x === want[i]) i++; return i === want.length; };
-  const STORE = `Safeway ${OUR_STREET} Petaluma, CA 00000`;
+  const STORE = `Safeway ${OUR_STREET} Town, CA 00000`;
   const runAs = async (kind, args = {}, more = {}) => { const j = { ...job(kind, args), ...more }; return { id: j.id, ...(await drive(helper.runJob(j, null))) }; };
   const pickupCheckout = () => { world.shop.cart = { "960001": 1 }; world.shop.checkoutButton = true; world.shop.checkoutFor = "pickup"; };
 
@@ -803,7 +803,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.local.get("parked")).toBeFalsy();
   });
 
-  // Dec 2, Matt's cold starts on Dev (16:55 and 16:56 UTC): Sam's account pressed on Google, then the tab sat on Safeway's
+  // Dec 2, Sam's cold starts on Dev (16:55 and 16:56 UTC): Sam's account pressed on Google, then the tab sat on Safeway's
   // sign-in service ("Albertsons B2C IDP - Sign In") in the background past the 30 s wait; the helper couldn't read that
   // host and said "Google asked for more".
   it("the tab sits on Safeway's sign-in service after Google, even in front: waited on, then said as that, with what it shows", async () => {
@@ -820,7 +820,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(r.result.service).not.toContain("sam@example.com");
     expect(r.result.service).not.toContain("code=");
     expect(r.result.service).not.toContain("555");
-    // Shown while it sat there (brought to the front for Google), and Matt's tab put back after.
+    // Shown while it sat there (brought to the front for Google), and Sam's tab put back after.
     expect(r.result.service).toContain("tab visible");
     expect(world.actives).toEqual([7, 3]);
     // Nothing pressed on the sign-in service; waited 30 s and 30 s more on that page.
@@ -859,10 +859,10 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(hosts).toEqual(["https://www.safeway.com/*", "https://accounts.google.com/*", ...PAGE.google.service.map((h) => `https://${h}/*`), "https://*.vercel.app/*"]);
   });
 
-  // Dec 3, Matt's cold start on 26.12.2.2 with the Safeway tab behind: steps cart, wait, signin, google, then 31 s and
+  // Dec 3, Sam's cold start on 26.12.2.2 with the Safeway tab behind: steps cart, wait, signin, google, then 31 s and
   // "Google asked for more" (no "service" step: the tab was on ciam.albertsons.com, which it couldn't read or tell apart);
-  // the job right after went cart → google → cart in 6.5 s. Matt: "if so foreground the tab".
-  it("the sign-in service going on only once it's shown, the Safeway tab behind: brought to the front for Google, signed in, Matt's tab put back", async () => {
+  // the job right after went cart → google → cart in 6.5 s. Sam: "if so foreground the tab".
+  it("the sign-in service going on only once it's shown, the Safeway tab behind: brought to the front for Google, signed in, Sam's tab put back", async () => {
     signedOut();
     world.shop.cart = { "960001": 1 };
     world.shop.google = { service: "stall" };
@@ -873,7 +873,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(r.result.google).toBeUndefined();
     expect(ids_(r)).toEqual(["960001"]);
     expect(presses()).toEqual({ "google button": 1, [`google ${SAM}`]: 1 });
-    // In front once, for Google; Matt's tab back after; the window left alone (it wasn't hidden).
+    // In front once, for Google; Sam's tab back after; the window left alone (it wasn't hidden).
     expect(world.actives).toEqual([7, 3]);
     expect(world.focuses).toBe(0);
     expect(world.inFront).toBe(3);
@@ -881,7 +881,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(ms).toBeLessThan(25_000);
   });
 
-  it("the window covered by another Chrome window: its window brought forward, then Matt's tab and his window given back", async () => {
+  it("the window covered by another Chrome window: its window brought forward, then Sam's tab and his window given back", async () => {
     signedOut();
     world.windowHidden = true; world.focusedWindow = 2;
     world.shop.google = { service: "stall" };
@@ -900,7 +900,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.minimized).toBe(true);
   });
 
-  it("Matt choosing another window while it signs in: his window keeps the focus", async () => {
+  it("Sam choosing another window while it signs in: his window keeps the focus", async () => {
     signedOut();
     world.windowHidden = true; world.focusedWindow = 2;
     world.shop.google = { service: 5000 };
@@ -921,7 +921,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.focuses).toBe(0);
   });
 
-  it("Matt going to another tab while it signs in: his choice stays, nothing put back", async () => {
+  it("Sam going to another tab while it signs in: his choice stays, nothing put back", async () => {
     signedOut();
     world.shop.google = { service: 5000 };
     const p = drive(helper.runJob(withGoogle("cart"), null));
@@ -932,7 +932,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.inFront).toBe(4);
   });
 
-  it("Google asking for a password after the press: nothing typed, Matt's tab still put back", async () => {
+  it("Google asking for a password after the press: nothing typed, Sam's tab still put back", async () => {
     signedOut();
     world.shop.google = { signedIn: "nobody@example.com" };
     expect((await runG("cart")).result.google).toBe("password");

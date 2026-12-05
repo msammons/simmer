@@ -88,12 +88,12 @@ export function makeWorld() {
     yogurtAway: true, checkoutButton: false, ordered: false, loads: [], scripts: 0,
   };
   const world = { shop, local, inject: 20, load: 50, simmer: null, life: null };
-  // The Safeway tab's window (Dec 3): Matt's tab in front there (`inFront`, 3; 7 is the Safeway tab), the window hidden
+  // The Safeway tab's window (Dec 3): Sam's tab in front there (`inFront`, 3; 7 is the Safeway tab), the window hidden
   // or not (`windowHidden`: minimized or covered), and every tab the helper brings to the front (`actives`), every
-  // window it focuses (`focuses`). The Safeway tab starts behind, as on Matt's cold starts.
+  // window it focuses (`focuses`). The Safeway tab starts behind, as on Sam's cold starts.
   Object.assign(world, { inFront: 3, windowHidden: false, actives: [], focuses: 0, focusedWindow: 1, minimized: false });
   world.front = () => Boolean(tab) && world.inFront === tab.id && !world.windowHidden;
-  /** Matt bringing a tab to the front himself. */
+  /** Sam bringing a tab to the front himself. */
   world.activate = (id) => { world.inFront = id; };
 
   const fire = (info) => { for (const l of [...listeners]) l(tab.id, info, { ...tab }); };
@@ -458,7 +458,7 @@ function serve(u) {
   // `shop.forgets` (a cold start, Nov 23–25): signed in again, Safeway has forgotten Pickup, so its note says a signed-in
   // customer with no choice and the cart still sends the tab home until Pickup is chosen.
   if (p.startsWith("/bin/")) return { html: "<p>Signing in…</p>", run: (t) => { if (u.searchParams.get("code") === "ok") { shop.signedIn = true; shop.sessionGone = false; shop.cartGone = Boolean(shop.forgets); if (shop.forgets) { current.note({ userType: "C", preference: "" }); if (shop.box) Object.assign(shop.box, { selected: "", mode: "" }); } } t.after(200, () => t.go("/")); } };
-  // `quietSignIn` (Dec 2, Matt's cold start on Dev): signed out of Safeway's pages, but its sign-in service still knows
+  // `quietSignIn` (Dec 2, Sam's cold start on Dev): signed out of Safeway's pages, but its sign-in service still knows
   // him, so Safeway's sign-in address signs him in by itself and its server answers with the home page.
   if (p === "/account/sign-in.html" && shop.quietSignIn) { shop.quietSignIn = false; shop.signedIn = true; shop.sessionGone = false; return { redirect: "/" }; }
   // `signInAtOnce` (live, Nov 25): signed in, Safeway's server answers its sign-in address with its home page.
@@ -493,7 +493,7 @@ function signInPage(shop) {
   };
 }
 /**
- * Safeway's sign-in service: on the way to Google, a hop. On the way back (`shop.google.service`, Dec 2, Matt's cold
+ * Safeway's sign-in service: on the way to Google, a hop. On the way back (`shop.google.service`, Dec 2, Sam's cold
  * starts on Dev), its own sign-in page ("Albertsons B2C IDP - Sign In") before Safeway: "stall", it goes on only once
  * the page is shown (the tab in front of a window that isn't hidden, Dec 3); "never", it never goes on; a number, it
  * goes on after that many ms, shown or not.
@@ -549,10 +549,10 @@ function withBox(shop, page) {
   const stores = b.stores ?? [OUR_STREET, OTHER_STREET];
   const inStore = b.mode === "InStore";
   const chosen = (st) => st === b.selected && !inStore;
-  const card = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Petaluma, CA 00000</p>${inStore ? "<p>DriveUp &amp; Go</p><p>1.2 mi</p>" : ""}</div><div class="caption">${chosen(st)
+  const card = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Town, CA 00000</p>${inStore ? "<p>DriveUp &amp; Go</p><p>1.2 mi</p>" : ""}</div><div class="caption">${chosen(st)
     ? '<a href="#" role="button" aria-disabled="true" class="card-store-btn-disabled">Selected</a>'
     : `<a href="#" role="button" class="card-store-btn" data-street="${st}">Select</a>`}</div></div>`;
-  const storeCard = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Petaluma, CA 00000</p></div><div class="caption"><a href="#" role="button" class="card-store-btn" data-instore="${st}">${st === b.selected ? "Selected" : "Select"}</a></div></div>`;
+  const storeCard = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Town, CA 00000</p></div><div class="caption"><a href="#" role="button" class="card-store-btn" data-instore="${st}">${st === b.selected ? "Selected" : "Select"}</a></div></div>`;
   const header = inStore
     ? [true, false].map((wide) => `<button id="openFulfillmentModalButton" ${wide ? "" : 'style="display:none"'}><div id="fulFillMentAddressNav" role="button"><span class="s_nav_fulfillment_address-text" aria-label="Instore at ${b.selected}">${b.selected}</span></div></button>`).join("")
     : `<button id="openFulfillmentModalButton">${b.mode === "Delivery" ? "Delivery to 00000" : "Pickup at somewhere"}</button>`;

@@ -172,7 +172,7 @@ export function useSafeway() {
   }, [look, offNow]);
 
   /**
-   * Remove on a product Safeway is out of (Matt, Dec 2), or an add Safeway didn't show it for: its row loses the product
+   * Remove on a product Safeway is out of (Sam, Dec 2), or an add Safeway didn't show it for: its row loses the product
    * at once and shows Find; the server forgets the pick behind it. A cart read already on its way is older than this, so it's dropped.
    */
   const forgetPick = useCallback((productId: string, item: string) => {
@@ -357,7 +357,7 @@ export function Stepper({ qty, name, off, compact, onChange }: { qty: number; na
 }
 
 /**
- * A product's picture and name, as one button that opens its details (Marcela, Nov 29: the whole name, the picture big,
+ * A product's picture and name, as one button that opens its details (Robin, Nov 29: the whole name, the picture big,
  * what flavor it is); the row's own control (Add, − n +, Open) stays beside it and never opens them.
  */
 function ProductOpen({ p, sub, onOpen, tile }: { p: { name: string; image?: string }; sub: React.ReactNode; onOpen?: () => void; tile?: boolean }) {

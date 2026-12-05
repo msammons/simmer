@@ -66,7 +66,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'extension-src/**') }}
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'extension-src/**', 'package.json', 'tsconfig.json', 'scripts/zip-helper.mjs', 'data/**') }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
             next-${{ runner.os }}-
@@ -90,8 +90,8 @@ jobs:
             "$PW_DIR/node_modules/.bin/playwright" install chromium
           fi
           # The system libraries Chromium needs, only when the runner lacks one of them.
-          shell=$(find ~/.cache/ms-playwright -type f -name chrome-headless-shell | head -1)
-          if [ -z "$shell" ] || ldd "$shell" | grep -q "not found"; then
+          shell=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name chrome \) | head -1)
+          if [ -z "$shell" ] || find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name chrome \) -exec ldd {} + | grep -q "not found"; then
             echo "Installing Chromium's system libraries"
             "$PW_DIR/node_modules/.bin/playwright" install-deps chromium
           fi
@@ -113,9 +113,26 @@ jobs:
             urls="$urls${urls:+,}http://localhost:$port/"
           done
           for port in 3202 3203 3204; do
-            for i in $(seq 1 60); do curl -sf http://localhost:$port/api/version > /dev/null && break; sleep 1; done
+            ready=0
+            for i in $(seq 1 60); do
+              if curl -sf http://localhost:$port/api/version > /dev/null; then ready=1; break; fi
+              sleep 1
+            done
+            [ "$ready" = 1 ] || { echo "Server on port $port failed to start"; exit 1; }
           done
           NODE_PATH="$PW_DIR/node_modules" URL="$urls" node scripts/smoke.cjs
+
+      - name: Extension end-to-end
+        env:
+          HOUSEHOLD_PASSCODE: test123
+          KV_REST_API_URL: ""
+          KV_REST_API_TOKEN: ""
+          UPSTASH_REDIS_REST_URL: ""
+          UPSTASH_REDIS_REST_TOKEN: ""
+          GOOGLE_SERVICE_ACCOUNT_JSON: ""
+          GEMINI_API_KEY: ""
+          SKIP_BUILD: "1"
+        run: NODE_PATH="$PW_DIR/node_modules" node scripts/extension-test.mjs
 
       - name: Server log
         if: failure()

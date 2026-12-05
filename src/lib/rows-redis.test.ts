@@ -108,7 +108,7 @@ describe("guesses made after the answer (review, Nov 19)", () => {
       delete process.env.GEMINI_API_KEY;
     }
   });
-  it("guess Shop's areas once for things already filed, in the read's own answer (Matt, Dec 3), leaving their store, section and line alone", async () => {
+  it("guess Shop's areas once for things already filed, in the read's own answer (Sam, Dec 3), leaving their store, section and line alone", async () => {
     process.env.GEMINI_API_KEY = "test-key";
     const gemini = await import("./gemini");
     const spy = vi.spyOn(gemini, "generateJson").mockImplementation((async () => ({

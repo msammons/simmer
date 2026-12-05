@@ -34,8 +34,17 @@ const until = async (ok, ms = 30_000) => { for (const end = Date.now() + ms; Dat
 // stand-in address. SKIP_BUILD=1 uses the last build.
 let server = null;
 if (!process.env.SIMMER_URL) {
-  const env = { ...process.env, HOUSEHOLD_PASSCODE: PASS, GOOGLE_SERVICE_ACCOUNT_JSON: "", GEMINI_API_KEY: "" };
-  if (!process.env.SKIP_BUILD) await new Promise((ok, bad) => spawn("npx", ["next", "build"], { env, stdio: "ignore" }).on("exit", (c) => (c ? bad(new Error("build failed")) : ok())));
+  const env = {
+    ...process.env,
+    HOUSEHOLD_PASSCODE: PASS,
+    KV_REST_API_URL: "",
+    KV_REST_API_TOKEN: "",
+    UPSTASH_REDIS_REST_URL: "",
+    UPSTASH_REDIS_REST_TOKEN: "",
+    GOOGLE_SERVICE_ACCOUNT_JSON: "",
+    GEMINI_API_KEY: "",
+  };
+  if (!process.env.SKIP_BUILD) await new Promise((ok, bad) => spawn("npm", ["run", "build"], { env, stdio: "ignore" }).on("exit", (c) => (c ? bad(new Error("build failed")) : ok())));
   server = spawn("npx", ["next", "start", "-p", "3205"], { env, stdio: "ignore", detached: true });
   // Never leave it running (Nov 19: a run that crashed left its server up, and the next run's list doubled up).
   process.on("exit", () => { try { process.kill(-server.pid); } catch { /* already gone */ } });

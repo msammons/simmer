@@ -7,18 +7,34 @@
 // Git ignores both folders, so switching branches never touches them. Then press reload on Simmer in chrome://extensions
 // in that profile.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const git = (...args) => execFileSync("git", args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
+const gitDir = path.resolve(root, git("rev-parse", "--git-dir").toString("utf8").trim());
+const commonDir = path.resolve(root, git("rev-parse", "--git-common-dir").toString("utf8").trim());
+if (gitDir !== commonDir) {
+  console.error("Run release-helper.mjs from the main Simmer checkout, not a linked worktree (Chrome loads extension/ and extension-dev/ from there).");
+  process.exit(1);
+}
 const which = process.argv[2] ?? "prod";
 if (which !== "prod" && which !== "dev") { console.error("Use: node scripts/release-helper.mjs [dev]"); process.exit(1); }
 const dev = which === "dev";
 const [branch, folder] = dev ? ["origin/dev", "extension-dev"] : ["origin/main", "extension"];
 git("fetch", "-q", "origin");
 const tmp = mkdtempSync(path.join(tmpdir(), "simmer-helper-"));
+function prune(srcDir, outDir) {
+  const keep = new Set(readdirSync(srcDir));
+  for (const f of readdirSync(outDir)) {
+    const outPath = path.join(outDir, f);
+    if (!keep.has(f)) { rmSync(outPath, { recursive: true, force: true }); continue; }
+    const srcPath = path.join(srcDir, f);
+    if (statSync(outPath).isDirectory() && statSync(srcPath).isDirectory()) prune(srcPath, outPath);
+  }
+}
 try {
   const tar = git("archive", branch, "extension-src");
   execFileSync("tar", ["-x", "-C", tmp], { input: tar });
@@ -36,8 +52,7 @@ try {
   // never empty (a job running in it keeps going) and stays the same folder (the profile keeps its setup).
   if (!existsSync(out)) mkdirSync(out);
   cpSync(src, out, { recursive: true, force: true });
-  const fresh = new Set(readdirSync(src));
-  for (const f of readdirSync(out)) if (!fresh.has(f)) rmSync(path.join(out, f), { recursive: true, force: true });
+  prune(src, out);
   const { name, version } = JSON.parse(readFileSync(path.join(out, "manifest.json"), "utf8"));
   console.log(`${folder}/ now holds the helper from ${branch}, ${version}, shown in Chrome as ${name}`);
 } finally {
