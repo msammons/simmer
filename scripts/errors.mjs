@@ -1,4 +1,5 @@
-// The newest unexpected server errors (src/lib/ops/errors.ts), oldest first.
+// The newest unexpected server errors and slow answers ("Slow: N ms", 1 s or more; src/lib/ops/errors.ts, route.ts),
+// oldest first.
 //   vercel env pull /tmp/simmer.env --environment=production && node scripts/errors.mjs /tmp/simmer.env [how many, default 30]
 // (production's Redis keys). The env file is deleted as soon as it's read, so pull a fresh one each time; nothing secret
 // is printed.

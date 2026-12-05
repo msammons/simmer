@@ -1,12 +1,12 @@
 // What every API route does the same way (Nov 19): the passcode (with the wrong-guess limit, lockout.ts), reading the
 // body, the friendly answer when something fails (unexpected failures also go to the owner's error list, errors.ts),
-// and answers that are never cached.
+// slow answers noted in the same list (Dec 4), and answers that are never cached.
 import { after } from "next/server";
 import { unauthorized } from "../auth";
 import { AppError } from "../errors";
 import { friendly } from "../friendly";
 import { outside } from "../store/tabs";
-import { messageOf, recordError } from "./errors";
+import { messageOf, pathOf, recordError } from "./errors";
 import { checkPasscode, deviceCookie, LOCKED } from "./lockout";
 
 export const noStore = { headers: { "cache-control": "no-store" } };
@@ -28,6 +28,22 @@ export function report(e: unknown, req: Request, where?: string) {
     digest: typeof e === "object" && e !== null && "digest" in e ? String((e as { digest: unknown }).digest) : undefined,
   };
   const save = () => outside(() => recordError(entry)).catch((x) => console.error("couldn't record an error", x));
+  try { after(save); } catch { void save(); } // outside a request (tests)
+}
+
+/**
+ * Slow answers reach the owner too (Dec 4): an answer that took SLOW_MS or more is added to the error list as
+ * "Slow: N ms", read with scripts/errors.mjs, so the phones' waits are measured like everything else. One second: on
+ * Dec 4 every answer on Dev came back in 150-830 ms measured at the browser (network included), so a second of the
+ * server's own time is already several times normal. Routes that wait on purpose (the helper's jobs, checkout, reading
+ * a recipe from a link) are left out.
+ */
+export const SLOW_MS = 1_000;
+const WAITS_ON_PURPOSE = new Set(["/api/safeway/jobs", "/api/checkout", "/api/recipes/read"]);
+export function noteIfSlow(req: Request, ms: number) {
+  if (ms < SLOW_MS || WAITS_ON_PURPOSE.has(pathOf(req.url))) return;
+  const save = () => outside(() => recordError({ route: req.url, method: req.method, message: `Slow: ${Math.round(ms)} ms`, where: "slow" }))
+    .catch((x) => console.error("couldn't record a slow answer", x));
   try { after(save); } catch { void save(); } // outside a request (tests)
 }
 
@@ -56,7 +72,9 @@ export function api(fn: (req: Request) => Promise<Response> | Response): (req: R
     const v = await checkPasscode(req);
     if (!v.ok) return v.status === 429 ? Response.json({ error: LOCKED }, { status: 429, ...noStore }) : unauthorized();
     let res: Response;
+    const started = Date.now();
     try { res = await fn(req); } catch (e) { res = failed(e, req); }
+    noteIfSlow(req, Date.now() - started);
     if (!res.headers.has("cache-control")) {
       try { res.headers.set("cache-control", "no-store"); } catch {
         const copy = new Response(res.body, res);

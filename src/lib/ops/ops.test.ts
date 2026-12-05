@@ -12,7 +12,7 @@ import { checkPasscode, clientIp, DEVICE_COOKIE, LIMIT, LOCKED, resetLockout } f
 import { CAPS, counting, withinCap } from "./caps";
 import { latestErrors, messageOf, recordError, scrub, KEEP_ERRORS } from "./errors";
 import { BACKUP_PREFIX, KEEP_BACKUPS, MAX_TAB_BYTES, snapshot, writeBackup } from "./backup";
-import { api, clean } from "./route";
+import { api, clean, noteIfSlow, SLOW_MS } from "./route";
 import { backupTimes, readBackup, restoreCommand, run as restore, RESTORE } from "../../../scripts/restore.mjs";
 
 const req = (passcode: string, ip = "1.2.3.4", url = "http://x/api/list?secret=1", cookie = "") =>
@@ -209,6 +209,19 @@ describe("the routes' wrapper", () => {
   it("cleans strings to one line", () => {
     expect(clean("  two\n  lines  ", 5)).toBe("two l");
     expect(clean(3)).toBe("");
+  });
+});
+
+describe("slow answers (Dec 4)", () => {
+  it("notes an answer of a second or more in the error list, path only; fast answers and routes that wait on purpose aren't", async () => {
+    noteIfSlow(req("right-one"), SLOW_MS - 1);
+    noteIfSlow(req("right-one", "1.2.3.4", "http://x/api/safeway/jobs?id=1"), 20_000);
+    noteIfSlow(req("right-one", "1.2.3.4", "http://x/api/checkout"), 20_000);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await latestErrors()).toEqual([]);
+    noteIfSlow(req("right-one"), 4_210.4);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await latestErrors()).toMatchObject([{ route: "/api/list", method: "GET", message: "Slow: 4210 ms", where: "slow" }]);
   });
 });
 
