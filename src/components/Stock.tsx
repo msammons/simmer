@@ -8,7 +8,7 @@ import { norm } from "@/lib/words";
 import { shownAmount } from "@/lib/shop";
 import { Icon } from "./icons";
 import { useSafewayCart } from "./Safeway";
-import { Alert, BrandBar, Button, Chip, ConfirmSheet, EmptyState, Group, Held, INPUT_PILL, INPUT_SUNK, MoreMenu, Row, Sheet, AddField, sameProps } from "./ui";
+import { Alert, BrandBar, Button, Chip, ConfirmSheet, EmptyState, FloatingAdd, FloatingBar, Group, Held, INPUT_PILL, INPUT_SUNK, MoreMenu, Row, Segmented, Sheet, sameProps } from "./ui";
 
 /**
  * Stock (the redesign, Nov 2): what the house keeps, by section, A to Z (an answer never moves a row). Checking the house
@@ -76,6 +76,7 @@ export function StockScreen({ act: given }: { act: StockActions }) {
   const [renaming, setRenaming] = useState<string | null>(null); // "Rename group" open for this group
   const [ungrouping, setUngrouping] = useState<string | null>(null); // waiting on "Remove the … group?"
   const [added, setAdded] = useState(""); // the thing just added: brought into view and lit for a moment
+  const [adding, setAdding] = useState(false); // bottom sheet to add a thing as Need
   // Show everything on the list (Sam, Nov 17: a hide/show with a checkmark; each says what it shows): every kept thing
   // (specialty too) and every group, opened.
   const [showAll, setShowAll] = useState(false);
@@ -87,10 +88,6 @@ export function StockScreen({ act: given }: { act: StockActions }) {
   const shownNames = useMemo(() => new Set(rows.map((r) => norm(r.name))), [rows]);
   const seen = useCallback(() => setAdded(""), []);
   const item = (r: StockRow) => <StockItem key={r.key} r={r} act={act} onRemove={setRemoving} onGroup={setGrouping} fresh={Boolean(added) && norm(r.name) === norm(added)} onSeen={seen} />;
-  const listMenu = list && (rows.length > 0 || allGroups.length > 0) ? (
-    <MoreMenu label="More for the list" title="List" onPick={(v) => { if (v === "all") setShowAll((s) => !s); }}
-      options={[{ value: "all", label: "Show all groups", checked: showAll }]} />
-  ) : null;
   const visibleSections = SECTIONS.map(({ id, name }) => {
     const here = rows.filter((r) => r.section === id).sort((a, b) => a.name.localeCompare(b.name));
     // Show all groups (Nov 24): a group with nothing in it shows too, its header alone.
@@ -99,19 +96,13 @@ export function StockScreen({ act: given }: { act: StockActions }) {
   }).filter((s) => s.here.length > 0 || s.empty.length > 0);
   return (
     <div className="space-y-5">
-      {/* Add (Nov 16, Sam): a field as on Shop, with Specialty or Common and a group in one small row; marked Need at once.
-          Pinned in the top bar, as on Shop (Sam, Nov 19). */}
-      <BrandBar below={<AddFields staples={staples} groups={groups} shown={shownNames} label="Add item to the list" placeholder="Add item" onAdd={(t, more) => { addNeed(staples, t, act, more, allGroups); setAdded(t); }} />} />
+      <BrandBar />
       <h1 className="sr-only">List</h1>
-      {/* When every section is hidden, keep the list's ⋯ reachable so Show all groups can be turned on. */}
-      {listMenu && visibleSections.length === 0 && (
-        <div className="-mb-3 flex justify-end pr-2">{listMenu}</div>
-      )}
       {!list && <Held />}
       {list && !rows.length && !(showAll && allGroups.length) && <EmptyState icon="list" title="Nothing on the list yet">Add the things you always keep.</EmptyState>}
-      {visibleSections.map(({ id, name, here, empty }, idx) => {
+      {visibleSections.map(({ id, name, here, empty }) => {
         return (
-          <Group key={id} header={name} aside={idx === 0 && listMenu ? <span className="-mr-2 -my-1.5">{listMenu}</span> : undefined}>
+          <Group key={id} header={name}>
             {linesOf(here, empty).flatMap((l, i, all) => {
               if (l.kind === "row") return [item(l.row)];
               const key = `${id}|${norm(l.name)}`;
@@ -151,6 +142,35 @@ export function StockScreen({ act: given }: { act: StockActions }) {
           </Group>
         );
       })}
+      {list && (
+        <FloatingBar>
+          {(rows.length > 0 || allGroups.length > 0) && (
+            <button
+              type="button"
+              aria-pressed={showAll}
+              onClick={() => setShowAll((s) => !s)}
+              className={`pointer-events-auto flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 t-sub font-semibold transition active:scale-95 ${
+                showAll ? "glass-tint text-on-accent" : "glass text-ink"
+              }`}
+            >
+              {showAll && <Icon name="check" className="size-4" strokeWidth={2.5} />}
+              All groups
+            </button>
+          )}
+          <div className="ml-auto">
+            <FloatingAdd label="Add item to the list" onClick={() => setAdding(true)} />
+          </div>
+        </FloatingBar>
+      )}
+      {adding && (
+        <AddToListSheet
+          staples={staples}
+          groups={groups}
+          shown={shownNames}
+          onClose={() => setAdding(false)}
+          onAdd={(t, more) => { addNeed(staples, t, act, more, allGroups); setAdded(t); setAdding(false); }}
+        />
+      )}
       {renaming && <RenameGroupSheet name={renaming} onClose={() => setRenaming(null)} onSave={(to) => { const from = renaming; setRenaming(null); if (to !== from) act.keepGroup(from, to); }} />}
       <ConfirmSheet open={Boolean(ungrouping)} title={ungrouping ? `Remove the ${cap(ungrouping)} group?` : ""} confirm="Remove group" danger
         onConfirm={() => { if (ungrouping) act.keepGroup(ungrouping, ""); setUngrouping(null); }} onCancel={() => setUngrouping(null)} />
@@ -190,71 +210,57 @@ export function addNeed(staples: Staple[], text: string, act: Pick<StockActions,
   act.keepAdd(had?.item ?? text, had ? undefined : where, had ? { need: true } : { need: true, kind: more.kind ?? "specialty", ...(more.group && { group: more.group }) });
 }
 
-const pillSelect = "h-11 appearance-none truncate rounded-full bg-sunk pl-3.5 pr-8 text-base font-semibold text-ink outline-none ring-accent focus:ring-2";
-
 /**
- * A name and Add, and for something new one small row (Nov 16, Sam: "the option to pick or make a group" and common or
- * specialty, without a crowded sheet): Specialty or Common, and a group, each the phone's own picker; New group… turns
- * the group into a small box. Something already kept shows as she types; tapping it marks it Need.
+ * Add to list sheet: opened from the floating +, closes immediately on submit or picking a hidden match.
+ * Offers Specialty | Common and a scrollable Group chip strip (plus New group) for new items.
  */
-function AddFields({ staples, groups, shown, label, placeholder, onAdd }: {
-  staples: Staple[]; groups: string[]; shown: Set<string>; label: string; placeholder: string;
-  onAdd: (text: string, more: { kind: StapleKind; group: string }) => void;
+function AddToListSheet({ staples, groups, shown, onAdd, onClose }: {
+  staples: Staple[]; groups: string[]; shown: Set<string>;
+  onAdd: (text: string, more: { kind: StapleKind; group: string }) => void; onClose: () => void;
 }) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<StapleKind>("specialty");
   const [group, setGroup] = useState("");
   const [newGroup, setNewGroup] = useState(false);
-  const [made, setMade] = useState<string[]>([]); // new group names typed for this thing, to pick between
+  const [made, setMade] = useState<string[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { inputRef.current?.focus(); }, []);
   const q = norm(text);
   const kept = staples.some((s) => norm(s.item) === q);
-  // Only what's kept but not showing (Nov 16, Sam: why show what's already on the list?): a specialty thing that left
-  // after the shop, to bring back as Need instead of adding it twice. What's showing has its own Need on its row.
   const known = q ? staples.filter((s) => norm(s.item).includes(q) && norm(s.item) !== q && !shown.has(norm(s.item))).slice(0, 4) : [];
-  const reset = () => { setText(""); setKind("specialty"); setGroup(""); setNewGroup(false); setMade([]); };
-  const add = (t: string) => { onAdd(t, { kind, group: group.trim() }); reset(); };
+  const allGroupNames = [...groups, ...made.filter((m) => !groups.some((g) => norm(g) === norm(m)))];
+  const submit = (t: string) => { onAdd(t, { kind, group: group.trim() }); };
   return (
-    // Only Add adds (Sam, Nov 17: finishing a new group's name added the thing): the keyboard's Done closes the keyboard.
-    <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) add(text.trim()); }} className="space-y-2.5"
-      onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); e.target.blur(); } }}>
-      <div className="flex gap-2">
-        <AddField value={text} onChange={setText} placeholder={placeholder} label={label} />
-      </div>
-      {/* Once she types something new (Nov 16, Sam: they "don't need to appear until you add"). It shows under the field
-          as she types, so nothing she's about to tap moves; something already kept needs neither. */}
-      {text.trim() && !kept && (
-        <div className="flex items-center gap-2 px-1">
-          <span className="relative shrink-0">
-            <select aria-label="How often" value={kind} onChange={(e) => setKind(e.target.value as StapleKind)} className={pillSelect}>
-              <option value="specialty">Specialty</option>
-              <option value="common">Common</option>
-            </select>
-            <Icon name="down" className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          </span>
-          {newGroup ? (
-            // Done or a tap elsewhere turns it back into the Group pill, showing the new name, to change again (Sam, Nov 17).
-            <input value={group} onChange={(e) => setGroup(e.target.value.slice(0, 40))} placeholder="Group name" aria-label="New group" autoFocus enterKeyHint="done"
-              onBlur={() => { const g = group.trim(); setGroup(g); if (g) setMade((m) => (m.some((x) => norm(x) === norm(g)) ? m : [...m, g])); setNewGroup(false); }}
-              className="h-11 min-w-0 flex-1 rounded-full bg-sunk px-3.5 text-base outline-none ring-accent focus:ring-2" />
-          ) : (
-            <span className="relative min-w-0">
-              <select aria-label="Group" value={group} onChange={(e) => (e.target.value === "\u0000new" ? (setNewGroup(true), setGroup("")) : setGroup(e.target.value))} className={`${pillSelect} max-w-full`}>
-                <option value="">No group</option>
-                {groups.map((g) => <option key={g} value={g}>{cap(g)}</option>)}
-                {made.filter((m) => !groups.some((g) => norm(g) === norm(m))).map((m) => <option key={m} value={m}>{cap(m)}</option>)}
-                <option value={"\u0000new"}>New group…</option>
-              </select>
-              <Icon name="down" className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            </span>
-          )}
-        </div>
-      )}
-      {known.length > 0 && (
-        <Group>
-          {known.map((s) => <Row key={s.item} title={cap(s.item)} value="Need" onClick={() => add(s.item)} />)}
-        </Group>
-      )}
-    </form>
+    <Sheet label="Add item" title="Add to list" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) submit(text.trim()); }} className="space-y-4 pb-2 pt-1"
+        onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); e.target.blur(); } }}>
+        <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Item name" aria-label="Add item to the list" enterKeyHint="done" autoFocus
+          className={INPUT_PILL} />
+        {known.length > 0 && (
+          <Group>
+            {known.map((s) => <Row key={s.item} title={cap(s.item)} value="Need" onClick={() => submit(s.item)} />)}
+          </Group>
+        )}
+        {!kept && (
+          <div className="space-y-3">
+            <Segmented label="How often" value={kind} options={[{ value: "specialty", label: "Specialty" }, { value: "common", label: "Common" }]} onChange={setKind} />
+            <div data-noswipe role="radiogroup" aria-label="Group" className="flex gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <Chip role="radio" selected={!newGroup && !group} onClick={() => { setNewGroup(false); setGroup(""); }}>No group</Chip>
+              {allGroupNames.map((g) => (
+                <Chip key={g} role="radio" selected={!newGroup && norm(group) === norm(g)} onClick={() => { setNewGroup(false); setGroup(g); }}>{cap(g)}</Chip>
+              ))}
+              <Chip selected={newGroup} onClick={() => { setNewGroup(true); setGroup(""); }}>+ New group</Chip>
+            </div>
+            {newGroup && (
+              <input value={group} onChange={(e) => setGroup(e.target.value.slice(0, 40))} placeholder="New group name, like Cheese" aria-label="New group" autoFocus enterKeyHint="done"
+                onBlur={() => { const g = group.trim(); setGroup(g); if (g) setMade((m) => (m.some((x) => norm(x) === norm(g)) ? m : [...m, g])); setNewGroup(false); }}
+                className={`${INPUT_PILL} !h-11`} />
+            )}
+          </div>
+        )}
+        <Button type="submit" disabled={!text.trim()} className="w-full">Add</Button>
+      </form>
+    </Sheet>
   );
 }
 

@@ -241,7 +241,7 @@ await panel.fill("#address", "simmer-test.vercel.app/");
 await panel.fill("#code", PASS);
 await panel.click("text=Continue");
 const sim = panel.frameLocator("#simmer");
-expect(await sim.getByRole("radio", { name: "Safeway" }).waitFor({ timeout: 30_000 }).then(() => true, () => false), "the panel shows Simmer (passcode passed by message)");
+expect(await sim.locator("[data-store-filter]").waitFor({ timeout: 30_000 }).then(() => true, () => false), "the panel shows Simmer (passcode passed by message)");
 expect(!(await panel.locator("#simmer").getAttribute("src")).includes(PASS), "the passcode isn't in the frame's address");
 const phone = await ctx.newPage();
 await phone.setViewportSize({ width: 390, height: 844 });
@@ -281,7 +281,8 @@ expect(await until(async () => (await safewayQty(pid)) === 1 && (await cartQty(p
 // ---- the phone path: with the panel closed, a search is done by the background
 await panel.close();
 await phone.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Shop" }).click();
-await phone.getByRole("radio", { name: "Safeway" }).click();
+await phone.locator("[data-store-filter]").click();
+await phone.getByRole("dialog", { name: "Filter Shop" }).getByRole("radio", { name: /^Safeway/ }).click();
 await phone.getByRole("button", { name: /^Find .*banana.* at Safeway$/i }).first().click();
 void nudge();
 expect(await phone.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).first().waitFor({ timeout: 45_000 }).then(() => true, () => false) && queries.includes("bananas"),

@@ -42,13 +42,7 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
   screens pushed on it (a recipe). Back pops; a tab tap starts that tab fresh. The tab bar shows on every screen, the stack's tab lit. Sheets
   name what they show (a week, a night, an item) rather than holding a copy, so a refresh shows in them. A passcode
   turned down by any request (the client sends `SIGNED_OUT`) closes everything and asks for it again.
-- `BrandBar`'s `below` pins a switch inside the top bar, under the same blurred backing (Shop's store filter: All,
-  Safeway, Trader Joe's, Costco).
-- `TabBar`: the four tabs in one Liquid Glass capsule. There is no search; the Recipes tab lists the collection (from the
-  freezer, favorites, Quick, Regular, Kids' dinners), each opening to all of it, and the Add meal sheet searches.
-- `Group`/`Row` (inset grouped lists), `Button` (primary is tinted glass; no gradients on anything you tap), `Sheet`
-  (one grabber, pull down to close, rides above the keyboard), `MoreMenu` (a ⋯ as the phone's own picker), `Segmented`,
-  `AddField` (the grey + inside its right end), `EmptyState`, `IconBadge`.
+- `BrandBar` stays uniform and slim on every tab (the Simmer lockup top left, `New plan` and `Settings` top right, with Feedback long-press). Tab-specific controls live in `FloatingBar` anchored directly above `TabBar`: `FloatingAdd` (`+`) bottom-right on Recipes, List, and Shop; `All groups` bottom-left on List; the store/view filter pill (`All ⌄`) bottom-left and `Check out` centered on Shop. `Group`/`Row` (inset grouped lists), `Button` (primary is tinted glass; no gradients on anything you tap), `Sheet` (one grabber, pull down to close, rides above the keyboard), `MoreMenu` (row-level ⋯ picker), `Segmented`, `EmptyState`, `IconBadge`.
 - Problems are one `Alert` over the page (a short headline, the reason, OK), never a bar that pushes the page; risky
   actions ask first with one `ConfirmSheet` (headline, one muted line, the action, Cancel). No Undo, no toasts, no
   "Saving…": a change shows at once (every tap, within about 150 ms) and saves behind it; one that fails is put back and
@@ -92,18 +86,11 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
   Put in a group, a thing moves to the part of the list the group is in (`putInGroup`). Things in a group sit together: the header row is tinted and the group
   has a faint outline; tapping its name switches between all its items and only the ones in the cart or needed by a dinner
   (the arrow shows which); a group whose things all show anyway starts open and closes to its name alone. A group's ⋯ has
-  Rename group and Remove group only; the list's own ⋯ has Show all groups. A group is kept in its own place (the Groups
-  tab, a section and a name; rules in `lib/groups.ts`, with tests) until Remove group, so one with no things left stays
-  (Sam, Nov 24): Show all groups shows every group, an empty one as its header alone, and Add's and Put in a group's
-  pickers list every group. Removing, ungrouping or regrouping its last thing keeps it; moving all its things to another
-  section takes it with them. Groups on things before the tab existed read as kept, and the next change to the kept
-  things writes them down (nothing to run by hand). A row's ⋯ moves it, groups it, makes it
-  common or specialty, or removes it. The field at the top adds a thing as Need.
+  Rename group and Remove group only; the floating **All groups** toggle pill shows every kept thing and opens every group. A group is kept in its own place (the Groups tab, a section and a name; rules in `lib/groups.ts`, with tests) until Remove group, so one with no things left stays (Sam, Nov 24): **All groups** shows every group, an empty one as its header alone, and Add's and Put in a group's pickers list every group. Removing, ungrouping or regrouping its last thing keeps it; moving all its things to another section takes it with them. Groups on things before the tab existed read as kept, and the next change to the kept things writes them down (nothing to run by hand). A row's ⋯ moves it, groups it, makes it common or specialty, or removes it. The floating `+` opens an **Add to list** sheet (with hidden-item matches, `Specialty`/`Common`, and a scrollable `Group` chip strip) that marks an item `Need` and closes at once on submit.
 - **List items are what's bought** (`parseIngredient`, `bothOf`, `listName` in `lib/words.ts`): no sizes or cuts, "or"
   picks one, "X and Y" splits into two when both are known things, and names that mean the same are one line (spices
   without "ground", kosher salt and salt).
-- **Recipes** (`Recipes.tsx`): Add recipe (from a link, photo, file or typed), then the collection. A typed name alone is saved with a guessed effort and no ingredients (Robin, Dec 3: "Don't want ai recipes!!"), and an ingredient whose words aren't in what was read is dropped (`checkAgainst`). A recipe's page has
-  Add to the plan (which asks for a day), its ingredients, steps and notes.
+- **Recipes** (`Recipes.tsx`): floating `+` opens Add recipe (from a link, photo, file or typed), then the collection. A typed name alone is saved with a guessed effort and no ingredients (Robin, Dec 3: "Don't want ai recipes!!"), and an ingredient whose words aren't in what was read is dropped (`checkAgainst`). A recipe's page has Add to the plan (which asks for a day), its ingredients, steps and notes.
 - **Settings** (`Settings.tsx`, `Ordering.tsx`): first a muted line, "Hold the Settings button on any screen to send
   feedback."; then Ordering and Safeway's sign-in; then the look, one Theme row showing the theme's name that opens the
   phone's own list (a hidden select, as ⋯ menus are; the themes in the same order; a pick shows at once and is kept here;
@@ -125,27 +112,7 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
 ## Shop and Safeway
 
 The Shop tab (`components/Shop.tsx`, with Find and the cart's workings in `Safeway.tsx`, logic in `lib/shop.ts` with
-tests) is one page, grouped by store: Safeway, then Trader Joe's, then Costco (a store with nothing doesn't show), with a
-filter pinned under the top bar (All or one store). Within each store, rows sit under that store's areas (Robin, Dec 3,
-like AnyList; `lib/areas.ts`, with tests): Safeway Produce, Bakery, Deli, Meat & seafood, Dairy & eggs, Pantry, Snacks &
-drinks, Frozen, Household, Other; Trader Joe's Produce, Bread, Dairy & cheese, Meat, Pantry, Snacks, Frozen, Other; Costco
-Produce, Meat, Bakery, Dairy, Pantry, Frozen, Household, Other; empty areas hidden. Areas are Shop's only: the List's four
-sections stay as they are. A thing's area in each store is remembered by its name in the Ingredients tab (one column per
-store), guessed with its store and section in the same filing question; things on the list without them are guessed once
-as the list is read, and the list's answer waits for that one question (up to 20 names, at most 8 s; Sam, Dec 3: guessed
-after the answer, they showed under Other until the next open), so a read or a change (an add too) comes back with its
-areas; past that, Pantry, Freezer and Household things show in that area and the rest in Other until the next read. A
-row's ⋯ has Change area, a short sheet of its store's areas in order with the one it's in checked (Sam, Dec 3: one
-choice per area made the ⋯ far too long); a pick moves it at once, remembered by name. The check and the picture (or its
-empty space) sit on the row's middle. Rows follow layout E (Sam, Dec 3): a tick (got it, in
-the store or delivered), on Safeway rows a small product picture (its space kept empty for a thing still to Find, so names
-line up; none at the other stores), then the name across the row on up to two lines, and under it the small line with the
-row's control and ⋯ at its right. A Safeway thing with a chosen product shows Safeway's product name, its size taken off the
-end and put on the small line ("16 oz · $4.49 · Need 2"); otherwise the household's name and the amount. While Safeway can be reached, a Safeway row also has + (its favorite into
-the cart), Find (Safeway's choices with pictures, in a sheet, one item at a time) or − n + once it's in the cart; the
-line above the list has an Add favorites button just left of Shop's ⋯ (no count, styled like the row +; Sam, Nov 24) when more than one favorite product (Find shows it as "Your favorite"; Sam, Nov 24: "Yes update usual to favorite") is not in the cart yet, on All or Safeway; Check out always has its cart picture and the line fits whole at 375 and 390 wide, the status words being what give way; and things put in the cart on Safeway's own site end the Safeway group. On the line above the list,
-Check out and a small status line sit on the left and Shop's ⋯ on the right. There's no price there (Sam, Nov 24: "We
-can drop the dollar amount by cart"; the total is on the Check out sheet). A product's details (Robin, Nov 29:
+tests) is one page, grouped by store: Safeway, then Trader Joe's, then Costco (a store with nothing doesn't show). The floating bottom action bar above `TabBar` holds the **View / Store** filter pill (`All ⌄` opening a sheet with store counts and **Show checked**) on the left, **Check out** centered (on All or Safeway), and the floating `+` (**Add to shop** sheet) on the right; any active Safeway status appears in a slim floating pill just above the action row. Within each store, rows sit under that store's areas (Robin, Dec 3, like AnyList; `lib/areas.ts`, with tests): Safeway Produce, Bakery, Deli, Meat & seafood, Dairy & eggs, Pantry, Snacks & drinks, Frozen, Household, Other; Trader Joe's Produce, Bread, Dairy & cheese, Meat, Pantry, Snacks, Frozen, Other; Costco Produce, Meat, Bakery, Dairy, Pantry, Frozen, Household, Other; empty areas hidden. Areas are Shop's only: the List's four sections stay as they are. A thing's area in each store is remembered by its name in the Ingredients tab (one column per store), guessed with its store and section in the same filing question; things on the list without them are guessed once as the list is read, and the list's answer waits for that one question (up to 20 names, at most 8 s; Sam, Dec 3: guessed after the answer, they showed under Other until the next open), so a read or a change (an add too) comes back with its areas; past that, Pantry, Freezer and Household things show in that area and the rest in Other until the next read. A row's ⋯ has Change area, a short sheet of its store's areas in order with the one it's in checked (Sam, Dec 3: one choice per area made the ⋯ far too long); a pick moves it at once, remembered by name. The check and the picture (or its empty space) sit on the row's middle. Rows follow layout E (Sam, Dec 3): a tick (got it, in the store or delivered), on Safeway rows a small product picture (its space kept empty for a thing still to Find, so names line up; none at the other stores), then the name across the row on up to two lines, and under it the small line with the row's control and ⋯ at its right. A Safeway thing with a chosen product shows Safeway's product name, its size taken off the end and put on the small line ("16 oz · $4.49 · Need 2"); otherwise the household's name and the amount. While Safeway can be reached, a Safeway row also has + (its favorite into the cart), Find (Safeway's choices with pictures, in a sheet, one item at a time) or − n + once it's in the cart; **Add favorites** (no count, styled like a glass pill; Sam, Nov 24) sits inline on the `Safeway` heading row when more than one favorite product is not in the cart yet, on All or Safeway; things put in the cart on Safeway's own site end the Safeway group, followed by a quiet **Mark the Safeway cart bought** button when the cart has items. There's no price beside Check out (Sam, Nov 24: "We can drop the dollar amount by cart"; the total is on the Check out sheet). A product's details (Robin, Nov 29:
 the whole name, the picture big enough to read, what flavor it is) open from a Safeway row's name or its ⋯ (Product details;
 only the check ticks a row, Sam, Dec 1: "only tapping the check mark should check it"; a row with no Safeway product
 has nothing to open; a row's picture opens them too) and from a product's picture or name in Find (`Product.tsx`):
@@ -157,11 +124,11 @@ the server for kept details (`/api/safeway/product`) and, with none, queues a `p
 product's page from inside the Safeway tab, without moving it, and sends back only the page's product data and summary,
 which the server reads (`lib/product.ts`), keeps (`lib/product-load.ts`) two weeks under `${NS}:product2:<id>` (a
 page that didn't come back, an hour), and the app keeps them while it's open. Check out always reads "Check out", its state
-shown by colour only (Sam, Nov 24); what's going on is said in the status line beside it, in place, so the line never
-moves ("Changing the cart…" while changes are on their way to Safeway, Nov 24, with an empty cart too: the first thing going
-in and the last going out). Shop's ⋯ holds Show checked (on unless
-turned off here: ticked rows stay struck through; off, they're hidden) and Mark the Safeway cart bought (for when Simmer
-can't tell the order went through). A new plan empties the lists and writes what was got down as bought.
+shown by colour only (Sam, Nov 24); what's going on is said in the floating status pill above it, idle-hidden
+("Changing the cart…" while changes are on their way to Safeway, Nov 24, with an empty cart too: the first thing going
+in and the last going out). The View filter sheet holds **Show checked** (on unless turned off here: ticked rows stay
+struck through; off, they're hidden) and store filter rows; **Mark the Safeway cart bought** sits quietly at the bottom
+of the Safeway section (for when Simmer can't tell the order went through). A new plan empties the lists and writes what was got down as bought.
 Opening the app, bringing it back to the front (on any tab, Nov 23) and opening Shop read Safeway's own cart (at most once
 a minute unless signed out or not connected), so Simmer's copy matches it and Shop already knows when it opens. A change to something already in the cart (a −, a +
 or taking it out) is made on Safeway's cart page first, where the product is listed, from Shop's rows and from Find alike;
