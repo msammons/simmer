@@ -363,6 +363,15 @@ const LOOK_FRESH = 2 * 60_000;
 /** The helper's step in that look (Nov 23), told to whichever field is showing it. */
 let lookStep: string | undefined;
 const lookWatchers = new Set<(step: string | undefined) => void>();
+
+/** Clears module and localStorage Face ID / checkout look caches on sign-out. */
+export function clearOrderingCache() {
+  myAdd = null;
+  try { localStorage.removeItem(MINE); } catch { /* private browsing */ }
+  looked = null;
+  lookedAt = 0;
+  lookStep = undefined;
+}
 function lookAtSafeway(): Promise<Choices> {
   if (looked && Date.now() - lookedAt > LOOK_FRESH) looked = null;
   if (!looked) {

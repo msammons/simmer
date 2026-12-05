@@ -65,7 +65,7 @@ export const GET = api(async (req) => {
   if (!id) return Response.json({ ...(await helperStatus()), ...ANSWERING }, noStore);
   // `since` (Nov 23): the step time the asker already has, so the wait answers as soon as the helper's step changes.
   const since = params.has("since") ? text(params.get("since"), 40) : undefined;
-  return Response.json({ job: params.get("wait") ? await waitForJob(id, undefined, since) : await jobStatus(id), ...ANSWERING }, noStore);
+  return Response.json({ job: params.get("wait") ? await waitForJob(id, undefined, since, req.signal) : await jobStatus(id), ...ANSWERING }, noStore);
 });
 
 /**

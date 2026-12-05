@@ -15,7 +15,9 @@ import { checkPasscode, clientIp, DEVICE_COOKIE, LIMIT, LOCKED, resetLockout } f
 import { CAPS, counting, withinCap } from "./caps";
 import { latestErrors, messageOf, recordError, scrub, KEEP_ERRORS } from "./errors";
 import { BACKUP_PREFIX, KEEP_BACKUPS, MAX_TAB_BYTES, snapshot, writeBackup } from "./backup";
-import { api, clean, noteIfSlow, SLOW_MS } from "./route";
+import { api, clean, noteIfSlow, skipSlow, SLOW_MS } from "./route";
+import { allTabs } from "../store/tabs";
+import { NOT_EXPORTED } from "../export/sheet";
 import { backupTimes, readBackup, restoreCommand, restoreCommands, run as restore, RESTORE } from "../../../scripts/restore.mjs";
 import { fromEnvFile } from "../../../scripts/ops-env.mjs";
 
@@ -365,6 +367,41 @@ describe("ops-env", () => {
     } finally {
       globalThis.fetch = prevFetch;
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("PR 3 security & slow-log suppression", () => {
+  it("NOT_EXPORTED excludes all 5 sensitive tabs via allTabs", async () => {
+    const tabs = new Map<string, string[][]>([
+      ["List", [["item"], ["milk"]]],
+      ["Checkout", [["on"], ["yes"]]],
+      ["Checkout passkeys", [["id"], ["pk"]]],
+      ["Safeway sign-in", [["k"], ["v"]]],
+      ["Pickup store", [["id"], ["123"]]],
+      ["Checkout record", [["total"], ["$10"]]],
+    ]);
+    const fakeStore = {
+      get: async (k: string) => { const t = k.split(":").pop()!; return tabs.has(t) ? JSON.stringify(tabs.get(t)) : null; },
+      set: async () => "OK",
+      mget: async (...ks: string[]) => ks.map((k) => { const t = k.split(":").pop()!; return tabs.has(t) ? JSON.stringify(tabs.get(t)) : null; }),
+      keys: async (p: string) => [...tabs.keys()].map((t) => `${p.replace(/\*$/, "")}${t}`),
+    };
+    expect((await allTabs(fakeStore, NOT_EXPORTED)).map(([t]) => t)).toEqual(["List"]);
+  });
+
+  it("skipSlow suppresses noteIfSlow inside an api() handler", async () => {
+    const spy = vi.spyOn(Date, "now");
+    let t = 1_000;
+    spy.mockImplementation(() => { t += 2_500; return t; });
+    try {
+      const handler = api(async () => { skipSlow(); return Response.json({ ok: true }); });
+      const res = await handler(req("right-one", "1.2.3.4", "http://x/api/list"));
+      expect(res.status).toBe(200);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(await latestErrors()).toEqual([]);
+    } finally {
+      spy.mockRestore();
     }
   });
 });

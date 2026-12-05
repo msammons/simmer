@@ -29,7 +29,7 @@ export const store = (): TabStore => redis() ?? memory;
 export const readTab = (tab: string) => T.readTab(store(), tab);
 export const readTabs = (tabs: string[]) => T.readTabs(store(), tabs);
 export const writeTab = (tab: string, rows: string[][]) => T.writeTab(store(), tab, rows);
-export const allTabs = () => T.allTabs(store());
+export const allTabs = (skip?: Set<string>) => T.allTabs(store(), skip);
 
 /**
  * A change as one transaction (tabs.ts, Nov 19): what it reads and writes is checked and written together, and it runs

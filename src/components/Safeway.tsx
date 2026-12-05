@@ -4,7 +4,7 @@
 // the computer shows this same screen, so it works the same everywhere. Product pictures are Safeway's own, shown from
 // Safeway's addresses (nothing's stored).
 import { useNote } from "@/lib/feedback";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, AuthError, errorText, type CartLine, type Job, type JobKind, type Pick } from "@/lib/client";
 import { PAGE } from "@/lib/safeway-helper.mjs";
 import { addedFor, askOf, goneFromSafeway, goneText, withoutPicks, notTaken, shownAmount, nextAfter, qtyFor, rankResults, type Ask, type FindItem, type Product } from "@/lib/shop";
@@ -274,9 +274,15 @@ export function useSafeway() {
   const forget = useCallback(() => { cartAt.current++; setCart([]); }, []);
 
   /** How many of a product are in the cart, counting a change on its way. */
-  const qtyOf = (productId: string, fallback = 0) => pending[productId] ?? cart.find((l) => l.productId === productId)?.qty ?? (removed.current.has(productId) ? 0 : fallback);
+  const qtyOf = useCallback(
+    (productId: string, fallback = 0) => pending[productId] ?? cart.find((l) => l.productId === productId)?.qty ?? (removed.current.has(productId) ? 0 : fallback),
+    [pending, cart],
+  );
 
-  return { cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, setProblem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, forgetPick, linesNow };
+  return useMemo(
+    () => ({ cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, setProblem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, forgetPick, linesNow }),
+    [cart, picks, away, signedOut, noPickup, still, loaded, pending, reading, readingStep, problem, refresh, look, lookAgain, run, setQty, fill, qtyOf, forget, forgetPick, linesNow],
+  );
 }
 export type Safeway = ReturnType<typeof useSafeway>;
 

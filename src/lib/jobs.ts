@@ -8,7 +8,7 @@
 // (simmer:job:<id>, dropped by Redis a day after its last change), every status change is made only from the status
 // read, in one step (kv.ts swap), and two sorted sets index them: every job by when it was queued (the panel's log),
 // and the ones still open (the queue).
-import { NS } from "./store";
+import { NS, transact } from "./store";
 import manifest from "../../extension-src/manifest.json";
 import { clearCart, forgetPicks, loadCart, matchCart, savePick, setCartLine, setCartLines } from "./safeway";
 import { goneFromSafeway } from "./shop";
@@ -45,6 +45,8 @@ export type JobStep = { step: string; at: string };
 export const STEPS_KEPT = 30;
 /** How often waitForJob reads the job (Nov 23: a second was slow to show each step; a read is one small GET). */
 export const WAIT_STEP_MS = 300;
+/** How often a long wait re-checks queue state when checking for overdue jobs. */
+export const OVERDUE_CHECK_MS = 2_000;
 /** A browser push subscription (its JSON), and the public key it was made with. */
 export type PushSub = { endpoint: string; keys: { p256dh: string; auth: string } };
 export type Helper = { seen: string; version: string; panel: boolean };
@@ -289,10 +291,10 @@ export async function queueJob(kind: JobKind, args: Record<string, unknown>): Pr
  * Simmer: how a job stands (one read). One the helper isn't going to do is given up, so the app can say so instead of
  * waiting on. Where the helper stands is read only once the job could be overdue at all (past its pickup window, or taken).
  */
-export async function jobStatus(id: string): Promise<Job | null> {
+export async function jobStatus(id: string, checkOverdue = true): Promise<Job | null> {
   const raw = /^[a-z0-9]{1,40}$/.test(id) ? await kv().get(JOB(id)) : null;
   const j = json<Job>(raw);
-  if (!j || !raw) return j;
+  if (!j || !raw || !checkOverdue) return j;
   const could = j.status === "working" ? stuck(j) : j.status === "waiting" && age(j.created) > pickupFor(j);
   if (!could) return j;
   const q = await queueNow();
@@ -306,17 +308,30 @@ export async function jobStatus(id: string): Promise<Job | null> {
  * this is one bounded loop of single-key reads, WAIT_STEP_MS apart (Nov 19: it used to read every job each time).
  * `since`: the step time the asker already has (its last answer's `stepAt`, "" for none): a different one answers at
  * once, so a step reached between two asks isn't missed. Without it, a change from the first read answers (Nov 23).
+ * Stops early when `signal` aborts.
  */
-export async function waitForJob(id: string, ms = 20_000, since?: string): Promise<Job | null> {
+export async function waitForJob(id: string, ms = 20_000, since?: string, signal?: AbortSignal): Promise<Job | null> {
+  if (signal?.aborted) return jobStatus(id, false);
   const end = Date.now() + ms;
   let from = since;
+  let nextOverdue = 0;
   for (;;) {
-    const j = await jobStatus(id);
-    if (!j || !going(j.status) || Date.now() >= end) return j;
+    const now = Date.now();
+    const check = now >= nextOverdue;
+    if (check) nextOverdue = now + OVERDUE_CHECK_MS;
+    const j = await jobStatus(id, check);
+    if (!j || !going(j.status) || Date.now() >= end || signal?.aborted) return j;
     const at = j.stepAt ?? "";
     if (from === undefined) from = at;
     else if (at !== from) return j;
-    await new Promise((r) => setTimeout(r, Math.min(WAIT_STEP_MS, Math.max(0, end - Date.now()))));
+    const delay = Math.min(WAIT_STEP_MS, Math.max(0, end - Date.now()));
+    if (delay <= 0) return j;
+    await new Promise<void>((resolve) => {
+      const onAbort = () => { clearTimeout(t); resolve(); };
+      const t = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, delay);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+    if (signal?.aborted) return j;
   }
 }
 
@@ -681,10 +696,14 @@ async function emptied(read: unknown): Promise<{ ordered: boolean; orders?: Retu
   const filled = cart.map((l) => l.updated).filter(Boolean).sort().at(-1);
   const ordered = Boolean(cart.length && orders?.signedIn && orderSince(orders, filled ? todayIn(new Date(filled)) : "", todayIn()));
   if (ordered) {
-    await doneShopping("safeway", cart);
-    await recordTrip("safeway").catch((e) => console.error("couldn't record the trip", e));
+    await transact(async () => {
+      await doneShopping("safeway", cart);
+      await recordTrip("safeway").catch((e) => console.error("couldn't record the trip", e));
+      await clearCart();
+    });
+  } else {
+    await clearCart();
   }
-  await clearCart();
   return { ordered, ...(orders && { orders }) };
 }
 
