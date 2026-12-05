@@ -136,39 +136,49 @@ function TopLine({ cart, menu, add }: { cart: CartButton | null; menu: React.Rea
 }
 
 /**
- * One row (layout E, Sam, Dec 3): the name across the whole width, up to two lines (Robin: "read full product names"),
- * and under it the small line (size, price, how much is needed) with the row's control and ⋯ at its right. Rows grow with
- * their name. `onTick`: the check is its own button, and only it ticks (Sam, Dec 1: "only tapping the check mark should
- * check it"); 48 points across, the row's whole height. `onOpen`: the picture, the name and the small line open the
- * product's details (Robin, Nov 29); with nothing to open they do nothing. Without `onTick` (a cart thing that isn't on
- * the list) the check's space stays, so the names line up. `photo`: the product's picture (Safeway rows); "" keeps its
- * space empty (a Safeway thing still to Find), so names line up; left out (other stores), there's no space for one.
+ * One row (Option 1 + Placement C): unified left text edge across every store, checkmark and ⋯ centered vertically,
+ * adaptive row height, and trailing Safeway product photo with docked quantity/+ controls.
  */
-function ShopRow({ title, label = title, sub, checked, onTick, onOpen, photo, control, more }: {
-  title: string; label?: string; sub?: string; checked?: boolean; onTick?: () => void; onOpen?: () => void; photo?: string; control?: React.ReactNode; more: React.ReactNode;
+function ShopRow({ title, label = title, sub, checked, onTick, onOpen, photo, dock, control, more }: {
+  title: string; label?: string; sub?: string; checked?: boolean; onTick?: () => void; onOpen?: () => void; photo?: string; dock?: "corner" | "bottom"; control?: React.ReactNode; more: React.ReactNode;
 }) {
-  const name = <span data-row-name className={`line-clamp-2 t-body ${checked ? "text-muted line-through" : ""}`}>{title}</span>;
-  const small = <span data-row-sub className="block truncate t-foot text-muted">{sub}</span>;
+  const text = (
+    <>
+      <span data-row-name className={`line-clamp-2 t-body ${checked ? "text-muted line-through" : ""}`}>{title}</span>
+      {sub && <span data-row-sub className="mt-0.5 block truncate t-foot text-muted">{sub}</span>}
+    </>
+  );
+  const thumb = photo && (onOpen
+    ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden data-row-photo className="block rounded-xl transition active:opacity-60"><RowPhoto src={photo} /></button>
+    : <span data-row-photo className="block"><RowPhoto src={photo} /></span>);
   return (
-    <div className="flex items-stretch pr-2" data-shop-row>
+    <div className="flex min-h-[52px] items-center pr-2" data-shop-row>
       {onTick
-        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={label} data-row-tick className="flex shrink-0 items-center pl-4 pr-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
+        ? <button onClick={onTick} role="checkbox" aria-checked={Boolean(checked)} aria-label={label} data-row-tick className="flex shrink-0 items-center self-stretch pl-4 pr-2 active:bg-sunk"><Check on={Boolean(checked)} /></button>
         : <span aria-hidden className="w-12 shrink-0" />}
-      {photo !== undefined && (photo && onOpen
-        ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden data-row-photo className="mr-2.5 shrink-0 self-center rounded-lg active:opacity-60"><RowPhoto src={photo} /></button>
-        : <span aria-hidden data-row-photo-space className="mr-2.5 size-[46px] shrink-0 self-center">{photo && <RowPhoto src={photo} />}</span>)}
-      <div className="min-w-0 flex-1 pl-1 pt-2">
+      <div className="min-w-0 flex-1 py-2.5 pl-1">
         {onOpen
-          ? <button type="button" onClick={onOpen} aria-label={`${label}. Details`} data-row-open className="block w-full rounded-md text-left active:bg-sunk">{name}</button>
-          : name}
-        <div className="flex min-h-9 items-center gap-2 pb-1">
-          {onOpen
-            ? <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden className="min-w-0 flex-1 self-stretch text-left">{small}</button>
-            : <span className="min-w-0 flex-1">{small}</span>}
-          {control}
-          {more}
-        </div>
+          ? <button type="button" onClick={onOpen} aria-label={`${label}. Details`} data-row-open className="block w-full rounded-md text-left active:bg-sunk">{text}</button>
+          : text}
       </div>
+      {photo ? (
+        <div data-row-media className={`isolate ml-2.5 flex shrink-0 flex-col items-center py-2${dock === "bottom" ? " min-w-[80px]" : ""}`}>
+          {dock === "corner" && control ? (
+            <div className="relative mr-1.5 my-0.5">
+              {thumb}
+              <div className="absolute -bottom-1.5 -right-1.5 z-10">{control}</div>
+            </div>
+          ) : (
+            <>
+              {thumb}
+              {dock === "bottom" && control && <div className="z-10 -mt-2.5">{control}</div>}
+            </>
+          )}
+        </div>
+      ) : control ? (
+        <div className="ml-2 shrink-0">{control}</div>
+      ) : null}
+      <div className="ml-1 shrink-0">{more}</div>
     </div>
   );
 }
@@ -183,9 +193,9 @@ const rowPicture = (p: { id: string; image?: string }) => (p.image ? bigPicture(
 function RowPhoto({ src: url }: { src: string }) {
   const [broken, setBroken] = useState("");
   return broken === url
-    ? <span className="flex size-[46px] items-center justify-center rounded-lg bg-sunk text-muted"><Icon name="bag" className="size-5" /></span>
+    ? <span className="flex size-[52px] items-center justify-center rounded-xl bg-sunk text-muted"><Icon name="bag" className="size-5" /></span>
     // eslint-disable-next-line @next/next/no-img-element -- Safeway's own picture, shown from Safeway
-    : <img src={url} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(url)} className="size-[46px] rounded-lg bg-white object-contain p-0.5" />;
+    : <img src={url} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken(url)} className="size-[52px] rounded-xl bg-white object-contain p-1 ring-1 ring-black/5 dark:ring-white/10" />;
 }
 
 const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub font-semibold transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] active:scale-95";
@@ -210,20 +220,29 @@ const ShopItemRow = memo(function ShopItemRow({ it, title, sub, photo, area, con
   // Her name for it leads what's said for the check, the control and the ⋯ ("Milk, Lucerne 2% Reduced Fat Milk").
   const name = cap(it.item);
   const label = title === name ? name : `${name}, ${title}`;
-  const c = control === "cart" || control === "wait" ? <Stepper compact qty={qty} name={name} onChange={(q) => onTap(it, { what: control, qty: q })} />
-    : control === "plus" ? <CartPlus name={name} onClick={() => onTap(it, { what: "plus" })} />
+  const docked = Boolean(photo);
+  const dock: "corner" | "bottom" | undefined = !docked ? undefined : control === "plus" ? "corner" : control === "cart" || control === "wait" || control === "remove" ? "bottom" : undefined;
+  const c = control === "cart" || control === "wait" ? <Stepper compact docked={docked} qty={qty} name={name} onChange={(q) => onTap(it, { what: control, qty: q })} />
+    : control === "plus" ? <CartPlus docked={docked} name={name} onClick={() => onTap(it, { what: "plus" })} />
     : control === "find" ? <button onClick={() => onTap(it, { what: "find" })} aria-label={`Find ${name} at Safeway`} className={`${pill} glass text-accent`}>Find</button>
-    : control === "remove" ? <RemoveButton name={name} onClick={() => onTap(it, { what: "remove" })} />
+    : control === "remove" ? <RemoveButton docked={docked} name={name} onClick={() => onTap(it, { what: "remove" })} />
     : null;
   return (
-    <ShopRow title={title} label={label} sub={sub} photo={photo} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
+    <ShopRow title={title} label={label} sub={sub} photo={photo} dock={dock} checked={it.checked} onTick={() => onTap(it, { what: "tick" })} onOpen={hasProduct ? () => onTap(it, { what: "details" }) : undefined} control={c}
       more={<More name={name} options={moreFor(it, inCart, canPick, hasProduct)} onPick={(v) => onTap(it, v === "pick" ? { what: "find" } : v === "details" ? { what: "details" } : v === "area" ? { what: "area", area } : { what: "move", store: v as Store })} />} />
   );
 }, sameProps);
 
 /** Remove, the one control on a cart thing Safeway is out of (Sam, Dec 2): it asks first, then takes it out. */
-function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} aria-label={`Remove ${name} from the cart`} className={`${pill} glass text-accent`}>Remove</button>;
+function RemoveButton({ name, docked, onClick }: { name: string; docked?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={`Remove ${name} from the cart`}
+      className={docked
+        ? "relative inline-flex h-7 shrink-0 items-center rounded-full bg-card px-2.5 t-foot font-semibold text-accent shadow-[0_1px_4px_rgba(0,0,0,0.22)] ring-1 ring-line transition active:scale-95 before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']"
+        : `${pill} glass text-accent`}>
+      Remove
+    </button>
+  );
 }
 
 /** Local input state isolated from ShopScreen so typing does not re-render every store/area group. */
@@ -341,9 +360,8 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     const sub = product && l?.unavailable ? [l.unavailable, size].filter(Boolean).join(" · ")
       : product ? [size, l?.price, need && `Need ${need}`].filter(Boolean).join(" · ") || undefined
       : need ? (it.store === "safeway" ? `Need ${need}` : need) : undefined;
-    // Safeway rows have a picture's space; one with no product yet keeps it empty, so names line up.
     const seen = l ? { id: l.productId, image: l.image } : f?.picked;
-    const photo = it.store === "safeway" ? (seen ? rowPicture(seen) : "") : undefined;
+    const photo = it.store === "safeway" && seen ? rowPicture(seen) : undefined;
     let control: Control = "", qty = 0;
     if (it.store === "safeway" && live) {
       if (l?.unavailable) control = "remove";
@@ -415,9 +433,9 @@ export function ShopScreen({ act }: { act: ShopActions }) {
             // Put in the cart on Safeway's own site: in the cart, but not for anything on the list; in its guessed area (Dec 4),
             // else Other.
             if (s === "safeway") rows.push(...loose.map((l) => { const { name, size } = splitSize(l.name); const open = () => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price }); return { area: areaOf(s, "fresh", areas[norm(l.name)]), node: (
-              <ShopRow key={l.productId} title={name} sub={[l.unavailable, size, !l.unavailable && l.price].filter(Boolean).join(" · ") || undefined} photo={rowPicture({ id: l.productId, image: l.image })} onOpen={open}
+              <ShopRow key={l.productId} title={name} sub={[l.unavailable, size, !l.unavailable && l.price].filter(Boolean).join(" · ") || undefined} photo={rowPicture({ id: l.productId, image: l.image })} dock={live ? "bottom" : undefined} onOpen={open}
                 more={<More name={name} options={[{ value: "details", label: "Product details" }]} onPick={open} />}
-                control={live && (l.unavailable ? <RemoveButton name={name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact qty={l.qty} name={name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
+                control={live && (l.unavailable ? <RemoveButton docked name={name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact docked qty={l.qty} name={name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
             ) }; }));
             return (
               // Each area its own card with its name above it, outside it (Sam, Dec 3: "cell groups should be separated by
