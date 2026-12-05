@@ -213,7 +213,7 @@ describe("the routes' wrapper", () => {
 });
 
 describe("slow answers (Dec 4)", () => {
-  it("notes an answer of 3 s or more in the error list, path only; fast answers and routes that wait on purpose aren't", async () => {
+  it("notes an answer of a second or more in the error list, path only; fast answers and routes that wait on purpose aren't", async () => {
     noteIfSlow(req("right-one"), SLOW_MS - 1);
     noteIfSlow(req("right-one", "1.2.3.4", "http://x/api/safeway/jobs?id=1"), 20_000);
     noteIfSlow(req("right-one", "1.2.3.4", "http://x/api/checkout"), 20_000);
