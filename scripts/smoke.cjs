@@ -493,14 +493,15 @@ const began = Date.now();
       await lookForBusy("Stock");
       {
         const bar = await page.locator("[data-floating-bar]").boundingBox(), nav = await tabBar.boundingBox();
+        const capsule = await tabBar.locator("> div").boundingBox();
         const add = await stockAddBtn().boundingBox(), menu = await page.getByLabel("More for the list").boundingBox();
         const header = await page.locator(".fixed.max-w-md").first().boundingBox();
-        ok("stock: no top-bar add; unpinned ⋯ sits upper-right above the list; floating bar holds only Add item",
+        ok("stock: no top-bar add; unpinned ⋯ sits upper-right above the list; floating bar Add item nests 4px inside TabBar",
           (await page.locator(".fixed.max-w-md input").count()) === 0
           && (await page.locator("[data-floating-bar] button").count()) === 1
-          && Boolean(bar && nav && add && menu && header)
+          && Boolean(bar && nav && capsule && add && menu && header)
           && menu.y > header.y + header.height - 2 && menu.x > 300
-          && bar.y + bar.height <= nav.y + 1 && add.x > 250 && add.x + add.width >= 370);
+          && bar.y + bar.height <= nav.y + 1 && Math.abs((add.x + add.width) - (capsule.x + capsule.width - 4)) <= 1.5);
       }
       // None of the old things are back on Stock: the legend, the For this plan group, Every week.
       {
@@ -713,7 +714,9 @@ const began = Date.now();
           await frames();
           const r = await page.evaluate(() => {
             const box = (el) => el.getBoundingClientRect();
-            const nav = box(document.querySelector("nav[aria-label='Main']"));
+            const navEl = document.querySelector("nav[aria-label='Main']");
+            const nav = box(navEl);
+            const capsule = box(navEl.querySelector(":scope > div"));
             const bar = box(document.querySelector("[data-floating-bar]"));
             const flt = box(document.querySelector("[data-store-filter]"));
             const h2 = box(document.querySelector("[data-shop-store='safeway'] h2"));
@@ -734,15 +737,16 @@ const began = Date.now();
             const iconTextOk = Boolean(coPic && coTxt && addPic && addTxt)
               && box(coPic).right <= box(coTxt).left + 1
               && box(addTxt).right <= box(addPic).left + 1;
+            const nestedOk = Math.abs(co.left - (capsule.left + 4)) <= 1.5 && Math.abs(add.right - (capsule.right - 4)) <= 1.5;
             const noPillBg = getComputedStyle(st).backgroundColor === "rgba(0, 0, 0, 0)";
-            const ok = headerOk && iconTextOk && noPillBg
+            const ok = headerOk && iconTextOk && nestedOk && noPillBg
               && Math.round(co.height) === 44 && Math.round(add.height) === 44
               && co.right <= stb.left + 0.5 && stb.right <= add.left + 0.5
               && Math.abs(mid(co) - mid(stb)) <= 1.5 && Math.abs(mid(co) - mid(add)) <= 1.5
               && bar.bottom <= nav.top + 1
               && document.documentElement.scrollWidth <= innerWidth;
             st.textContent = st.dataset.was;
-            return ok || JSON.stringify({ headerOk, iconTextOk, noPillBg, h2, card, fav, flt, co, add, stb, navTop: nav.top, sw: document.documentElement.scrollWidth, w: innerWidth });
+            return ok || JSON.stringify({ headerOk, iconTextOk, nestedOk, noPillBg, capsule, h2, card, fav, flt, co, add, stb, navTop: nav.top, sw: document.documentElement.scrollWidth, w: innerWidth });
           });
           return r;
         };

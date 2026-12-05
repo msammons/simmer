@@ -546,8 +546,8 @@ export function TabBar<T extends string>({ tabs, active, onTab }: { tabs: TabDef
 /** Floating tab-specific action bar anchored directly above TabBar. */
 export function FloatingBar({ children }: { children: ReactNode }) {
   return (
-    <div data-floating-bar className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+58px+10px)] z-10 px-4">
-      <div className="mx-auto flex w-full max-w-md items-center gap-2">{children}</div>
+    <div data-floating-bar className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+58px+10px)] z-10 px-5">
+      <div className="mx-auto flex w-full max-w-md items-center gap-2 px-1">{children}</div>
     </div>
   );
 }
