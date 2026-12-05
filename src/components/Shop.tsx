@@ -162,9 +162,9 @@ function ShopRow({ title, label = title, sub, checked, onTick, onOpen, photo, do
           : text}
       </div>
       {photo ? (
-        <div data-row-media className={`isolate ml-2.5 flex shrink-0 flex-col items-center py-2${dock === "bottom" ? " min-w-[80px]" : ""}`}>
+        <div data-row-media className="isolate ml-2.5 flex w-[80px] shrink-0 flex-col items-center py-2">
           {dock === "corner" && control ? (
-            <div className="relative mr-1.5 my-0.5">
+            <div className="relative my-0.5">
               {thumb}
               <div className="absolute -bottom-1.5 -right-1.5 z-10">{control}</div>
             </div>
