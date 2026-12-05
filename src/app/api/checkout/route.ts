@@ -1,7 +1,6 @@
 import { loadSettings, serverOn } from "@/lib/checkout";
 import { addWaiting, answerOf, changeSettings, passkeyCount } from "@/lib/passkeys";
 import { approve, followOrder, followTestRun, lookUp, pickupTimes, placeOrder, prepare, testRun } from "@/lib/checkout-run";
-import { LOCAL_LIVE_OFF, localLive } from "@/lib/auth";
 import { api, body, clean as text, failed, noStore, refuse } from "@/lib/ops/route";
 
 // Getting ready and test runs wait on the helper up to 20 s per request (the sheet asks again while it's going).
@@ -23,7 +22,6 @@ export const GET = api(async () => {
  * a good one the change is refused and nothing is saved.
  */
 export const POST = api(async (req) => {
-  if (localLive()) return refuse(LOCAL_LIVE_OFF); // npm run dev:live: no settings, test runs or orders from Matt's Mac
   const b = await body(req);
   if (!b || typeof b !== "object") return refuse("Unknown change.");
   if (b.op === "prepare" || b.op === "approve" || b.op === "test-run" || b.op === "look" || b.op === "times" || b.op === "place") return run(req, b);

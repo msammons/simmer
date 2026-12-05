@@ -24,8 +24,6 @@ export type TabStore = {
  * "simmer-test") so it shares the free database without ever touching the real data.
  */
 export const NS = process.env.SIMMER_DATA_PREFIX || "simmer";
-// `npm run dev:live` (lib/auth.ts) opens Dev's data only: with its flag set and any other prefix, stop before any read.
-if (process.env.LOCAL_LIVE === "1" && NS !== "simmer-test") throw new Error(`dev:live opens only simmer-test data, not "${NS}".`);
 export const PREFIX = `${NS}:tab:`;
 const keyOf = (tab: string) => `${PREFIX}${tab}`;
 /** Each tab's version, counted up by every write (outside the tab prefix, so Copy to Google Sheet leaves it out). */

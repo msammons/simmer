@@ -11,9 +11,6 @@ function version() {
   } catch { return base; }
 }
 
-// npm run dev:live (scripts/dev-live.mjs) opens Dev's data only, never the household's.
-if (process.env.LOCAL_LIVE === "1" && process.env.SIMMER_DATA_PREFIX !== "simmer-test") throw new Error("dev:live opens only simmer-test data.");
-
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,

@@ -3,7 +3,6 @@
 // The helper has no timers (26.11.11): without the keys (local dev, tests) nothing is sent, and it looks only when Chrome
 // starts or its panel opens.
 import webpush from "web-push";
-import { localLive } from "./auth";
 import { helperPush, savePush } from "./jobs";
 
 /** The keys, from Vercel's environment (never in code). Null when they aren't all set. */
@@ -20,7 +19,6 @@ export const pushKey = () => vapid()?.publicKey ?? "";
  * it was per server instance anyway, and could drop the wake-up for a job queued right after another.)
  */
 export async function wakeHelper(): Promise<void> {
-  if (localLive()) return; // npm run dev:live: a tap on Matt's Mac never wakes Dev's helper (lib/auth.ts)
   const keys = vapid();
   if (!keys) return;
   const push = await helperPush();
