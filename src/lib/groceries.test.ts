@@ -469,3 +469,28 @@ describe("Put in a group (review, Nov 24)", () => {
     for (const g of ["grp cheese", "grp snacks"]) await renameGroup(g, "");
   });
 });
+
+// Shop's areas for things put in the cart on Safeway's own site (Matt, Dec 4: "Yes, guess them"; they sat under Other).
+describe("areas for cart things not on the list", () => {
+  it("guesses a loose cart line's Safeway area by its product name, in the list's answer, and remembers it", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    const gemini = await import("./gemini");
+    const name = "Zzq Sabra Classic Hummus - 10 Oz";
+    const spy = vi.spyOn(gemini, "generateJson").mockImplementation((async () => ({
+      data: { items: [{ name, store: "safeway", section: "fresh", safeway_area: "Deli", trader_joes_area: "Dairy & cheese", costco_area: "Dairy" }] }, model: "m", sources: [],
+    })) as never);
+    try {
+      await setCartLine({ productId: "184420777", qty: 1, name, price: "$4.49", itemId: "", item: "" });
+      const first = await loadList();
+      expect(first.areas[norm(name)]).toMatchObject({ safeway: "Deli" });
+      expect(String(spy.mock.calls.at(-1)?.[0])).toContain(name);
+      const calls = spy.mock.calls.length;
+      expect((await loadList()).areas[norm(name)]).toMatchObject({ safeway: "Deli" }); // remembered: not asked again
+      expect(spy.mock.calls.length).toBe(calls);
+    } finally {
+      await setCartLine({ productId: "184420777", qty: 0, name, price: "$4.49", itemId: "", item: "" });
+      spy.mockRestore();
+      delete process.env.GEMINI_API_KEY;
+    }
+  });
+});
