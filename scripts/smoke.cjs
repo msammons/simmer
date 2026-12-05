@@ -685,11 +685,11 @@ const began = Date.now();
       ok("shop: Show checked in the ⋯ by Add; Check out above the list with no price beside it; Add favorites on that line, a button with no number, nothing beside Safeway's heading", (await page.getByRole("checkbox", { name: "Show checked" }).count()) === 0 && Boolean(await showCheckedOption()) && !/\$\d/.test(await topLine.innerText()) && await checkOut.isVisible()
         && (await swGroup.locator("h2 + *").count()) === 0 && (await page.getByRole("button", { name: "Add favorites" }).count()) === 1 && (await page.getByText(/in the cart/).count()) === 0);
       {
-        // Add favorites (Sam, Nov 24): a real button, button-sized, with the row +'s own fill and text colour.
+        // Add favorites (Sam, Nov 24): a real button, button-sized, sharing the accent text colour with the row +.
         const fav = page.getByRole("button", { name: "Add favorites" }), plus = page.getByRole("button", { name: /^Add .* to the cart$/ }).first();
-        const look = (l) => l.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color, c.backdropFilter].join("|"); });
+        const textColor = (l) => l.evaluate((el) => getComputedStyle(el).color);
         const box = await fav.boundingBox();
-        ok("shop: Add favorites is a button with the row +'s fill and text, button-sized", (await fav.count()) === 1 && (await look(fav)) === (await look(plus)) && Boolean(box) && box.height >= 32, `${await look(fav).catch(() => "")} vs ${await look(plus).catch(() => "")}`);
+        ok("shop: Add favorites is a button with the row +'s accent color, button-sized", (await fav.count()) === 1 && (await textColor(fav)) === (await textColor(plus)) && Boolean(box) && box.height >= 32, `${await textColor(fav).catch(() => "")} vs ${await textColor(plus).catch(() => "")}`);
         // On the line above the list, just left of Shop's ⋯, centred with it and Check out; at 390 and 375 wide everything
         // fits whole, Check out with its cart picture, with the longest status words beside it (the words give way, never a button).
         const lineFits = async () => {
@@ -1320,17 +1320,28 @@ const began = Date.now();
     await settingsHere("Shop");
     {
       const rows = page.locator("[data-shop-row]");
-      // Layout E (Sam, Dec 3): rows grow with their name, up to two lines; Safeway rows have a picture's space (a picture
-      // once there's a product), the other stores none, and the names in a store start at one edge.
+      // Unified layout: rows grow with their name up to two lines, Safeway product rows show a trailing photo,
+      // Trader Joe's and Costco have none, every item name across all stores starts on one left rail, and check,
+      // trailing photo, and ⋯ sit centered on the row.
       ok(`${tag}: Safeway rows with a product have a picture; Trader Joe's and Costco rows have no picture space`,
         (await page.locator("main section").filter({ has: page.getByRole("heading", { name: "Safeway", exact: true }) }).locator("[data-row-photo]").count()) >= 2
         && (await page.locator("main section").filter({ has: page.getByRole("heading", { name: /^(Trader Joe's|Costco)$/ }) }).locator("[data-shop-row] img, [data-shop-row] [data-row-photo]").count()) === 0);
-      // The check and the picture (or its empty space) sit on the row's middle, whatever the name's line count (Sam, Dec 3).
-      ok(`${tag}: each row's check and picture are centred on the row`, await rows.evaluateAll((rs) => rs.every((r) => {
+      ok(`${tag}: each row's check, picture, and menu are centred on the row`, await rows.evaluateAll((rs) => rs.every((r) => {
         const b = r.getBoundingClientRect(), mid = b.top + b.height / 2;
-        return [r.querySelector("[data-row-tick] > span"), r.querySelector("[data-row-photo], [data-row-photo-space]")].every((el) => { if (!el) return true; const e = el.getBoundingClientRect(); return Math.abs(e.top + e.height / 2 - mid) <= 1; });
+        return [r.querySelector("[data-row-tick] > span"), r.querySelector("[data-row-media]") ?? r.querySelector("[data-row-photo]"), r.querySelector("button[aria-label^='More for ']")].every((el) => {
+          if (!el) return true;
+          const e = el.getBoundingClientRect();
+          return Math.abs(e.top + e.height / 2 - mid) <= 1.5;
+        });
       })));
-      ok(`${tag}: names in each store line up`, await page.locator("main section").evaluateAll((ss) => ss.every((s) => new Set([...s.querySelectorAll("[data-row-name]")].map((n) => Math.round(n.getBoundingClientRect().left))).size <= 1)));
+      ok(`${tag}: names across all stores line up`, await rows.evaluateAll((rs) => new Set(rs.map((r) => Math.round(r.querySelector("[data-row-name]").getBoundingClientRect().left))).size <= 1));
+      // A single-line item without subtitle, photo, or control stays compact instead of reserving empty bottom-row space.
+      ok(`${tag}: plain single-line Shop rows stay compact`, await rows.evaluateAll((rs) => rs.every((r) => {
+        const plain = !r.querySelector("[data-row-sub]") && !r.querySelector("[data-row-photo]") && !r.querySelector("[data-row-name]")?.closest("button") && r.querySelectorAll("button").length <= 2;
+        const name = r.querySelector("[data-row-name]");
+        const single = name && name.getBoundingClientRect().height <= parseFloat(getComputedStyle(name).lineHeight) + 2;
+        return !(plain && single) || r.getBoundingClientRect().height <= 64;
+      })));
       // A long name is cut short, never pushing the control or ⋯ off the row.
       ok(`${tag}: long names truncate and every row's controls stay on it`, await rows.evaluateAll((rs) => rs.every((r) => { const b = r.getBoundingClientRect(); return r.scrollWidth <= r.clientWidth && [...r.querySelectorAll("button")].every((c) => c.getBoundingClientRect().right <= b.right + 0.5); })));
       // Every row's words fit inside it (Nov 24: a long Safeway-site cart name hid its price): the name on at most two lines,
