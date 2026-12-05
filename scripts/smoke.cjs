@@ -1335,6 +1335,10 @@ const began = Date.now();
         });
       })));
       ok(`${tag}: names across all stores line up`, await rows.evaluateAll((rs) => new Set(rs.map((r) => Math.round(r.querySelector("[data-row-name]").getBoundingClientRect().left))).size <= 1));
+      ok(`${tag}: Safeway thumbnails stay aligned across row controls`, await page.evaluate(() => {
+        const xs = [...document.querySelectorAll("[data-row-photo]")].map((p) => { const b = p.getBoundingClientRect(); return b.left + b.width / 2; });
+        return xs.length <= 1 || Math.max(...xs) - Math.min(...xs) <= 1;
+      }));
       // A single-line item without subtitle, photo, or control stays compact instead of reserving empty bottom-row space.
       ok(`${tag}: plain single-line Shop rows stay compact`, await rows.evaluateAll((rs) => rs.every((r) => {
         const plain = !r.querySelector("[data-row-sub]") && !r.querySelector("[data-row-photo]") && !r.querySelector("[data-row-name]")?.closest("button") && r.querySelectorAll("button").length <= 2;
