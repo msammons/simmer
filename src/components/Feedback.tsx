@@ -122,22 +122,14 @@ export function FeedbackHost({ active, theme }: { active: boolean; theme: string
 function FeedbackPopup({ initial, onSend, onCancel }: { initial: string; onSend: (text: string) => void; onCancel: () => void }) {
   const [text, setText] = useState(initial);
   const box = useRef<HTMLTextAreaElement>(null);
-  const cancel = useRef(onCancel);
-  useEffect(() => { cancel.current = onCancel; });
   // Focused as it appears where that's allowed (and after the alert's OK, a tap); on iPhone the release focuses it.
   useLayoutEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
-  useEffect(() => {
-    // Escape closes Feedback only, never the sheet or pop-up under it (they listen further along).
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); cancel.current(); } };
-    window.addEventListener("keydown", esc, true);
-    return () => window.removeEventListener("keydown", esc, true);
-  }, []);
   const ready = text.trim().length > 0;
   return (
     <Dialog title="Feedback" message={HOW} above clear onDismiss={onCancel}>
       <textarea ref={box} data-feedback-box value={text} onChange={(e) => setText(e.target.value)} rows={4} aria-label="Feedback"
         placeholder="What happened, or what would be better?"
-        className="block w-full resize-none rounded-[1rem] bg-sunk px-3.5 py-2.5 text-left text-[17px] leading-snug text-ink outline-none placeholder:text-muted" />
+        className="block w-full resize-none rounded-[1rem] bg-sunk px-3.5 py-2.5 text-left text-[17px] leading-snug text-ink outline-none ring-accent placeholder:text-muted focus:ring-2" />
       {/* Side by side, as the phone's own two-button pop-ups, so it stays short above the keyboard. */}
       <div className="flex gap-2 pt-2">
         <Button variant="secondary" className="min-w-0 flex-1 !px-3" onClick={onCancel}>Cancel</Button>

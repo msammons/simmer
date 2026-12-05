@@ -7,7 +7,6 @@
 // Safeway's page, all in the app (Sam, Dec 1: no link out to Safeway, and no extra notes)
 // (lib/product.ts), loaded when the sheet opens and kept, so the next open is instant.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { api, AuthError, type ProductDetails } from "@/lib/client";
 import { bigPicture, pictureFor } from "@/lib/product";
 import { stepWords } from "@/lib/steps";
@@ -183,8 +182,7 @@ export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => vo
   const big = pic >= 0 && pictures[pic] ? pictureFor(pictures[pic], 1200) : p.image ? bigPicture(p.image) : pictureFor(p.id, 1200);
   const name = d?.name && d.name.length >= p.name.length ? d.name : p.name;
   const facts = [p.price || d?.price, d?.size].filter(Boolean).join(" · ");
-  // On the page itself, not inside the sheet it opened from (Find's), whose panel would hold it in its own box.
-  return createPortal(
+  return (
     <Sheet label="Product details" title={name} onClose={onClose}>
       <div className="space-y-5 pb-2" data-product-details>
         <div className="space-y-2">
@@ -211,7 +209,7 @@ export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => vo
               <p className="t-sub text-muted">
                 {d.unitPrice}
                 {d.unitPrice && d.rating && " · "}
-                {d.rating && <span aria-label={`${d.rating.stars} out of 5 stars from ${d.rating.count} shoppers`}><span className="text-accent">★</span> {d.rating.stars} ({d.rating.count.toLocaleString("en-US")})</span>}
+                {d.rating && <span aria-label={`${d.rating.stars} out of 5 stars from ${d.rating.count} shoppers`}><Icon name="star" className="-mt-0.5 inline size-3.5 text-accent" strokeWidth={2} /> {d.rating.stars} ({d.rating.count.toLocaleString("en-US")})</span>}
               </p>
             )}
             {d?.aisle && <p className="t-body"><span className="text-muted">Aisle: </span>{d.aisle}</p>}
@@ -246,7 +244,6 @@ export function ProductSheet({ p, onClose }: { p: ProductSeen; onClose: () => vo
           </div>
         )}
       </div>
-    </Sheet>,
-    document.body,
+    </Sheet>
   );
 }

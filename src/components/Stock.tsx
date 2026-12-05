@@ -8,7 +8,7 @@ import { norm } from "@/lib/words";
 import { shownAmount } from "@/lib/shop";
 import { Icon } from "./icons";
 import { useSafewayCart } from "./Safeway";
-import { Alert, BrandBar, Button, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Row, Sheet, AddField, sameProps } from "./ui";
+import { Alert, BrandBar, Button, Chip, ConfirmSheet, EmptyState, Group, Held, INPUT_PILL, INPUT_SUNK, MoreMenu, Row, Sheet, AddField, sameProps } from "./ui";
 
 /**
  * Stock (the redesign, Nov 2): what the house keeps, by section, A to Z (an answer never moves a row). Checking the house
@@ -89,7 +89,7 @@ export function StockScreen({ act: given }: { act: StockActions }) {
   const item = (r: StockRow) => <StockItem key={r.key} r={r} act={act} onRemove={setRemoving} onGroup={setGrouping} fresh={Boolean(added) && norm(r.name) === norm(added)} onSeen={seen} />;
   const listMenu = list && (rows.length > 0 || allGroups.length > 0) ? (
     <MoreMenu label="More for the list" title="List" onPick={(v) => { if (v === "all") setShowAll((s) => !s); }}
-      options={[{ value: "all", label: showAll ? "✓ Show all groups" : "Show all groups" }]} />
+      options={[{ value: "all", label: "Show all groups", checked: showAll }]} />
   ) : null;
   const visibleSections = SECTIONS.map(({ id, name }) => {
     const here = rows.filter((r) => r.section === id).sort((a, b) => a.name.localeCompare(b.name));
@@ -125,6 +125,8 @@ export function StockScreen({ act: given }: { act: StockActions }) {
               const flip = () => { if (!showAll) setOpened((o) => new Map(o).set(key, !isOpen)); };
               // Right under another group: one line between them, not two.
               const afterGroup = all[i - 1]?.kind === "group";
+              const first = i === 0;
+              const last = i === all.length - 1;
               // A group (Nov 19, Sam): its header row tinted, the name in the usual colour (coloured words are a dinner's
               // things), an arrow, and the faint coloured line around its cells; tapping it switches between all its items and only
               // cart items (Nov 19: not in its ⋯, which only renames or removes the group).
@@ -134,7 +136,7 @@ export function StockScreen({ act: given }: { act: StockActions }) {
                     <button type="button" aria-expanded={isOpen} aria-label={cap(l.name)} onClick={flip}
                       className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-4 pr-2 text-left">
                       <span className="min-w-0 truncate t-body font-semibold text-ink">{cap(l.name)}</span>
-                      <Icon name="down" className={`size-4 shrink-0 text-muted transition-transform ${isOpen ? "" : "-rotate-90"}`} strokeWidth={2.2} />
+                      <Icon name="down" className={`size-4 shrink-0 text-muted transition-transform ${isOpen ? "" : "-rotate-90"}`} strokeWidth={2} />
                     </button>
                     {/* The group's own ⋯ (Nov 16, Sam: "remove or rename a category"). */}
                     <MoreMenu label={`More for the ${l.name} group`} title={cap(l.name)}
@@ -142,7 +144,7 @@ export function StockScreen({ act: given }: { act: StockActions }) {
                       options={[{ value: "rename", label: "Rename group" }, { value: "remove", label: "Remove group" }]} />
                   </div>
                   {shown.map((r) => item(r))}
-                  <span aria-hidden className={`pointer-events-none absolute inset-0 !border !border-accent/20 ${afterGroup ? "!border-t-0" : ""}`} />
+                  <span aria-hidden className={`pointer-events-none absolute inset-0 !border !border-accent/20 ${afterGroup ? "!border-t-0" : ""} ${first ? "rounded-t-[1.375rem]" : ""} ${last ? "rounded-b-[1.375rem]" : ""}`} />
                 </div>,
               ];
             })}
@@ -150,7 +152,7 @@ export function StockScreen({ act: given }: { act: StockActions }) {
         );
       })}
       {renaming && <RenameGroupSheet name={renaming} onClose={() => setRenaming(null)} onSave={(to) => { const from = renaming; setRenaming(null); if (to !== from) act.keepGroup(from, to); }} />}
-      <ConfirmSheet open={Boolean(ungrouping)} title={ungrouping ? `Remove the ${cap(ungrouping)} group?` : ""} confirm="Remove group"
+      <ConfirmSheet open={Boolean(ungrouping)} title={ungrouping ? `Remove the ${cap(ungrouping)} group?` : ""} confirm="Remove group" danger
         onConfirm={() => { if (ungrouping) act.keepGroup(ungrouping, ""); setUngrouping(null); }} onCancel={() => setUngrouping(null)} />
       {grouping && <GroupSheet staple={grouping} groups={groups} onClose={() => setGrouping(null)} onSave={(group) => { const s = grouping; setGrouping(null); act.keepSet(s.item, { group }); }} />}
       <ConfirmSheet open={Boolean(removing)} title={removing ? `Remove ${cap(removing.item)} from the list?` : ""} message="You can add it again any time." confirm="Remove from the list" danger
@@ -163,15 +165,14 @@ export function StockScreen({ act: given }: { act: StockActions }) {
 
 /** Every group (empty ones too), to tap one, and a box for a new one. */
 function GroupPicker({ groups, value, onChange }: { groups: string[]; value: string; onChange: (g: string) => void }) {
-  const chip = (on: boolean) => `rounded-full px-3.5 py-1.5 t-sub font-semibold transition ${on ? "bg-accent text-on-accent" : "bg-sunk text-ink"}`;
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap gap-2">
-        <button type="button" aria-pressed={!value} onClick={() => onChange("")} className={chip(!value)}>No group</button>
-        {groups.map((g) => <button key={g} type="button" aria-pressed={norm(value) === norm(g)} onClick={() => onChange(g)} className={chip(norm(value) === norm(g))}>{cap(g)}</button>)}
+        <Chip selected={!value} onClick={() => onChange("")}>No group</Chip>
+        {groups.map((g) => <Chip key={g} selected={norm(value) === norm(g)} onClick={() => onChange(g)}>{cap(g)}</Chip>)}
       </div>
       <input value={value} onChange={(e) => onChange(e.target.value.slice(0, 40))} placeholder="Or a new group, like Cheese" aria-label="Group" enterKeyHint="done"
-        className="h-11 w-full rounded-full bg-sunk px-4 text-base outline-none ring-accent focus:ring-2" />
+        className={`${INPUT_SUNK} !h-11 !rounded-full !py-0`} />
     </div>
   );
 }
@@ -189,7 +190,7 @@ export function addNeed(staples: Staple[], text: string, act: Pick<StockActions,
   act.keepAdd(had?.item ?? text, had ? undefined : where, had ? { need: true } : { need: true, kind: more.kind ?? "specialty", ...(more.group && { group: more.group }) });
 }
 
-const pillSelect = "h-9 appearance-none truncate rounded-full bg-sunk pl-3.5 pr-8 text-base font-semibold text-ink outline-none ring-accent focus:ring-2";
+const pillSelect = "h-11 appearance-none truncate rounded-full bg-sunk pl-3.5 pr-8 text-base font-semibold text-ink outline-none ring-accent focus:ring-2";
 
 /**
  * A name and Add, and for something new one small row (Nov 16, Sam: "the option to pick or make a group" and common or
@@ -234,7 +235,7 @@ function AddFields({ staples, groups, shown, label, placeholder, onAdd }: {
             // Done or a tap elsewhere turns it back into the Group pill, showing the new name, to change again (Sam, Nov 17).
             <input value={group} onChange={(e) => setGroup(e.target.value.slice(0, 40))} placeholder="Group name" aria-label="New group" autoFocus enterKeyHint="done"
               onBlur={() => { const g = group.trim(); setGroup(g); if (g) setMade((m) => (m.some((x) => norm(x) === norm(g)) ? m : [...m, g])); setNewGroup(false); }}
-              className="h-9 min-w-0 flex-1 rounded-full bg-sunk px-3.5 text-base outline-none ring-accent focus:ring-2" />
+              className="h-11 min-w-0 flex-1 rounded-full bg-sunk px-3.5 text-base outline-none ring-accent focus:ring-2" />
           ) : (
             <span className="relative min-w-0">
               <select aria-label="Group" value={group} onChange={(e) => (e.target.value === "\u0000new" ? (setNewGroup(true), setGroup("")) : setGroup(e.target.value))} className={`${pillSelect} max-w-full`}>
@@ -264,7 +265,7 @@ function RenameGroupSheet({ name, onClose, onSave }: { name: string; onClose: ()
     <Sheet label="Rename group" title="Rename group" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (to.trim()) onSave(to.trim()); }} className="space-y-4 pb-2 pt-1">
         <input value={to} onChange={(e) => setTo(e.target.value.slice(0, 40))} aria-label="Group name" enterKeyHint="done" autoFocus
-          className="h-[52px] w-full rounded-full bg-card px-5 text-base outline-none ring-accent focus:ring-2" />
+          className={INPUT_PILL} />
         <Button type="submit" disabled={!to.trim()} className="w-full">Save</Button>
       </form>
     </Sheet>
@@ -305,7 +306,7 @@ const StockItem = memo(function StockItem({ r, act, onRemove, onGroup, fresh = f
       // A ✓ for Have and a cart for Need (Sam, Nov 17: icons in place of the words, same one tap).
       <button type="button" aria-pressed={on} aria-label={`${label}: ${r.name}`} onClick={() => act.answer(r, on ? "check" : a)}
         className={`relative flex h-8 w-11 items-center justify-center rounded-full transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] ${on ? "bg-accent text-on-accent" : "text-muted"}`}>
-        <Icon name={a === "have" ? "check" : "cart"} className="size-[18px]" strokeWidth={2.2} />
+        <Icon name={a === "have" ? "check" : "cart"} className="size-[18px]" strokeWidth={2} />
       </button>
     );
   };
@@ -318,7 +319,9 @@ const StockItem = memo(function StockItem({ r, act, onRemove, onGroup, fresh = f
       {/* A planned dinner's thing (Sam, Nov 18): how much all the planned dinners need, on its own line under the name;
           no asterisk. Its name is in the highlight colour (Nov 19: its ⋯ differs from a kept thing's, so it looks different). */}
       <span className="min-w-0 flex-1">
-        <span data-row-name className={`block truncate t-body ${r.meal ? "text-accent" : ""}`}>{cap(r.name)}</span>
+        <span data-row-name className={`block truncate t-body ${r.meal ? "text-accent" : ""}`}>
+          {cap(r.name)}{r.meal && <span className="sr-only"> — for planned dinner</span>}
+        </span>
         {r.meal && shownAmount(r.amount) && <span className="block truncate t-foot text-muted">{shownAmount(r.amount)}</span>}
       </span>
       <span role="group" aria-label={`Have or need ${r.name}`} className="flex shrink-0 rounded-full bg-sunk p-0.5">
@@ -331,8 +334,8 @@ const StockItem = memo(function StockItem({ r, act, onRemove, onGroup, fresh = f
             ...SECTIONS.map((s) => ({ value: s.id, label: `Move to ${s.name}`, off: s.id === r.section })),
             ...(r.staple ? [{ value: "group", label: r.staple.group ? "Change group" : "Put in a group" }] : []),
             ...(r.staple ? [r.staple.kind === "specialty"
-              ? { value: "common", label: "Make common (always shows)" }
-              : { value: "specialty", label: "Make specialty (shows until bought)" }] : []),
+              ? { value: "common", label: "Make common" }
+              : { value: "specialty", label: "Make specialty" }] : []),
             r.staple ? { value: "remove", label: "Remove from the list", danger: true } : { value: "keep", label: "Always keep on the list" },
           ]}
           onPick={(v) => {

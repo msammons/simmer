@@ -97,7 +97,7 @@ export function usePanelActivity(on: boolean) {
 export function PhoneNote({ job, onOpen }: { job: Activity; onOpen: () => void }) {
   return (
     <button onClick={onOpen} aria-live="polite"
-      className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mx-auto flex max-w-[26rem] items-center gap-2.5 rounded-full bg-card px-4 py-2.5 text-left t-sub shadow-[0_6px_24px_rgba(0,0,0,.14)]">
+      className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[15] mx-auto flex min-h-11 max-w-[26rem] items-center gap-2.5 rounded-full bg-card px-4 py-2.5 text-left t-sub shadow-[0_6px_24px_rgba(0,0,0,.14)]">
       <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-accent" />
       <span className="min-w-0 flex-1 truncate"><span className="text-muted">For the device: </span>{describe(job)}</span>
     </button>
