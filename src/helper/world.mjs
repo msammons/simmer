@@ -203,7 +203,17 @@ export function makeWorld() {
   world.start = () => {
     const life = { dead: false };
     world.life = life;
-    const self = { addEventListener: () => {}, registration: { pushManager: { getSubscription: async () => null } } };
+    const self = {
+      addEventListener: () => {},
+      registration: {
+        pushManager: {
+          getSubscription: async () => null,
+          subscribe: async (opts) => (world.pushSubscribe
+            ? world.pushSubscribe(opts)
+            : { endpoint: "https://push.example/1", options: opts, toJSON: () => ({ endpoint: "https://push.example/1" }) }),
+        },
+      },
+    };
     world.helper = helperFn()(chromeFor(life), fetchFor(life), self);
     return world.helper;
   };

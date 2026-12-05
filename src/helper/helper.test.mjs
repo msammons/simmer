@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { origin as panelOrigin } from "../../extension-src/panel.js";
 import { BREAD, makeWorld, OTHER_STREET, OUR_STREET, PAGE, ROBIN, SAFEWAY, SAM, SETTINGS, WINDOW } from "./world.mjs";
 import { resetKv } from "../lib/kv";
 import { finishJob, jobStatus, queueJob, resetJobs, takeJob } from "../lib/jobs";
@@ -383,6 +384,60 @@ describe("the background: jobs in order, reports kept, a job lost when Chrome st
     expect(await jobStatus(kept.id)).toMatchObject({ status: "done", result: { reached: true } });
     expect(world.local.get("pendingReports")).toEqual([]);
     expect(world.shop.presses["960120"]).toBe(1);
+  });
+
+  it("check() awaits in-flight push subscription and persists the 10-minute throttle across worker restarts", async () => {
+    const pushes = [];
+    world.pushSubscribe = async () => {
+      await new Promise((r) => setTimeout(r, 5_000));
+      return { endpoint: "https://push.example/1", toJSON: () => ({ endpoint: "https://push.example/1" }) };
+    };
+    world.simmer = async (op, b) => {
+      if (op === "next") return { job: null, settings: SETTINGS, push: { key: "AAAA", have: false } };
+      if (op === "push") { pushes.push(b); return { ok: true }; }
+      return { ok: true };
+    };
+    const { ms } = await drive(helper.check());
+    expect(ms).toBeGreaterThanOrEqual(5_000);
+    expect(pushes).toHaveLength(1);
+
+    // Worker restarted before 10 minutes: throttle in session storage prevents another subscribe().
+    world.stopHelper();
+    helper = world.start();
+    await drive(helper.check());
+    expect(pushes).toHaveLength(1);
+
+    // Past 10 minutes: allows subscribing again.
+    await wait(600_000);
+    await drive(helper.check());
+    expect(pushes).toHaveLength(2);
+  });
+
+  it("check() re-polls if a wake-up arrives while an in-flight push subscription is still settling", async () => {
+    let nextCalls = 0;
+    world.pushSubscribe = async () => {
+      await new Promise((r) => setTimeout(r, 3_000));
+      return { endpoint: "https://push.example/1", toJSON: () => ({ endpoint: "https://push.example/1" }) };
+    };
+    world.simmer = async (op) => {
+      if (op === "next") { nextCalls++; return { job: null, settings: SETTINGS, push: { key: "AAAA", have: nextCalls > 1 } }; }
+      return { ok: true };
+    };
+    const p = helper.check();
+    await wait(1_000);
+    void helper.check(); // wake-up arrives while subscribe() is mid-flight
+    await drive(p);
+    expect(nextCalls).toBe(2);
+  });
+
+  it("panel origin() accepts Vercel app hosts and rejects bare or non-Vercel hosts", () => {
+    expect(panelOrigin("simmer-test.vercel.app/")).toBe("https://simmer-test.vercel.app");
+    expect(panelOrigin("https://simmer-git-dev-x.vercel.app")).toBe("https://simmer-git-dev-x.vercel.app");
+    expect(panelOrigin(".vercel.app")).toBe("");
+    expect(panelOrigin("vercel.app")).toBe("");
+    expect(panelOrigin("https://evil.com/simmer.vercel.app")).toBe("");
+    expect(panelOrigin("simmer.vercel.app.evil.com")).toBe("");
+    expect(panelOrigin("")).toBe("");
   });
 });
 

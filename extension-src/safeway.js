@@ -55,7 +55,7 @@ function step(key) {
 /**
  * A Safeway tab to work in: one in the panel's window when it's open there, else any, else a new one. It's never brought
  * to the front, and a new one opens behind (Sam brings it forward when he wants to, Oct 31). A new one opens blank (Dec
- * 2, Matt: "I also see pages loading multiple times"): every job opens the page it needs at once, so Safeway's home page
+ * 2, Sam: "I also see pages loading multiple times"): every job opens the page it needs at once, so Safeway's home page
  * loading first was one page more on every cold start.
  */
 async function safewayTab(windowId) {
@@ -135,7 +135,7 @@ async function open(tabId, url, page, settings, tries = settings.resultsTries ??
   // Pickup, and the helper said signed out while Sam was signed in): Safeway's own session note says which (`noPickup`).
   // Signed in with Pickup not chosen, the helper switches Safeway to Pickup at the household's store once (Sam, Nov 23:
   // "i want this process to be automated"), then opens the page again; still sent away, it's said as before.
-  // Dec 2 (Matt: "do i still have to manually select pickup? I also see pages loading multiple times"): sent away with
+  // Dec 2 (Sam: "do i still have to manually select pickup? I also see pages loading multiple times"): sent away with
   // Safeway's note saying a signed-in customer with Pickup not chosen, the switch is made at once, without opening the
   // page a second time first (the second try only ever landed in the same place); and while the job may still sign in
   // through Google (`page.deferPickup`), a page sent away without that note isn't switched yet: signed out, a switch
@@ -352,7 +352,7 @@ async function readOrders(tabId, page, settings) {
 
 // not-checkout:start (a product's details for Simmer's details sheet: never used by checkout)
 /**
- * A product's details (Dec 1, Matt: "let's not open full details until the user taps a button"; Safeway's bot check
+ * A product's details (Dec 1, Sam: "let's not open full details until the user taps a button"; Safeway's bot check
  * turns Simmer's server away, so the helper reads them). Safeway's product page is fetched from inside the Safeway tab,
  * as that tab's own page would (same site, its cookies), without moving the tab or pressing anything; only the page's
  * product data and its summary for search engines go back, and Simmer reads them (src/lib/product.ts).
@@ -455,7 +455,7 @@ async function runOne(job, windowId) {
     // Signed in now, or Safeway's sign-in page sending the tab home, which is Safeway saying it's signed in (Nov 23–25):
     // the job once more, and a page sent away then is Pickup to switch, at once. A switch put off runs then; the record
     // still says what Google's step found.
-    // Whatever made the job judge signed out (Dec 2, Matt's cold start on Dev: the cart page showed Sign In for the whole
+    // Whatever made the job judge signed out (Dec 2, Sam's cold start on Dev: the cart page showed Sign In for the whole
     // hold, then Safeway's sign-in page signed him in by itself and sent the tab home; 26.12.2 ran the job again only
     // after a switch it had put off, so the job said signed out and the next cart read, two seconds later, signed in).
     const home = async () => { await loaded(tabId); const t = await chrome.tabs.get(tabId).catch(() => null); try { return t?.status === "complete" && t.url.startsWith(`${SAFEWAY}/`) && AWAY.slice(0, 2).includes(new URL(t.url).pathname); } catch { return false; } };
@@ -474,12 +474,12 @@ async function runOne(job, windowId) {
  * and on to Google (no window opens: Safeway sets the address). On Google, the one listed account whose address is
  * `email` (google.js); Google then sends the tab back to Safeway. Nothing is typed or kept. Google asking for anything
  * more, or no single account matching: { ok: false, why }, and the tab goes back to Safeway's sign-in page as before.
- * The tab sitting on Safeway's sign-in service (`G.service`) at the end of a wait (Dec 2, Matt's cold starts on Dev: after
+ * The tab sitting on Safeway's sign-in service (`G.service`) at the end of a wait (Dec 2, Sam's cold starts on Dev: after
  * the account press, in the background, past 30 s, read then as "Google asked for more"): that page is waited on
  * `G.serviceWait` more, and still there, { ok: false, why: "sign-in service didn't finish", service } with what it
  * shows (google.js servicePage, read only).
- * In front for Google (`G.forward`; Dec 3, Matt: "maybe thats a limitation of the albertsons page? ... if so foreground
- * the tab"): on Matt's background cold starts the tab never got back from Google and the sign-in service, and the job
+ * In front for Google (`G.forward`; Dec 3, Sam: "maybe thats a limitation of the albertsons page? ... if so foreground
+ * the tab"): on Sam's background cold starts the tab never got back from Google and the sign-in service, and the job
  * right after went through in 6.5 s. So once the tab is on Google, before the account press, it's made the tab in front
  * of its window (its window too, only when the page still says it's hidden), and after the hop back, whatever came of
  * it, the tab that was in front is put back if the Safeway tab is still the one in front. Nowhere else.
@@ -755,7 +755,7 @@ async function checkoutReady(tabId, page, windowId, list = null, bagsOwn = null)
   // The checkout page's own words say delivery too, below. Getting ready and test runs switch Safeway to Pickup at the
   // household's store first, once (Sam, Nov 23: "i want this process to be automated"), and start again from the cart;
   // placing never switches (its page carries no store), so placing stops here as before.
-  // Dec 2 (Matt: "do i still have to manually select pickup?"): the cart page that stays put with no Checkout while the
+  // Dec 2 (Sam: "do i still have to manually select pickup?"): the cart page that stays put with no Checkout while the
   // note says a signed-in customer with Pickup not chosen (Dec 1, a new Dev account) is switched too. Sent home without
   // that note isn't (review, Dec 2: signed out, that would be a guest's switch); a cart read before it signs in first.
   let sentHome = AWAY.includes(new URL(here.url).pathname) && new URL(here.url).pathname !== new URL(start).pathname;

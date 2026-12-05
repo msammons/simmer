@@ -714,7 +714,7 @@ export async function safewayPage(action, arg, P) {
       }
       return settle((x) => !x || (x.inCart ? x.qty || 1 : 0) !== before);
     };
-    // Out of stock in the cart (Matt, Dec 2: "remove only"): such a row has no − / +, only Safeway's own Remove ("Remove
+    // Out of stock in the cart (Sam, Dec 2: "remove only"): such a row has no − / +, only Safeway's own Remove ("Remove
     // unavailable item <name> from cart", read on the Dev cart page Dec 2). Taking it out presses that, once, and only
     // when it's the row's one such button, says this product's name, and sits inside the cart's own list; anything else
     // presses nothing. Taking the cart's last thing out can ask "Are you sure?", answered yes as for −.
