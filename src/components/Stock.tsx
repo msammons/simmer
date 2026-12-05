@@ -88,6 +88,10 @@ export function StockScreen({ act: given }: { act: StockActions }) {
   const shownNames = useMemo(() => new Set(rows.map((r) => norm(r.name))), [rows]);
   const seen = useCallback(() => setAdded(""), []);
   const item = (r: StockRow) => <StockItem key={r.key} r={r} act={act} onRemove={setRemoving} onGroup={setGrouping} fresh={Boolean(added) && norm(r.name) === norm(added)} onSeen={seen} />;
+  const listMenu = list && (rows.length > 0 || allGroups.length > 0) ? (
+    <MoreMenu label="More for the list" title="List" onPick={(v) => { if (v === "all") setShowAll((s) => !s); }}
+      options={[{ value: "all", label: "Show all groups", checked: showAll }]} />
+  ) : null;
   const visibleSections = SECTIONS.map(({ id, name }) => {
     const here = rows.filter((r) => r.section === id).sort((a, b) => a.name.localeCompare(b.name));
     // Show all groups (Nov 24): a group with nothing in it shows too, its header alone.
@@ -98,11 +102,14 @@ export function StockScreen({ act: given }: { act: StockActions }) {
     <div className="space-y-5">
       <BrandBar />
       <h1 className="sr-only">List</h1>
+      {listMenu && visibleSections.length === 0 && (
+        <div className="-mb-3 flex justify-end pr-2">{listMenu}</div>
+      )}
       {!list && <Held />}
       {list && !rows.length && !(showAll && allGroups.length) && <EmptyState icon="list" title="Nothing on the list yet">Add the things you always keep.</EmptyState>}
-      {visibleSections.map(({ id, name, here, empty }) => {
+      {visibleSections.map(({ id, name, here, empty }, idx) => {
         return (
-          <Group key={id} header={name}>
+          <Group key={id} header={name} aside={idx === 0 && listMenu ? <span className="-mr-2 -my-1.5">{listMenu}</span> : undefined}>
             {linesOf(here, empty).flatMap((l, i, all) => {
               if (l.kind === "row") return [item(l.row)];
               const key = `${id}|${norm(l.name)}`;
@@ -144,22 +151,7 @@ export function StockScreen({ act: given }: { act: StockActions }) {
       })}
       {list && (
         <FloatingBar>
-          {(rows.length > 0 || allGroups.length > 0) && (
-            <button
-              type="button"
-              aria-pressed={showAll}
-              onClick={() => setShowAll((s) => !s)}
-              className={`pointer-events-auto flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 t-sub font-semibold transition active:scale-95 ${
-                showAll ? "glass-tint text-on-accent" : "glass text-ink"
-              }`}
-            >
-              {showAll && <Icon name="check" className="size-4" strokeWidth={2.5} />}
-              All groups
-            </button>
-          )}
-          <div className="ml-auto">
-            <FloatingAdd label="Add item to the list" onClick={() => setAdding(true)} />
-          </div>
+          <FloatingAdd label="Add item to the list" onClick={() => setAdding(true)} />
         </FloatingBar>
       )}
       {adding && (

@@ -434,23 +434,34 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const cartForBar = where !== "all" && where !== "safeway" ? null : cartButton;
   const barStatus = statusWords(cartForBar);
   const whereLabel = WHERE.find((w) => w.value === where)?.label ?? "All";
-  const coBase = "pointer-events-auto relative flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 t-sub font-semibold transition";
-  const coIcon = <Icon name="cart" className="size-[18px]" strokeWidth={2} />;
+  const filterButton = list && (
+    <button
+      type="button"
+      data-store-filter
+      aria-haspopup="dialog"
+      aria-label={`Filter: ${whereLabel}${!showGot ? ", checked hidden" : ""}`}
+      onClick={() => setFiltering(true)}
+      className={`${pill} glass !pl-3 !pr-2.5 gap-1 ${where !== "all" ? "text-accent" : "text-ink"}`}
+    >
+      <span className="truncate">{whereLabel}</span>
+      {!showGot && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
+      <Icon name="down" className="size-3.5 shrink-0 opacity-75" strokeWidth={2} />
+    </button>
+  );
+  const coBase = "pointer-events-auto relative flex size-11 shrink-0 items-center justify-center rounded-full transition";
+  const coIcon = <Icon name="cart" className="size-5" strokeWidth={2} />;
   const offBar = cartForBar && cartForBar.state !== "ready" && cartForBar.state !== "empty" ? cartForBar : null;
+  const statusClass = "pointer-events-auto max-w-full truncate rounded-full bg-ink/90 px-3.5 py-2 t-foot font-medium text-bg shadow-[0_6px_20px_rgba(0,0,0,0.22)] backdrop-blur-md empty:hidden";
   const statusPill = cartForBar && (
-    <div className="flex justify-center">
-      {offBar && !offBar.busy ? (
-        <button type="button" onClick={offBar.onLook} data-cart-status aria-hidden="true"
-          className="glass pointer-events-auto max-w-full truncate rounded-full px-3.5 py-1.5 t-foot font-medium text-muted empty:hidden active:scale-95">
-          {barStatus}
-        </button>
-      ) : (
-        <span data-cart-status aria-hidden="true"
-          className="glass pointer-events-auto max-w-full truncate rounded-full px-3.5 py-1.5 t-foot font-medium text-muted empty:hidden">
-          {barStatus}
-        </span>
-      )}
-    </div>
+    offBar && !offBar.busy ? (
+      <button type="button" onClick={offBar.onLook} data-cart-status aria-hidden="true" className={`${statusClass} active:scale-95`}>
+        {barStatus}
+      </button>
+    ) : (
+      <span data-cart-status aria-hidden="true" className={statusClass}>
+        {barStatus}
+      </span>
+    )
   );
 
   return (
@@ -458,10 +469,13 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       <BrandBar />
       <h1 className="sr-only">Shop</h1>
 
+      {list && shown.length === 0 && (
+        <div className="-mb-2 flex justify-end px-4">{filterButton}</div>
+      )}
       {!list ? <Held /> : !here.length && !shown.length ? <EmptyState icon="cart" title={where === "all" ? "Nothing to buy" : `Nothing to buy at ${STORE_NAMES[where]}`} /> : (
         <>
           {!shown.length && <EmptyState icon="cart" title="Everything's got" action={<Button variant="secondary" onClick={() => setShowGot(true)}>Show checked</Button>} />}
-          {shown.map((s) => {
+          {shown.map((s, idx) => {
             // Under the store's areas (Robin, Dec 3, like AnyList), in the store's order; an area with nothing is hidden.
             const rows = visible.filter((i) => i.store === s).map((it) => { const area = areaOf(s, it.section, areas[norm(it.item)]); return { area, node: itemRow(it, area) }; });
             // Put in the cart on Safeway's own site: in the cart, but not for anything on the list; in its guessed area (Dec 4),
@@ -476,10 +490,13 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               // section"); the store's name above its areas, a step larger, so the two never read as the same level.
               <section key={s} data-shop-store={s} className="space-y-3">
                 <div className="flex items-center justify-between gap-2 px-4">
-                  <h2 className="t-headline text-ink">{STORE_NAMES[s]}</h2>
-                  {s === "safeway" && live && usual.length > 1 && (
-                    <button type="button" onClick={() => void sw.fill(usual.map(want))} className={`${pill} glass !px-3 text-accent`}>Add favorites</button>
-                  )}
+                  <h2 className="min-w-0 truncate t-headline text-ink">{STORE_NAMES[s]}</h2>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {s === "safeway" && live && usual.length > 1 && (
+                      <button type="button" onClick={() => void sw.fill(usual.map(want))} className={`${pill} glass !px-3 text-accent`}>Add favorites</button>
+                    )}
+                    {idx === 0 && filterButton}
+                  </div>
                 </div>
                 {byArea(s, rows, (r) => r.area).map((g) => (
                   <div key={g.area} data-shop-area={g.area} className="space-y-1.5">
@@ -504,34 +521,21 @@ export function ShopScreen({ act }: { act: ShopActions }) {
         </>
       )}
       {list && (
-        <FloatingBar above={statusPill}>
-          <button
-            type="button"
-            data-store-filter
-            aria-haspopup="dialog"
-            aria-label={`Filter: ${whereLabel}${!showGot ? ", checked hidden" : ""}`}
-            onClick={() => setFiltering(true)}
-            className={`glass pointer-events-auto flex h-11 shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-3 t-sub font-semibold transition active:scale-95 ${
-              where !== "all" ? "text-accent" : "text-ink"
-            }`}
-          >
-            <span className="truncate">{whereLabel}</span>
-            {!showGot && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
-            <Icon name="down" className="size-4 shrink-0 opacity-75" strokeWidth={2} />
-          </button>
-          <div className="flex min-w-0 flex-1 justify-center">
-            {cartForBar && (
-              cartForBar.state === "ready" ? (
-                <button type="button" onClick={cartForBar.onCheckOut} disabled={cartForBar.busy} aria-label={cartForBar.busy && cartForBar.words ? `Check out. ${cartForBar.words}` : undefined}
-                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass-tint text-on-accent active:scale-95"}`}>{coIcon}Check out</button>
+        <FloatingBar>
+          {cartForBar && (
+            <>
+              <div className="flex min-w-0 flex-1 justify-end">{statusPill}</div>
+              {cartForBar.state === "ready" ? (
+                <button type="button" onClick={cartForBar.onCheckOut} disabled={cartForBar.busy} aria-label={cartForBar.busy && cartForBar.words ? `Check out. ${cartForBar.words}` : "Check out"}
+                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass-tint text-on-accent active:scale-95"}`}>{coIcon}</button>
               ) : cartForBar.state === "empty" ? (
-                <button type="button" disabled className={`${coBase} glass text-muted`}>{coIcon}Check out</button>
+                <button type="button" disabled aria-label="Check out" className={`${coBase} glass text-muted`}>{coIcon}</button>
               ) : (
                 <button type="button" onClick={cartForBar.onLook} disabled={cartForBar.busy} aria-label={`Check out. ${cartForBar.busy ? "Looking at Safeway" : cartForBar.still ? `${OFF_WORDS[cartForBar.state][2]}. Check again` : OFF_WORDS[cartForBar.state][1]}`}
-                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass text-ink active:scale-95"}`}>{coIcon}Check out</button>
-              )
-            )}
-          </div>
+                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass text-ink active:scale-95"}`}>{coIcon}</button>
+              )}
+            </>
+          )}
           <FloatingAdd label="Add item" onClick={() => setAdding(true)} />
         </FloatingBar>
       )}
