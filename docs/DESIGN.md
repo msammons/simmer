@@ -123,7 +123,7 @@ Changed:
 - Adding from a page (Meals' Add meal, Recipes' Add recipe) is a **grey + and grey words** at a row's height (Sam, Nov 17: orange was still too bold); the big
   filled button is only **Add to the plan**. Settings values are grey with a chevron; Settings is a **gear**.
 - Words: Shop says "Nothing to buy"; a recipe's tags are "Tags".
-- Settings has no copy to the Google Sheet; Shop has no helper update note. The **Alpha** badge stays.
+- Settings has no copy to the Google Sheet; Shop has no helper update note. The **Beta** badge stays (Alpha until Dec 4).
 
 ## Budgets (measured, Nov 17)
 
