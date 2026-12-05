@@ -11,7 +11,7 @@ import { newId, yes } from "./parse";
 import { known, norm, parseEntry, plainFractions, UNIT_NAMES } from "./words";
 import { afterChange, groupsOf, putInGroup, renamed, union, type Group } from "./groups";
 import { heldIds, removalOf } from "./stock-rows";
-import { retieCart } from "./safeway";
+import { CART_TAB, looseCartNames, retieCart } from "./safeway";
 import { allAreas, AREAS, asArea, OTHER, type Areas } from "./areas";
 
 export const STORES = ["safeway", "trader-joes", "costco"] as const;
@@ -110,7 +110,7 @@ const INGREDIENTS = table<Filing & { name: string }>({
 const BOUGHT = strings("Bought", ["item", "quantity", "store", "date_bought", "for"]);
 
 /** Every tab loadList reads, for its "nothing changed" answers (ops/fresh.ts; a test keeps this in step). */
-export const LIST_READS = [LIST.tab, STAPLES.tab, GROUPS.tab, INGREDIENTS.tab];
+export const LIST_READS = [LIST.tab, STAPLES.tab, GROUPS.tab, INGREDIENTS.tab, CART_TAB];
 /** The tab savedSections reads. */
 export const SECTION_READS = [INGREDIENTS.tab];
 
@@ -133,6 +133,12 @@ export async function loadList(opts: { guess?: boolean } = {}): Promise<{ items:
     const k = norm(x.item), a = saved.get(k);
     if (a && Object.keys(a).length) areas[k] = a;
     if (!x.check && !allAreas(a) && !AREAS_ASKED.has(k)) missing.set(k, { name: x.item, store: x.store, section: x.section, areasOnly: true });
+  }
+  // Safeway cart lines that aren't for anything on the list (Dec 4): by product name, their Safeway area guessed the same way.
+  for (const name of await looseCartNames(items)) {
+    const k = norm(name), a = saved.get(k);
+    if (a && Object.keys(a).length) areas[k] = a;
+    if (!allAreas(a) && !AREAS_ASKED.has(k) && !missing.has(k)) missing.set(k, { name, store: "safeway", areasOnly: true });
   }
   if (opts.guess !== false) {
     // Added in this change and not known yet: asked whole (store, section and areas), in place of its areas alone.

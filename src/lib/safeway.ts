@@ -142,6 +142,18 @@ export async function retieCart(items: Item[], cart = "safeway"): Promise<void> 
   await change(CART, (now) => now.map((l) => { const r = [...to].find(([x]) => x.productId === l.productId && x.cart === l.cart)?.[1]; return r ? { ...l, itemId: r.id, item: r.item } : l; }));
 }
 
+/** The cart's tab, read by the list too (its loose lines' areas, Dec 4). */
+export const CART_TAB = CART.tab;
+
+/**
+ * Names of the cart's lines that aren't for anything on the list (put in on Safeway's own site), so Shop can show them
+ * in their store area too (Matt, Dec 4: "Yes, guess them"; they sat under Other).
+ */
+export async function looseCartNames(items: Item[], cart = "safeway"): Promise<string[]> {
+  const ids = new Set(items.map((i) => i.id));
+  return (await load(CART)).filter((l) => l.cart === cart && !(l.itemId && ids.has(l.itemId))).map((l) => l.name);
+}
+
 /** Checked out (Done shopping for Safeway): the cart starts empty again. */
 export async function clearCart(cart = "safeway"): Promise<void> {
   await change(CART, (all) => (all.some((l) => l.cart === cart) ? all.filter((l) => l.cart !== cart) : all));

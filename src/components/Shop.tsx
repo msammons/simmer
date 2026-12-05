@@ -10,7 +10,7 @@ import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type Safeway
 import { Alert, BrandBar, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Row, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
-import { AREAS, areaOf, byArea, OTHER, splitSize } from "@/lib/areas";
+import { AREAS, areaOf, byArea, splitSize } from "@/lib/areas";
 import { bigPicture, pictureFor } from "@/lib/product";
 import { norm } from "@/lib/words";
 // Check out isn't loaded on demand (Nov 19): a tap before it arrived opened the sheet late, and it saved only ~3 KB.
@@ -415,8 +415,9 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           {shown.map((s) => {
             // Under the store's areas (Marcela, Dec 3, like AnyList), in the store's order; an area with nothing is hidden.
             const rows = visible.filter((i) => i.store === s).map((it) => { const area = areaOf(s, it.section, areas[norm(it.item)]); return { area, node: itemRow(it, area) }; });
-            // Put in the cart on Safeway's own site: in the cart, but not for anything on the list; under Other, at the end.
-            if (s === "safeway") rows.push(...loose.map((l) => { const { name, size } = splitSize(l.name); const open = () => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price }); return { area: OTHER, node: (
+            // Put in the cart on Safeway's own site: in the cart, but not for anything on the list; in its guessed area (Dec 4),
+            // else Other.
+            if (s === "safeway") rows.push(...loose.map((l) => { const { name, size } = splitSize(l.name); const open = () => setDetails({ id: l.productId, name: l.name, image: l.image, price: l.price }); return { area: areaOf(s, "fresh", areas[norm(l.name)]), node: (
               <ShopRow key={l.productId} title={name} sub={[l.unavailable, size, !l.unavailable && l.price].filter(Boolean).join(" · ") || undefined} photo={rowPicture({ id: l.productId, image: l.image })} onOpen={open}
                 more={<More name={name} options={[{ value: "details", label: "Product details" }]} onPick={open} />}
                 control={live && (l.unavailable ? <RemoveButton name={name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact qty={l.qty} name={name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
