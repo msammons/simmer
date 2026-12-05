@@ -2,7 +2,7 @@
 
 # Simmer
 
-A cozy family meal planner for Robin, built on the same foundation as Head Out. Read `docs/ARCHITECTURE.md` before
+A cozy family meal planner for Robin, built on the same foundation as Head Out. Read `docs/WORKING.md` (how changes land, Dev and Prod, decisions to keep) and `docs/ARCHITECTURE.md` before
 changing anything: it covers the shape of the app, the interface building blocks, the lessons from Head Out, and the
 standing preferences (no technical words on screen, no background jobs or timers, no maintenance screens, secrets only in Vercel
 and on Sam's Mac, no model names in commits or PRs).
