@@ -256,7 +256,7 @@ await findBtn.click();
 const add = sim.getByRole("dialog").getByRole("button", { name: "Add", exact: true });
 const found = await add.first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
 expect(found && await sim.locator("img[src^='https://www.safeway.com/img/']").count() >= 2, "Find: a search comes back with products and Safeway's pictures");
-const pid = (await sim.locator(".line-clamp-2").first().innerText()).includes("1/2") ? "960001" : "960002";
+const pid = (await sim.getByRole("dialog").locator(".line-clamp-2").first().innerText()).includes("1/2") ? "960001" : "960002";
 await add.first().click();
 expect(await until(async () => (await safewayQty(pid)) === 1 && (await cartQty(pid)) === 1) && (await api("/api/safeway/cart")).cart.find((l) => l.productId === pid)?.itemId === milkId,
   "Add puts one in the Safeway cart and in Simmer's cart, for the right list item");
