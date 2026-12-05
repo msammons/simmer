@@ -1,5 +1,4 @@
 import { addStatus, answerOf, approveOptions, askToAdd, checkOptions, passkeyCount, registrationOptions, verifyApprove, verifyCheck, verifyRegistration } from "@/lib/passkeys";
-import { LOCAL_LIVE_OFF, localLive } from "@/lib/auth";
 import { api, body, noStore, refuse } from "@/lib/ops/route";
 
 const token = (t: unknown) => (typeof t === "string" && /^[A-Za-z0-9_-]{43}$/.test(t) ? t : undefined);
@@ -14,7 +13,6 @@ const token = (t: unknown) => (typeof t === "string" && /^[A-Za-z0-9_-]{43}$/.te
  * sends its token with register-options. Requests run out after 5 minutes.
  */
 export const POST = api(async (req) => {
-  if (localLive()) return refuse(LOCAL_LIVE_OFF); // npm run dev:live: Dev's Face ID stays as it is
   const b = await body(req);
   switch (b?.op) {
     case "register-options":

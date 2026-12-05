@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "dev:live": "node scripts/dev-live.mjs",
     "prebuild": "node scripts/zip-helper.mjs",
     "build": "next build",
     "start": "next start",

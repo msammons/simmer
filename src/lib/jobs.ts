@@ -9,8 +9,6 @@
 // read, in one step (kv.ts swap), and two sorted sets index them: every job by when it was queued (the panel's log),
 // and the ones still open (the queue).
 import { NS } from "./store";
-import { LOCAL_LIVE_OFF, localLive } from "./auth";
-import { AppError } from "./errors";
 import manifest from "../../extension-src/manifest.json";
 import { clearCart, forgetPicks, loadCart, matchCart, savePick, setCartLine, setCartLines } from "./safeway";
 import { goneFromSafeway } from "./shop";
@@ -263,8 +261,6 @@ export async function helperStatus(): Promise<{ seen: string; version: string; o
  * taps on + become one trip to Safeway.
  */
 export async function queueJob(kind: JobKind, args: Record<string, unknown>): Promise<Job> {
-  // npm run dev:live (lib/auth.ts): nothing queued for Dev's helper, which would change Dev's Safeway cart when it next looks.
-  if (localLive()) throw new AppError(LOCAL_LIVE_OFF);
   if (kind === "setQty" || kind === "cart") {
     const open = await openJobs();
     const q = await queueNow(open.map((o) => o.job));
