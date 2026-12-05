@@ -21,7 +21,7 @@ of her is a cost.
 | --- | --- | --- |
 | Plan dinners | Meals | A day's dinner in two taps (Add meal, then the recipe). Simmer never picks meals. |
 | Check the house | List | One tap per thing (Have or Need); what a planned dinner needs has its name in the accent colour, with how much; nothing she didn't ask for appears. |
-| Shop in store | Shop | Tick as she goes; one page by store (unpinned store filter upper-right); ticked things stay struck through or tuck away (Show checked). |
+| Shop in store | Shop | Tick as she goes; one page by store (unpinned store filter flush upper-right); ticked things stay struck through or tuck away (Show checked). |
 | Shop Safeway from the phone | Shop, Check out | Favorites in one tap (Add favorites), Find for the rest, the order placed in a few taps, every protection kept (docs/CHECKOUT.md). |
 | Keep recipes | Recipes | Add from a link, photo, file or typing; fix where an ingredient goes in one tap. |
 | Order from the phone | Settings → Ordering, Check out | Face ID on each phone that orders (a new phone is approved from one that has it), a limit per order, the store and card from Safeway. |
@@ -33,7 +33,7 @@ of her is a cost.
 - **Row actions live behind ⋯** (the phone's own picker), on the right of the row: move, group, remove, make common or
   specialty. The row itself shows only its name and its one main control (Have | Need, a tick, Find/Add, a stepper).
 - **Only `Show all groups` uses a page-level `⋯`** (unpinned upper-right above the list); Shop's **Show checked** lives inside the unpinned upper-right store filter sheet (`All ⌄`). A group's own `⋯` has no show options (Sam, Nov 19): it only has Rename group and Remove group; opening and closing a group is a tap on its name.
-- **Primary add & cart actions float bottom-right above the tab bar.** Every tab shares the slim pinned top bar (`Simmer`, `New plan`, `Settings`); Recipes, List, and Shop keep a bottom-right floating `+` button (`FloatingAdd`) above `TabBar`, and Shop places a `44×44` circular orange shopping cart button (`Check out`, with a high-contrast status tooltip pill to its left when active) right beside `+`.
+- **Primary add & cart actions float above the tab bar.** Every tab shares the slim pinned top bar (`Simmer`, `New plan`, `Settings`); Recipes, List, and Shop keep a bottom-right floating pill (`FloatingAdd` with two-line text left of `+`) above `TabBar`, and Shop places an orange two-line `Check out` pill (`Check`/`out` to the right of its cart icon) bottom-left, with subtle borderless status text beside it when active.
 - **No explaining text.** No legends, hints or "here's how this works" lines; the control's own words carry it. Words that state the obvious come off ("keeps its things", "(new)").
 - **No chevrons where a tap acts at once** (choices, recipe rows, import choices). A chevron only for a real drill-in
   that a person would otherwise not expect.
@@ -104,7 +104,7 @@ Changed:
   adds sat in its first dinner's ⋯ until Nov 18, when every day ended with its own Add meal row again, now one row, not
   one per kind.
 - List: **Have and Need as a ✓ and a cart**, same one tap; she needs all three states (have, need, not checked yet).
-- Shop: **Add favorites** (a button, no count; Sam, Nov 24) and the store/view filter pill (`All ⌄`, holding store choices and **Show checked**) sit unpinned upper-right on the first store heading row; Safeway rows show **Safeway's product and how many** under the name (Sam, Nov 17: keep the product); **Mark the Safeway cart bought** sits quietly at the bottom of the Safeway section; **Check out** is a compact `44×44` circular orange cart button next to the floating `+` (with a high-contrast status tooltip pill to its left when active), and the floating `+` opens an **Add to shop** sheet.
+- Shop: **Add favorites** (a button, no count; Sam, Nov 24) and the store/view filter pill (`All ⌄`, holding store choices and **Show checked**) sit unpinned upper-right on the first store heading row flush with the card edges; Safeway rows show **Safeway's product and how many** under the name (Sam, Nov 17: keep the product); **Mark the Safeway cart bought** sits quietly at the bottom of the Safeway section; **Check out** floats bottom-left with its cart icon left of two-line `Check`/`out` text (subtle borderless status text beside it when active), and the floating `Add`/`item` pill sits bottom-right opening **Add to shop**.
 - List groups were toned down on Nov 17 (a 1px faint outline, a lighter tint, the name in medium weight, a grey ⋯; Sam:
   "pretty close… just too bold"); on Nov 19 the outline and header tint stayed and the group's name went back to the usual colour.
 - **Add words:** "Add" and one word for what's added: Add meal, Add recipe, Add item (Sam, Nov 17).

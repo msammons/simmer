@@ -448,13 +448,21 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       <Icon name="down" className="size-3.5 shrink-0 opacity-75" strokeWidth={2} />
     </button>
   );
-  const coBase = "pointer-events-auto relative flex size-11 shrink-0 items-center justify-center rounded-full transition";
-  const coIcon = <Icon name="cart" className="size-5" strokeWidth={2} />;
+  const coBase = "pointer-events-auto relative flex h-11 shrink-0 items-center gap-1.5 rounded-full pl-3 pr-3.5 transition";
+  const coContent = (
+    <>
+      <Icon name="cart" className="size-5 shrink-0" strokeWidth={2} />
+      <span aria-hidden className="flex flex-col text-left text-[11px] font-semibold leading-[1.08] tracking-[-0.01em]">
+        <span>Check</span>
+        <span>out</span>
+      </span>
+    </>
+  );
   const offBar = cartForBar && cartForBar.state !== "ready" && cartForBar.state !== "empty" ? cartForBar : null;
-  const statusClass = "pointer-events-auto max-w-full truncate rounded-full bg-ink/90 px-3.5 py-2 t-foot font-medium text-bg shadow-[0_6px_20px_rgba(0,0,0,0.22)] backdrop-blur-md empty:hidden";
-  const statusPill = cartForBar && (
+  const statusClass = "pointer-events-auto max-w-full truncate t-foot font-medium text-muted empty:hidden";
+  const statusText = cartForBar && (
     offBar && !offBar.busy ? (
-      <button type="button" onClick={offBar.onLook} data-cart-status aria-hidden="true" className={`${statusClass} active:scale-95`}>
+      <button type="button" onClick={offBar.onLook} data-cart-status aria-hidden="true" className={`${statusClass} text-left active:opacity-60`}>
         {barStatus}
       </button>
     ) : (
@@ -470,7 +478,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       <h1 className="sr-only">Shop</h1>
 
       {list && shown.length === 0 && (
-        <div className="-mb-2 flex justify-end px-4">{filterButton}</div>
+        <div className="-mb-2 flex justify-end">{filterButton}</div>
       )}
       {!list ? <Held /> : !here.length && !shown.length ? <EmptyState icon="cart" title={where === "all" ? "Nothing to buy" : `Nothing to buy at ${STORE_NAMES[where]}`} /> : (
         <>
@@ -489,7 +497,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               // Each area its own card with its name above it, outside it (Sam, Dec 3: "cell groups should be separated by
               // section"); the store's name above its areas, a step larger, so the two never read as the same level.
               <section key={s} data-shop-store={s} className="space-y-3">
-                <div className="flex items-center justify-between gap-2 px-4">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="min-w-0 truncate t-headline text-ink">{STORE_NAMES[s]}</h2>
                   <div className="flex shrink-0 items-center gap-2">
                     {s === "safeway" && live && usual.length > 1 && (
@@ -524,19 +532,21 @@ export function ShopScreen({ act }: { act: ShopActions }) {
         <FloatingBar>
           {cartForBar && (
             <>
-              <div className="flex min-w-0 flex-1 justify-end">{statusPill}</div>
               {cartForBar.state === "ready" ? (
                 <button type="button" onClick={cartForBar.onCheckOut} disabled={cartForBar.busy} aria-label={cartForBar.busy && cartForBar.words ? `Check out. ${cartForBar.words}` : "Check out"}
-                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass-tint text-on-accent active:scale-95"}`}>{coIcon}</button>
+                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass-tint text-on-accent active:scale-95"}`}>{coContent}</button>
               ) : cartForBar.state === "empty" ? (
-                <button type="button" disabled aria-label="Check out" className={`${coBase} glass text-muted`}>{coIcon}</button>
+                <button type="button" disabled aria-label="Check out" className={`${coBase} glass text-muted`}>{coContent}</button>
               ) : (
                 <button type="button" onClick={cartForBar.onLook} disabled={cartForBar.busy} aria-label={`Check out. ${cartForBar.busy ? "Looking at Safeway" : cartForBar.still ? `${OFF_WORDS[cartForBar.state][2]}. Check again` : OFF_WORDS[cartForBar.state][1]}`}
-                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass text-ink active:scale-95"}`}>{coIcon}</button>
+                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass text-ink active:scale-95"}`}>{coContent}</button>
               )}
+              <div className="flex min-w-0 flex-1 items-center">{statusText}</div>
             </>
           )}
-          <FloatingAdd label="Add item" onClick={() => setAdding(true)} />
+          <div className={cartForBar ? "shrink-0" : "ml-auto shrink-0"}>
+            <FloatingAdd label="Add item" lines={["Add", "item"]} onClick={() => setAdding(true)} />
+          </div>
         </FloatingBar>
       )}
       {filtering && (

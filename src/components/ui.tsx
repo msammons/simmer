@@ -547,21 +547,25 @@ export function TabBar<T extends string>({ tabs, active, onTab }: { tabs: TabDef
 export function FloatingBar({ children }: { children: ReactNode }) {
   return (
     <div data-floating-bar className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+58px+10px)] z-10 px-4">
-      <div className="mx-auto flex w-full max-w-md items-center justify-end gap-2">{children}</div>
+      <div className="mx-auto flex w-full max-w-md items-center gap-2">{children}</div>
     </div>
   );
 }
 
-/** Shared bottom-right Liquid Glass + button matching TabBar's aesthetic. */
-export function FloatingAdd({ label, onClick }: { label: string; onClick: () => void }) {
+/** Shared bottom-right Liquid Glass pill with two-line text left of + matching TabBar's aesthetic. */
+export function FloatingAdd({ label, lines, onClick }: { label: string; lines: readonly [string, string]; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
-      className={`glass pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full text-accent ${PRESS}`}
+      className={`glass pointer-events-auto flex h-11 shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-3 text-accent ${PRESS}`}
     >
-      <Icon name="plus" className="size-6" strokeWidth={2.2} />
+      <span aria-hidden className="flex flex-col text-right text-[11px] font-semibold leading-[1.08] tracking-[-0.01em]">
+        <span>{lines[0]}</span>
+        <span>{lines[1]}</span>
+      </span>
+      <Icon name="plus" className="size-5 shrink-0" strokeWidth={2.2} />
     </button>
   );
 }
