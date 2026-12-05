@@ -34,8 +34,17 @@ const until = async (ok, ms = 30_000) => { for (const end = Date.now() + ms; Dat
 // stand-in address. SKIP_BUILD=1 uses the last build.
 let server = null;
 if (!process.env.SIMMER_URL) {
-  const env = { ...process.env, HOUSEHOLD_PASSCODE: PASS, GOOGLE_SERVICE_ACCOUNT_JSON: "", GEMINI_API_KEY: "" };
-  if (!process.env.SKIP_BUILD) await new Promise((ok, bad) => spawn("npx", ["next", "build"], { env, stdio: "ignore" }).on("exit", (c) => (c ? bad(new Error("build failed")) : ok())));
+  const env = {
+    ...process.env,
+    HOUSEHOLD_PASSCODE: PASS,
+    KV_REST_API_URL: "",
+    KV_REST_API_TOKEN: "",
+    UPSTASH_REDIS_REST_URL: "",
+    UPSTASH_REDIS_REST_TOKEN: "",
+    GOOGLE_SERVICE_ACCOUNT_JSON: "",
+    GEMINI_API_KEY: "",
+  };
+  if (!process.env.SKIP_BUILD) await new Promise((ok, bad) => spawn("npm", ["run", "build"], { env, stdio: "ignore" }).on("exit", (c) => (c ? bad(new Error("build failed")) : ok())));
   server = spawn("npx", ["next", "start", "-p", "3205"], { env, stdio: "ignore", detached: true });
   // Never leave it running (Nov 19: a run that crashed left its server up, and the next run's list doubled up).
   process.on("exit", () => { try { process.kill(-server.pid); } catch { /* already gone */ } });
@@ -247,7 +256,7 @@ await findBtn.click();
 const add = sim.getByRole("dialog").getByRole("button", { name: "Add", exact: true });
 const found = await add.first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
 expect(found && await sim.locator("img[src^='https://www.safeway.com/img/']").count() >= 2, "Find: a search comes back with products and Safeway's pictures");
-const pid = (await sim.locator(".line-clamp-2").first().innerText()).includes("1/2") ? "960001" : "960002";
+const pid = (await sim.getByRole("dialog").locator(".line-clamp-2").first().innerText()).includes("1/2") ? "960001" : "960002";
 await add.first().click();
 expect(await until(async () => (await safewayQty(pid)) === 1 && (await cartQty(pid)) === 1) && (await api("/api/safeway/cart")).cart.find((l) => l.productId === pid)?.itemId === milkId,
   "Add puts one in the Safeway cart and in Simmer's cart, for the right list item");

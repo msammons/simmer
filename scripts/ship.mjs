@@ -1,14 +1,14 @@
-// Ships the current branch (Nov 23: the merge loop every round redid by hand), each step printed with its time:
+// Ships a feature branch to Dev (Nov 23: the merge loop every round redid by hand), each step printed with its time:
 //   node scripts/ship.mjs --title "What it does" --body /path/to/body.md
-// 1. pushes the branch (never forced) and opens its pull request if it has none (the title and body are needed then;
-//    the body must end with the Claude Code line);
+// 1. pushes the feature branch (never forced) and opens its pull request into dev if it has none (the title and body
+//    are needed then);
 // 2. waits for GitHub's "check" to pass on the pushed commit: it waits for the check to appear (no checks reported
-//    yet is never done), and stops on a failure;
-// 3. merges with a merge commit (no squash, no admin override), then checks out main and pulls it (fast-forward only;
-//    from a worktree, where main is checked out elsewhere, it only fetches);
-// 4. waits for Vercel's production deployment of that commit to be Ready;
-// 5. if the helper's version on origin/main differs from extension/'s (Prod's loaded copy), runs scripts/release-helper.mjs
-//    (only from the main folder: a worktree has no extension/).
+//    yet is never done), fails fast on repeated CLI/auth errors, and stops on a check failure;
+// 3. merges into dev with a merge commit (no squash, no admin override, keeping the branch or letting PR rules handle),
+//    then checks out dev and pulls it (fast-forward only; from a worktree, where dev is checked out elsewhere, it only fetches);
+// 4. waits for Vercel's preview deployment of that commit to be Ready;
+// 5. if the helper's version on origin/dev differs from extension-dev/'s (Dev's loaded copy), runs
+//    `node scripts/release-helper.mjs dev` (only from the main folder: a worktree has no extension-dev/).
 //
 // Promotes Dev to Prod (Dec 2: done by hand the first time), from the main checkout (it has .vercel/ and extension/):
 //   node scripts/ship.mjs --promote [--dry-run]
@@ -25,7 +25,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const FOOTER = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
 const began = Date.now();
 const secs = (ms) => `${(ms / 1000).toFixed(0)} s`;
 const run = (cmd, args, { quiet = false } = {}) => {
@@ -34,6 +33,12 @@ const run = (cmd, args, { quiet = false } = {}) => {
   return r.stdout.trim();
 };
 const tryRun = (cmd, args) => { try { return run(cmd, args, { quiet: true }); } catch { return null; } };
+const parse = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
+const projectName = () => {
+  const file = `${ROOT}.vercel/project.json`;
+  const p = existsSync(file) ? parse(readFileSync(file, "utf8")) : null;
+  return p?.projectName || p?.name || "simmer";
+};
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 async function step(name, fn) {
   const t = Date.now();
@@ -53,43 +58,66 @@ async function waitFor(what, look, { every = 10_000, limit = 30 * 60_000 } = {})
   }
 }
 
-/** Waits for the newest "check" run on this exact commit to pass; none reported yet is never done. */
-const waitForCheck = (sha) => waitFor("the check", (note) => {
-  const raw = tryRun("gh", ["api", `repos/{owner}/{repo}/commits/${sha}/check-runs?check_name=check`]);
-  const runs = raw ? JSON.parse(raw).check_runs ?? [] : [];
-  const latest = runs.sort((a, b) => Date.parse(b.started_at ?? 0) - Date.parse(a.started_at ?? 0))[0];
-  if (!latest) { note("no check reported yet"); return undefined; }
-  if (latest.status !== "completed") { note(`check ${latest.status.replace("_", " ")}`); return undefined; }
-  if (latest.conclusion === "success") return `passed: ${latest.html_url}`;
-  throw new Error(`The check ended ${latest.conclusion}: ${latest.html_url}`);
-});
-
-/** Waits for Vercel's production deployment of this commit to be Ready. */
-const waitForProduction = (sha) => waitFor("Vercel", (note) => {
-  const raw = tryRun("vercel", ["ls", "simmer", "--environment", "production", "--json"]);
-  const all = raw ? JSON.parse(raw).deployments ?? [] : [];
-  const mine = all.filter((d) => d.meta?.githubCommitSha === sha).sort((a, b) => b.createdAt - a.createdAt)[0];
-  if (!mine) { note(`no production deployment of ${sha.slice(0, 7)} yet`); return undefined; }
-  if (mine.state === "READY") return `Ready: ${mine.url}`;
-  if (mine.state === "ERROR" || mine.state === "CANCELED") throw new Error(`The deployment ended ${mine.state}: ${mine.url}`);
-  note(mine.state.toLowerCase());
-  return undefined;
-}, { every: 5_000, limit: 15 * 60_000 });
-
-const parse = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-/** The helper version on origin/main (what release-helper.mjs releases) and in extension/ (Prod's loaded copy). */
-function helperVersions() {
-  const main = parse(tryRun("git", ["show", "origin/main:extension-src/manifest.json"]))?.version ?? "";
-  let loaded = "";
-  try { loaded = JSON.parse(readFileSync(`${ROOT}extension/manifest.json`, "utf8")).version; } catch { /* none yet */ }
-  return { main, loaded };
+/** Runs a CLI poll command, failing fast after 3 consecutive errors so auth/CLI failures don't spin for 15-30 min. */
+function pollCli(cmd, args, state) {
+  const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  if (r.status !== 0) {
+    state.errors++;
+    const msg = r.stderr?.trim() || `exit ${r.status}`;
+    if (state.errors >= 3) throw new Error(`${cmd} failed ${state.errors} times: ${msg}`);
+    return null;
+  }
+  state.errors = 0;
+  return r.stdout.trim();
 }
-/** Releases the helper to extension/ when origin/main's version differs from the loaded one; says what it did. */
-function releaseHelper() {
-  const { main, loaded } = helperVersions();
-  if (main === loaded) return { released: false, said: `unchanged (${loaded})` };
-  execFileSync("node", ["scripts/release-helper.mjs"], { cwd: ROOT, stdio: "inherit" });
-  return { released: true, said: `released ${main} (was ${loaded || "none"})` };
+
+/** Waits for the newest "check" run on this exact commit to pass; none reported yet is never done. */
+const waitForCheck = (sha) => {
+  const state = { errors: 0 };
+  return waitFor("the check", (note) => {
+    const raw = pollCli("gh", ["api", `repos/{owner}/{repo}/commits/${sha}/check-runs?check_name=check`], state);
+    if (raw === null) { note("retrying GitHub check lookup"); return undefined; }
+    const runs = JSON.parse(raw).check_runs ?? [];
+    const latest = runs.sort((a, b) => Date.parse(b.started_at ?? 0) - Date.parse(a.started_at ?? 0))[0];
+    if (!latest) { note("no check reported yet"); return undefined; }
+    if (latest.status !== "completed") { note(`check ${latest.status.replace("_", " ")}`); return undefined; }
+    if (latest.conclusion === "success") return `passed: ${latest.html_url}`;
+    throw new Error(`The check ended ${latest.conclusion}: ${latest.html_url}`);
+  });
+};
+
+/** Waits for Vercel's deployment of this commit in `env` ("production" or "preview") to be Ready. */
+const waitForDeployment = (sha, env = "production") => {
+  const state = { errors: 0 };
+  const proj = projectName();
+  return waitFor(`Vercel (${env})`, (note) => {
+    const raw = pollCli("vercel", ["ls", proj, "--environment", env, "--json"], state);
+    if (raw === null) { note("retrying Vercel deployment lookup"); return undefined; }
+    const all = JSON.parse(raw).deployments ?? [];
+    const mine = all.filter((d) => d.meta?.githubCommitSha === sha).sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (!mine) { note(`no ${env} deployment of ${sha.slice(0, 7)} yet`); return undefined; }
+    if (mine.state === "READY") return `Ready: ${mine.url}`;
+    if (mine.state === "ERROR" || mine.state === "CANCELED") throw new Error(`The deployment ended ${mine.state}: ${mine.url}`);
+    note(mine.state.toLowerCase());
+    return undefined;
+  }, { every: 5_000, limit: 15 * 60_000 });
+};
+
+/** The helper version on `origin/<branch>` and in `<folder>/manifest.json`. */
+function helperVersions(branch = "main", folder = "extension") {
+  const target = parse(tryRun("git", ["show", `origin/${branch}:extension-src/manifest.json`]))?.version ?? "";
+  let loaded = "";
+  try { loaded = JSON.parse(readFileSync(`${ROOT}${folder}/manifest.json`, "utf8")).version; } catch { /* none yet */ }
+  return { target, loaded };
+}
+/** Releases the helper to `<folder>/` when `origin/<branch>`'s version differs from the loaded one; says what it did. */
+function releaseHelper(which = "prod") {
+  const dev = which === "dev";
+  const [branch, folder] = dev ? ["dev", "extension-dev"] : ["main", "extension"];
+  const { target, loaded } = helperVersions(branch, folder);
+  if (target === loaded) return { released: false, said: `unchanged (${loaded})` };
+  execFileSync("node", ["scripts/release-helper.mjs", ...(dev ? ["dev"] : [])], { cwd: ROOT, stdio: "inherit" });
+  return { released: true, said: `released ${target} (was ${loaded || "none"})` };
 }
 const printAt = (ref) => parse(tryRun("git", ["show", `${ref}:src/lib/checkout-print.json`]))?.print ?? null;
 
@@ -103,7 +131,7 @@ async function devPassedRuns() {
     run("vercel", ["env", "pull", file, "--environment=preview", "--git-branch=dev", "--yes"], { quiet: true });
     process.env.SIMMER_DATA_PREFIX = DEV_PREFIX; // Vercel hides Dev's prefix, so the pulled file has it empty.
     const { fromEnvFile } = await import("./ops-env.mjs");
-    const { redis, ns } = fromEnvFile(file);
+    const { redis, ns } = fromEnvFile(file, { readOnly: true });
     if (ns !== DEV_PREFIX) throw new Error(`Read ${ns}'s data, not Dev's (${DEV_PREFIX}); stopping.`);
     return parse(await redis("GET", `${ns}:checkout-dry-passed`)) ?? [];
   } finally {
@@ -139,7 +167,7 @@ async function promote({ dryRun }) {
   });
 
   const title = `Promote Dev to Prod (${new Date().toISOString().slice(0, 10)})`;
-  const body = `Dev's commits since main:\n\n${commits}\n\nDev's test run passed for checkout fingerprint ${print}.\n\n${FOOTER}\n`;
+  const body = `Dev's commits since main:\n\n${commits}\n\nDev's test run passed for checkout fingerprint ${print}.\n`;
   if (dryRun) {
     // After the merge main's helper is dev's, so compare dev's version with the loaded one.
     const { loaded } = helperVersions();
@@ -184,10 +212,10 @@ async function promote({ dryRun }) {
     return done === null ? "dev moved meanwhile, so it wasn't moved up: merge main into dev by hand" : `dev is at ${merged.slice(0, 7)} too`;
   });
 
-  await step("Vercel production", () => waitForProduction(merged));
+  await step("Vercel production", () => waitForDeployment(merged, "production"));
 
   let helper;
-  await step("Helper", () => { helper = releaseHelper(); return helper.said; });
+  await step("Helper", () => { helper = releaseHelper("prod"); return helper.said; });
 
   console.log(`Promoted in ${secs(Date.now() - began)}. Left for you, in the Prod Chrome profile:`);
   const todo = [];
@@ -204,7 +232,7 @@ const title = opt("--title"), bodyFile = opt("--body");
 try {
   if (args.includes("--promote")) { await promote({ dryRun: args.includes("--dry-run") }); process.exit(0); }
   const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-  if (branch === "main" || branch === "HEAD") throw new Error("Run this on the branch to ship, not main.");
+  if (branch === "main" || branch === "dev" || branch === "HEAD") throw new Error("Run this on a feature branch to ship to dev, not main or dev. Use --promote to promote dev to Prod.");
   if (run("git", ["status", "--porcelain", "--untracked-files=no"])) throw new Error("There are changes not committed; commit them first.");
   const sha = run("git", ["rev-parse", "HEAD"]);
   let pr;
@@ -212,13 +240,12 @@ try {
   await step(`Push ${branch}`, () => { run("git", ["push", "-u", "origin", branch], { quiet: true }); return sha.slice(0, 7); });
 
   await step("Pull request", () => {
-    const found = tryRun("gh", ["pr", "view", branch, "--json", "number,url,state"]);
-    const open = found && JSON.parse(found);
+    const found = tryRun("gh", ["pr", "list", "--head", branch, "--base", "dev", "--state", "open", "--json", "number,url,state"]);
+    const open = parse(found)?.[0];
     if (open && open.state === "OPEN") { pr = open; return `#${pr.number} already open: ${pr.url}`; }
     if (!title || !bodyFile) throw new Error("No open pull request for this branch: give --title and --body <file> to open one.");
     if (!existsSync(bodyFile)) throw new Error(`No body file at ${bodyFile}.`);
-    if (!readFileSync(bodyFile, "utf8").trimEnd().endsWith(FOOTER)) throw new Error(`The body must end with: ${FOOTER}`);
-    const url = run("gh", ["pr", "create", "--base", "main", "--head", branch, "--title", title, "--body-file", bodyFile], { quiet: true }).split("\n").pop();
+    const url = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", title, "--body-file", bodyFile], { quiet: true }).split("\n").pop();
     pr = JSON.parse(run("gh", ["pr", "view", url, "--json", "number,url,state"], { quiet: true }));
     return `#${pr.number} opened: ${pr.url}`;
   });
@@ -230,20 +257,20 @@ try {
     // --match-head-commit: merges only the commit that was checked, never one pushed meanwhile.
     run("gh", ["pr", "merge", String(pr.number), "--merge", "--match-head-commit", sha], { quiet: true });
     merged = run("gh", ["pr", "view", String(pr.number), "--json", "mergeCommit", "--jq", ".mergeCommit.oid"], { quiet: true });
-    // From a worktree, main is checked out in the main folder and can't be here too: then only fetch.
-    if (tryRun("git", ["checkout", "-q", "main"]) !== null) run("git", ["pull", "-q", "--ff-only"], { quiet: true });
+    // From a worktree, dev may be checked out in the main folder and can't be here too: then only fetch.
+    if (tryRun("git", ["checkout", "-q", "dev"]) !== null) run("git", ["pull", "-q", "--ff-only"], { quiet: true });
     else run("git", ["fetch", "-q", "origin"], { quiet: true });
-    return `main is at ${merged.slice(0, 7)}`;
+    return `dev is at ${merged.slice(0, 7)}`;
   });
 
-  await step("Vercel production", () => waitForProduction(merged));
+  await step("Vercel preview (dev)", () => waitForDeployment(merged, "preview"));
 
-  await step("Helper", () => {
-    // Chrome loads Prod's helper from the main folder's extension/; a worktree has none and must not make one.
-    if (!existsSync(`${ROOT}extension`)) return "not released from here: this checkout has no extension/ (run release-helper.mjs in the main folder if the version changed)";
+  await step("Helper (Dev)", () => {
+    // Chrome loads Dev's helper from the main folder's extension-dev/; a worktree has none and must not make one.
+    if (!existsSync(`${ROOT}extension-dev`)) return "not released from here: this checkout has no extension-dev/ (run `node scripts/release-helper.mjs dev` in the main folder if the version changed)";
     run("git", ["fetch", "-q", "origin"], { quiet: true });
-    const { released, said } = releaseHelper();
-    return released ? `${said}; press reload on Simmer in Prod's chrome://extensions` : said;
+    const { released, said } = releaseHelper("dev");
+    return released ? `${said}; press reload on Simmer Dev in Dev's chrome://extensions` : said;
   });
   console.log(`Shipped in ${secs(Date.now() - began)}.`);
 } catch (e) {

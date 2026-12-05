@@ -63,14 +63,14 @@ function More({ name, options, onPick }: { name: string; options: MoreOption[]; 
 }
 
 /**
- * The ⋯ choices for a list item: its Safeway product's details (Marcela, Nov 29: the whole name, the picture big; the row
+ * The ⋯ choices for a list item: its Safeway product's details (Robin, Nov 29: the whole name, the picture big; the row
  * itself is the tick, so they're here), pick another Safeway product (when there's one to change), or get it somewhere else.
  */
 function moreFor(it: Item, inCart: number, canPick: boolean, hasProduct: boolean) {
   return [
     { value: "details", label: "Product details", off: !hasProduct },
     { value: "pick", label: "Pick another", off: !canPick },
-    // Another area of its store on Shop (Marcela, Dec 3), in its own short sheet (Matt, Dec 3: one choice per area made
+    // Another area of its store on Shop (Robin, Dec 3), in its own short sheet (Sam, Dec 3: one choice per area made
     // this menu far too long).
     { value: "area", label: "Change area" },
     ...STORES.map((s) => ({ value: s, label: `Get it at ${STORE_NAMES[s]}`, off: s === it.store || inCart > 0 })),
@@ -145,11 +145,11 @@ function TopLine({ cart, menu, add }: { cart: CartButton | null; menu: React.Rea
 }
 
 /**
- * One row (layout E, Matt, Dec 3): the name across the whole width, up to two lines (Marcela: "read full product names"),
+ * One row (layout E, Sam, Dec 3): the name across the whole width, up to two lines (Robin: "read full product names"),
  * and under it the small line (size, price, how much is needed) with the row's control and ⋯ at its right. Rows grow with
- * their name. `onTick`: the check is its own button, and only it ticks (Matt, Dec 1: "only tapping the check mark should
+ * their name. `onTick`: the check is its own button, and only it ticks (Sam, Dec 1: "only tapping the check mark should
  * check it"); 48 points across, the row's whole height. `onOpen`: the picture, the name and the small line open the
- * product's details (Marcela, Nov 29); with nothing to open they do nothing. Without `onTick` (a cart thing that isn't on
+ * product's details (Robin, Nov 29); with nothing to open they do nothing. Without `onTick` (a cart thing that isn't on
  * the list) the check's space stays, so the names line up. `photo`: the product's picture (Safeway rows); "" keeps its
  * space empty (a Safeway thing still to Find), so names line up; left out (other stores), there's no space for one.
  */
@@ -201,7 +201,7 @@ const pill = "relative flex h-8 shrink-0 items-center rounded-full px-3.5 t-sub 
 
 /**
  * What a list item's row offers beside its name: − n + (in the cart, or on its way there), Add, Find, Remove (in the cart
- * but out of stock on Safeway: Matt, Dec 2, "remove only"), or nothing.
+ * but out of stock on Safeway: Sam, Dec 2, "remove only"), or nothing.
  */
 type Control = "cart" | "wait" | "plus" | "find" | "remove" | "";
 /** A tap on a row, handed to Shop: tick, a number for − n +, Add, Find (or Pick another), or Get it at another store. */
@@ -230,7 +230,7 @@ const ShopItemRow = memo(function ShopItemRow({ it, title, sub, photo, area, con
   );
 }, sameProps);
 
-/** Remove, the one control on a cart thing Safeway is out of (Matt, Dec 2): it asks first, then takes it out. */
+/** Remove, the one control on a cart thing Safeway is out of (Sam, Dec 2): it asks first, then takes it out. */
 function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
   return <button type="button" onClick={onClick} aria-label={`Remove ${name} from the cart`} className={`${pill} glass text-accent`}>Remove</button>;
 }
@@ -334,7 +334,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     const waiting = f?.picked ? sw.pending[f.picked.id] ?? 0 : 0; // just added, on its way to Safeway
     const amount = shownAmount(it.quantity);
     const need = amount;
-    // Safeway's product as the name, whole across the row (layout E, Dec 3: Marcela wants to read full product names),
+    // Safeway's product as the name, whole across the row (layout E, Dec 3: Robin wants to read full product names),
     // its size moved to the small line with the price and how many: "16 oz · $4.49 · Need 2". The details keep the whole
     // name. Out of stock on Safeway (Dec 2): Safeway's words first, in place of how many.
     const product = it.store === "safeway" ? l?.name ?? f?.picked?.name : undefined;
@@ -413,7 +413,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
             )} />
           {!shown.length && <EmptyState icon="cart" title="Everything's got" />}
           {shown.map((s) => {
-            // Under the store's areas (Marcela, Dec 3, like AnyList), in the store's order; an area with nothing is hidden.
+            // Under the store's areas (Robin, Dec 3, like AnyList), in the store's order; an area with nothing is hidden.
             const rows = visible.filter((i) => i.store === s).map((it) => { const area = areaOf(s, it.section, areas[norm(it.item)]); return { area, node: itemRow(it, area) }; });
             // Put in the cart on Safeway's own site: in the cart, but not for anything on the list; in its guessed area (Dec 4),
             // else Other.
@@ -423,7 +423,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
                 control={live && (l.unavailable ? <RemoveButton name={name} onClick={() => setRemoving({ line: l, item: l.item })} /> : <Stepper compact qty={l.qty} name={name} onChange={(q) => sw.setQty({ id: l.productId, name: l.name, price: l.price, image: l.image }, q, l.item || l.name, null, { alt: l.name, on: "cart" })} />)} />
             ) }; }));
             return (
-              // Each area its own card with its name above it, outside it (Matt, Dec 3: "cell groups should be separated by
+              // Each area its own card with its name above it, outside it (Sam, Dec 3: "cell groups should be separated by
               // section"); the store's name above its areas, a step larger, so the two never read as the same level.
               <section key={s} data-shop-store={s} className="space-y-3">
                 <div className="px-4"><h2 className="t-headline text-ink">{STORE_NAMES[s]}</h2></div>
@@ -454,8 +454,8 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           sw.forget();
           act.done("safeway", ids).then(() => sw.refresh());
         }} onCancel={() => setOrdering(false)} />
-      {/* Remove on a thing Safeway is out of (Matt, Dec 2): asked first; then gone from Shop at once, and the helper takes
-          it out of Safeway's cart behind it. Its row forgets the product and shows Find (Matt, Dec 2: "reset so i have
+      {/* Remove on a thing Safeway is out of (Sam, Dec 2): asked first; then gone from Shop at once, and the helper takes
+          it out of Safeway's cart behind it. Its row forgets the product and shows Find (Sam, Dec 2: "reset so i have
           to find again"). */}
       <ConfirmSheet open={Boolean(removing)} title={`Remove ${removing?.line.name ?? ""}?`} message="Safeway is out of it. It comes out of the Safeway cart." confirm="Remove" danger
         onConfirm={() => {

@@ -110,10 +110,15 @@ export async function report(redis, ns, { last = 15, now = Date.now(), print, sh
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { fromEnvFile } = await import("./ops-env.mjs");
-  const { redis, ns } = fromEnvFile(process.argv[2]);
-  const last = Math.max(1, Math.min(100, Number(process.argv[3]) || 15));
-  const print = parse(readFileSync(here("src/lib/checkout-print.json"), "utf8"))?.print;
-  const ships = parse(readFileSync(here("extension-src/manifest.json"), "utf8"))?.version;
-  console.log((await report(redis, ns, { last, print, ships })).join("\n"));
+  try {
+    const { fromEnvFile } = await import("./ops-env.mjs");
+    const { redis, ns } = fromEnvFile(process.argv[2], { readOnly: true });
+    const last = Math.max(1, Math.min(100, Number(process.argv[3]) || 15));
+    const print = parse(readFileSync(here("src/lib/checkout-print.json"), "utf8"))?.print;
+    const ships = parse(readFileSync(here("extension-src/manifest.json"), "utf8"))?.version;
+    console.log((await report(redis, ns, { last, print, ships })).join("\n"));
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  }
 }

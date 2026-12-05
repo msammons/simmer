@@ -143,7 +143,7 @@ function Nothing({ children }: { children: string }) {
 /**
  * Add one of a kind to this week: her recipes of that kind, A–Z, to pick from (no suggestions: Simmer doesn't pick
  * meals, Nov 10); the search box finds any recipe, which goes in under its own kind. One already planned shows "Planned"
- * and can't go in twice. Typing also offers her words as the meal itself, first (Marcela, Dec 3: "pizza out, chili
+ * and can't go in twice. Typing also offers her words as the meal itself, first (Robin, Dec 3: "pizza out, chili
  * leftovers"): Add “Pizza out” puts it on the day with nothing for the list, and it isn't saved to Recipes (writeIn).
  */
 export function AddMealSheet({ kind, day, plan, recipes, onAdd, onClose }: { kind: Kind | null; day: string; plan: PlanData; recipes: Recipe[]; onAdd: (dish: NewDish) => void; onClose: () => void }) {

@@ -119,7 +119,7 @@ export default function App() {
     setSettings(false); setSheet(null); setAddingOne(null); setPickingDay(null); setStartingPlan(false); setRetry(null); setProblem(null);
     setPhase("passcode");
   }, []);
-  // No zooming the whole app with two fingers (Matt, Dec 1: Marcela pinched it and the page stayed zoomed). iPhone ignores
+  // No zooming the whole app with two fingers (Sam, Dec 1: Robin pinched it and the page stayed zoomed). iPhone ignores
   // the page's "don't zoom" setting, so its pinch is stopped where it starts; the product picture zooms on its own
   // (Product.tsx). Double-tap zoom is off in globals.css.
   useEffect(() => {

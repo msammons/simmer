@@ -1,4 +1,4 @@
-// How many Safeway pages the helper loads, and how long it takes, getting Safeway ready (Matt, Dec 2: "I also see pages
+// How many Safeway pages the helper loads, and how long it takes, getting Safeway ready (Sam, Dec 2: "I also see pages
 // loading multiple times. i wonder if this flow is clean and efficient. does it work well from a cold start?"). Each
 // path below runs the helper's own files against the stand-in Safeway (world.mjs) on a fake clock, with every page taking
 // 1.2 s to load, and counts the pages Chrome loaded (redirects included) and the seconds, so a step that comes back, or a
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWorld, OUR_STREET, PAGE, SAM, SETTINGS, WINDOW } from "./world.mjs";
 
 let world, helper, ids = 0;
-const STORE = `Safeway ${OUR_STREET} Petaluma, CA 00000`;
+const STORE = `Safeway ${OUR_STREET} Town, CA 00000`;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   vi.setSystemTime(new Date("2026-12-02T18:00:00Z"));

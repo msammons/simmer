@@ -147,7 +147,7 @@ export const CART_TAB = CART.tab;
 
 /**
  * Names of the cart's lines that aren't for anything on the list (put in on Safeway's own site), so Shop can show them
- * in their store area too (Matt, Dec 4: "Yes, guess them"; they sat under Other).
+ * in their store area too (Sam, Dec 4: "Yes, guess them"; they sat under Other).
  */
 export async function looseCartNames(items: Item[], cart = "safeway"): Promise<string[]> {
   const ids = new Set(items.map((i) => i.id));

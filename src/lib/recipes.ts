@@ -437,7 +437,7 @@ export function checkAgainst(source: string, r: ModelRecipe, src: string): Draft
   const has = (n: number | undefined) => (n && nums.has(String(n)) ? n : null);
   const rawIngredients = Array.isArray(r.ingredients) ? r.ingredients.filter((x): x is string => typeof x === "string") : [];
   const rawSteps = Array.isArray(r.steps) ? r.steps.filter((x): x is string => typeof x === "string") : [];
-  // An ingredient none of whose words is in the text was made up, not read (Marcela, Dec 3: no made-up ingredients).
+  // An ingredient none of whose words is in the text was made up, not read (Robin, Dec 3: no made-up ingredients).
   const glue = new Set(["and", "the", "for", "with", "fresh", "large", "small", "medium", "cup", "tbsp", "tsp", "lb", "pound", "ounce", "can", "package", "bag"]);
   const wordsOf = (t: string) => norm(t).split(" ").map(norm).filter((w) => w.length > 2 && !/^\d/.test(w) && !glue.has(w)); // each one singular
   const words = new Set(wordsOf(source));
@@ -494,7 +494,7 @@ export async function readRecipeFile(file: { name: string; mimeType: string; dat
 
 /**
  * Meal ideas ("Tacos") become recipes that are just a name and a guessed effort: enough to plan with. No ingredients are
- * written for them (Marcela, Dec 3: "Just leave it blank. Don't want ai recipes!!"; the Nov 3 ingredient lists are gone):
+ * written for them (Robin, Dec 3: "Just leave it blank. Don't want ai recipes!!"; the Nov 3 ingredient lists are gone):
  * an idea reads "No ingredients yet" until she adds her own.
  */
 export const guessIdeas = (names: string[], src: string): Promise<Draft[]> => guessEffort(names, src);

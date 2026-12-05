@@ -317,7 +317,7 @@ for (const f of pages) {
       expect(it?.inCart === true && it.unavailable === "Out of Stock" && it.qty >= 1 && !gone.noResults, `${tag} out of stock: read in the cart, with Safeway's words (${it?.unavailable}, ${it?.qty})`);
       const gw = (await run(page, "waitFor", { until: "products", onlyInCart: true, hold, outHold, path: "/erums/cart", away: [...AWAY, here], ms: 3000 }, P)).result;
       expect(gw?.ok === true && !gw.held && gw.page?.signedIn === true, `${tag} out of stock: watching for the cart's products answers at once, signed in`);
-      // Taking it out (Matt, Dec 2, "remove only"): Safeway's own Remove on that row, as read on the real Dev cart page
+      // Taking it out (Sam, Dec 2, "remove only"): Safeway's own Remove on that row, as read on the real Dev cart page
       // (a role=button span "Remove" with "unavailable item <name> from cart" for screen readers), pressed once; never
       // Empty cart, "Yes, remove" unasked, or anything else on the page.
       await page.evaluate(({ id, name }) => {

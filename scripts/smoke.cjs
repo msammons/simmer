@@ -309,7 +309,7 @@ const began = Date.now();
       await page.setViewportSize({ width: 320, height: 640 }); await frames();
       ok("add a meal: fits 320 wide", (await addSheet.evaluate((el) => el.scrollWidth - el.clientWidth)) <= 0);
       await box.fill("Dinner at Grandma's");
-      // No match: her words are offered as the meal itself (Marcela, Dec 3), and nothing makes a recipe.
+      // No match: her words are offered as the meal itself (Robin, Dec 3), and nothing makes a recipe.
       ok("add a meal: no match offers her words as the meal, and no new recipe", await seen(addSheet.getByRole("button", { name: "Add “Dinner at Grandma's”" }), 2000) && (await addSheet.getByText(/^No recipe called/).count()) === 0 && (await addSheet.getByRole("button", { name: /New recipe|Add a recipe/ }).count()) === 0);
       await page.setViewportSize({ width, height }); await frames();
       await addSheet.getByRole("button", { name: "Close" }).last().tap(); await gone(addSheet);
@@ -930,16 +930,16 @@ const began = Date.now();
       // Layout E (Dec 3): Safeway's product is the name, its size on the small line with how many.
       ok("shop: a Safeway row shows its Safeway product as the name, and its size and how many under it", await seen(rowOf("Milk").locator("[data-row-name]").getByText("Lucerne 2% Reduced Fat Milk", { exact: true }))
         && await rowOf("Milk").locator("[data-row-sub]").getByText(/^1 gallon · (.* · )?Need 1 gallon$/).isVisible());
-      // A product's details (Marcela, Nov 29): from the row's ⋯, the whole name and the picture in a sheet; the row stays as it was.
+      // A product's details (Robin, Nov 29): from the row's ⋯, the whole name and the picture in a sheet; the row stays as it was.
       {
         await pickMore(page.getByRole("button", { name: "More for Milk" }), "Product details");
         const pd = page.getByRole("dialog", { name: "Product details" });
         ok("shop: ⋯ Product details opens a sheet with the product's whole name and its picture", await seen(pd.getByRole("heading", { name: "Lucerne 2% Reduced Fat Milk - 1 Gallon" }))
           && await pd.locator("[data-product-picture]").isVisible());
-        ok("shop: the details stay in the app, with no link out to Safeway and no notes about zooming (Matt, Dec 1)", (await pd.getByRole("link").count()) === 0 && (await pd.getByText(/zoom|See it on/i).count()) === 0);
-        ok("shop: nothing more shows until More details is tapped (Matt, Dec 1)", await pd.getByRole("button", { name: "More details" }).isVisible() && (await pd.getByRole("group", { name: "More pictures" }).count()) === 0);
+        ok("shop: the details stay in the app, with no link out to Safeway and no notes about zooming (Sam, Dec 1)", (await pd.getByRole("link").count()) === 0 && (await pd.getByText(/zoom|See it on/i).count()) === 0);
+        ok("shop: nothing more shows until More details is tapped (Sam, Dec 1)", await pd.getByRole("button", { name: "More details" }).isVisible() && (await pd.getByRole("group", { name: "More pictures" }).count()) === 0);
         await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
-        // Tapping the name opens them too, and only the check ticks (Matt, Dec 1).
+        // Tapping the name opens them too, and only the check ticks (Sam, Dec 1).
         const was = await tick("Milk").getAttribute("aria-checked");
         await page.getByRole("button", { name: /^Milk\b.*\. Details$/ }).tap();
         ok("shop: tapping a Safeway row's name opens its details within 150 ms and doesn't tick it", await within150(() => pd.isVisible()) && (await tick("Milk").getAttribute("aria-checked")) === was);
@@ -948,10 +948,10 @@ const began = Date.now();
         await rowOf("Milk").locator("[data-row-photo]").tap();
         ok("shop: tapping a Safeway row's picture opens its details and doesn't tick it", await within150(() => pd.isVisible()) && (await tick("Milk").getAttribute("aria-checked")) === was);
         await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
-        ok("app: the page itself never zooms (Matt, Dec 1: scrolling only; the product picture zooms by itself)", (await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "pan-x pan-y");
+        ok("app: the page itself never zooms (Sam, Dec 1: scrolling only; the product picture zooms by itself)", (await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "pan-x pan-y");
         ok("shop: a row without a Safeway product has no details to open", (await tick("Coffee").count()) === 1 && (await page.getByRole("button", { name: /^Coffee\. Details$/ }).count()) === 0);
       }
-      // Change area (Matt, Dec 3): one ⋯ choice opening a short sheet of the store's areas, the one it's in checked; a pick
+      // Change area (Sam, Dec 3): one ⋯ choice opening a short sheet of the store's areas, the one it's in checked; a pick
       // moves the row at once.
       {
         const more = page.getByRole("button", { name: "More for Coffee" });
@@ -970,7 +970,7 @@ const began = Date.now();
         await idle();
         await pickMore(more, "Change area"); await as.getByRole("radio", { name: was }).tap(); await gone(as); await idle();
       }
-      // Each area its own card, its name above it, outside it (Matt, Dec 3: "cell groups should be separated by section").
+      // Each area its own card, its name above it, outside it (Sam, Dec 3: "cell groups should be separated by section").
       ok("shop: each area is its own card, its name above the card, outside it", await swGroup.locator("[data-shop-area]").evaluateAll((as) => as.length >= 2 && as.every((a) => {
         const [h, card] = a.children;
         return a.children.length === 2 && h.tagName === "H3" && card.querySelectorAll("[data-shop-row]").length > 0 && !card.querySelector("h3") && h.getBoundingClientRect().bottom <= card.getBoundingClientRect().top;
@@ -1005,7 +1005,7 @@ const began = Date.now();
           const last = await fs.getByText("Safeway Found Thing 12 - 16 Oz").boundingBox(), b = await bar.boundingBox();
           ok("find: scrolled to the end, the bar is still there and the last product sits above it", await inView() && last.y + last.height <= b.y + 1, JSON.stringify([last, b]));
           ok("find: no copy of Next or Skip at the top any more", (await fs.getByRole("button", { name: /^(Skip|Next)/ }).count()) === 1);
-          // A product's picture and name open its details over Find (Marcela, Nov 29); closing them leaves Find as it was.
+          // A product's picture and name open its details over Find (Robin, Nov 29); closing them leaves Find as it was.
           await fs.getByRole("button", { name: "Safeway Found Thing 12 - 16 Oz. Details" }).tap();
           const pd = page.getByRole("dialog", { name: "Product details" });
           ok("find: a product's picture and name open its details, the whole name shown", await within150(() => pd.getByRole("heading", { name: "Safeway Found Thing 12 - 16 Oz" }).isVisible()));
@@ -1303,12 +1303,12 @@ const began = Date.now();
     await settingsHere("Shop");
     {
       const rows = page.locator("[data-shop-row]");
-      // Layout E (Matt, Dec 3): rows grow with their name, up to two lines; Safeway rows have a picture's space (a picture
+      // Layout E (Sam, Dec 3): rows grow with their name, up to two lines; Safeway rows have a picture's space (a picture
       // once there's a product), the other stores none, and the names in a store start at one edge.
       ok(`${tag}: Safeway rows with a product have a picture; Trader Joe's and Costco rows have no picture space`,
         (await page.locator("main section").filter({ has: page.getByRole("heading", { name: "Safeway", exact: true }) }).locator("[data-row-photo]").count()) >= 2
         && (await page.locator("main section").filter({ has: page.getByRole("heading", { name: /^(Trader Joe's|Costco)$/ }) }).locator("[data-shop-row] img, [data-shop-row] [data-row-photo]").count()) === 0);
-      // The check and the picture (or its empty space) sit on the row's middle, whatever the name's line count (Matt, Dec 3).
+      // The check and the picture (or its empty space) sit on the row's middle, whatever the name's line count (Sam, Dec 3).
       ok(`${tag}: each row's check and picture are centred on the row`, await rows.evaluateAll((rs) => rs.every((r) => {
         const b = r.getBoundingClientRect(), mid = b.top + b.height / 2;
         return [r.querySelector("[data-row-tick] > span"), r.querySelector("[data-row-photo], [data-row-photo-space]")].every((el) => { if (!el) return true; const e = el.getBoundingClientRect(); return Math.abs(e.top + e.height / 2 - mid) <= 1; });

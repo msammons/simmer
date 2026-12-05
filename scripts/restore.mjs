@@ -39,10 +39,47 @@ export function describe(time, backup, now, allNow) {
   return lines;
 }
 
-/** The one EVAL that puts every tab of the backup back, with each tab's version counted up. */
+/** All matching keys under `pattern` using SCAN (never blocking KEYS). */
+async function scan(redis, pattern) {
+  const keys = [];
+  let cur = "0";
+  do {
+    const [c, ks] = await redis("SCAN", cur, "MATCH", pattern, "COUNT", "500");
+    cur = String(c);
+    keys.push(...ks);
+  } while (cur !== "0");
+  return [...new Set(keys)].sort();
+}
+
+/** The one EVAL that puts a subset (or all) of a backup's tabs back, with each tab's version counted up. */
 export function restoreCommand(ns, backup) {
   const tabs = Object.keys(backup.tabs).sort();
   return ["EVAL", RESTORE, tabs.length * 2, ...tabs.map((t) => `${ns}:tab:${t}`), ...tabs.map((t) => `${ns}:tabv:${t}`), ...tabs.map((t) => JSON.stringify(backup.tabs[t]))];
+}
+
+/**
+ * Splits a restore into EVAL batches under `maxBytes` so Upstash's 1 MB single-request limit is never exceeded;
+ * returns one single atomic EVAL whenever all tabs fit together.
+ */
+export function restoreCommands(ns, backup, maxBytes = 850_000) {
+  const tabs = Object.keys(backup.tabs).sort();
+  if (!tabs.length) return [];
+  const encode = (batch) => {
+    const cmd = ["EVAL", RESTORE, batch.length * 2, ...batch.map((t) => `${ns}:tab:${t}`), ...batch.map((t) => `${ns}:tabv:${t}`), ...batch.map((t) => JSON.stringify(backup.tabs[t]))];
+    return { cmd, bytes: Buffer.byteLength(JSON.stringify(cmd.map(String))) };
+  };
+  const out = [];
+  let batch = [];
+  for (const t of tabs) {
+    if (batch.length && encode([...batch, t]).bytes > maxBytes) {
+      out.push(encode(batch).cmd);
+      batch = [t];
+    } else {
+      batch.push(t);
+    }
+  }
+  if (batch.length) out.push(encode(batch).cmd);
+  return out;
 }
 
 /** A backup's tabs and what was left out of it, read from its index and one key per tab. */
@@ -57,7 +94,7 @@ export async function readBackup(redis, prefix, time) {
 /** Runs the steps: list the backups, show what one would change, and (only with apply) put it back. Answers the lines printed. */
 export async function run(redis, ns, which, apply) {
   const prefix = `${ns}:backup:`;
-  const times = backupTimes((await redis("KEYS", `${prefix}*`)) ?? [], prefix);
+  const times = backupTimes(await scan(redis, `${prefix}*`), prefix);
   if (!which) {
     return [times.length ? "Backups (oldest first):\n" + times.map((t) => "  " + t).join("\n") : "No backups yet.", "", "Add a backup's time (or latest) to see what it would put back."];
   }
@@ -68,19 +105,20 @@ export async function run(redis, ns, which, apply) {
   const tabs = Object.keys(backup.tabs);
   const got = tabs.length ? await redis("MGET", ...tabs.map((t) => `${ns}:tab:${t}`)) : [];
   const now = Object.fromEntries(tabs.map((t, i) => [t, got[i] == null ? null : JSON.parse(got[i])]));
-  const allNow = ((await redis("KEYS", `${ns}:tab:*`)) ?? []).map((k) => k.slice(`${ns}:tab:`.length));
+  const allNow = (await scan(redis, `${ns}:tab:*`)).map((k) => k.slice(`${ns}:tab:`.length));
   const lines = describe(time, backup, now, allNow);
   if (!apply) return [...lines, "", "Nothing written. Add --apply to put these back."];
-  const n = await redis(...restoreCommand(ns, backup));
+  let n = 0;
+  for (const cmd of restoreCommands(ns, backup)) n += Number(await redis(...cmd)) || 0;
   return [...lines, "", `Put back ${n} tabs.`];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { fromEnvFile } = await import("./ops-env.mjs");
-  const args = process.argv.slice(2);
-  const [file, which] = args.filter((a) => a !== "--apply");
-  const { redis, ns } = fromEnvFile(file);
   try {
+    const { fromEnvFile } = await import("./ops-env.mjs");
+    const args = process.argv.slice(2);
+    const [file, which] = args.filter((a) => a !== "--apply");
+    const { redis, ns } = fromEnvFile(file);
     console.log((await run(redis, ns, which, args.includes("--apply"))).join("\n"));
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));

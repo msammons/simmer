@@ -1,4 +1,4 @@
-// Gives Dev the household's real data at the start of each feedback round (Matt, Dec 4), so Dev shows her real List,
+// Gives Dev the household's real data at the start of each feedback round (Sam, Dec 4), so Dev shows her real List,
 // Shop and Meals instead of a few made-up rows.
 //   node scripts/copy-prod-to-dev.mjs           shows what it would copy and what it leaves alone; writes nothing
 //   node scripts/copy-prod-to-dev.mjs --apply   backs up Dev's tabs it replaces, then copies
@@ -12,7 +12,7 @@
 // Dev's tabs it replaces are backed up first, in the app's backup shape (src/lib/ops/backup.ts); put them back with
 //   vercel env pull <file> --environment=preview --git-branch=dev && SIMMER_DATA_PREFIX=simmer-test node scripts/restore.mjs <file> latest
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -20,6 +20,7 @@ import { pathToFileURL } from "node:url";
 const SOURCE = "simmer";
 const DEST = "simmer-test"; // hard-coded: the household's data is never written
 export const KEEP_BACKUPS = 7; // as the app keeps (src/lib/ops/backup.ts)
+export const MAX_TAB_BYTES = 900_000; // as src/lib/ops/backup.ts: Upstash's free tier takes requests up to 1 MB
 
 /** The household's own data: each tab's rows (and its version, counted up so open pages load the new rows). */
 export const COPY = ["Bought", "Freezer", "Groups", "Ingredients", "List", "Lunch plan", "Lunches", "Made", "Plan", "Plan counts", "Planned", "Profile", "Recipes", "Safeway", "Staples", "Trips"];
@@ -41,9 +42,11 @@ export const KEEP_DEVS = {
   "helper-away": "the helper's state",
   "helper-push": "the helper's wake-up subscription",
   "jobs": "helper jobs",
+  "jobs-open": "helper jobs",
   "job:": "helper jobs",
   "job-times": "helper job timings",
   "claimed:": "helper jobs",
+  "lock:": "passcode lockout counts",
   "lockout": "passcode lockout counts",
   "cap:": "daily limits",
   "errors": "error list",
@@ -75,6 +78,33 @@ for i = 1, n do
 end
 return n`;
 
+/**
+ * Splits COPY_TABS EVAL commands into batches under `maxBytes` so combined tab sizes never hit Upstash's 1 MB request cap.
+ * Every key in every batch is validated with `devOnly`.
+ */
+export function copyTabCommands(copyList, prodTabs, maxBytes = 850_000) {
+  const entries = copyList.map((t, i) => ({ tab: t, val: prodTabs[i] ?? "" }));
+  if (!entries.length) return [];
+  const encode = (batch) => {
+    const keys = [...batch.map((e) => `${DEST}:tab:${e.tab}`), ...batch.map((e) => `${DEST}:tabv:${e.tab}`)];
+    devOnly(keys);
+    const cmd = ["EVAL", COPY_TABS, keys.length, ...keys, batch.length, ...batch.map((e) => e.val)];
+    return { cmd, bytes: Buffer.byteLength(JSON.stringify(cmd.map(String))) };
+  };
+  const out = [];
+  let batch = [];
+  for (const e of entries) {
+    if (batch.length && encode([...batch, e]).bytes > maxBytes) {
+      out.push(encode(batch).cmd);
+      batch = [e];
+    } else {
+      batch.push(e);
+    }
+  }
+  if (batch.length) out.push(encode(batch).cmd);
+  return out;
+}
+
 /** The checkout linked to the Vercel project: this one, or (in a worktree, which has no .vercel) the main one. */
 function linked(root) {
   if (existsSync(path.join(root, ".vercel/project.json"))) return root;
@@ -84,15 +114,16 @@ function linked(root) {
   throw new Error("No Vercel link here or in the main checkout: run `vercel link` in the simmer folder first.");
 }
 
-/** The variables of one Vercel environment, from a temporary file deleted as soon as it's read. */
+/** The variables of one Vercel environment, from a temporary file inside a private temp directory deleted as soon as read. */
 function pull(cwd, args) {
-  const tmp = path.join(tmpdir(), `simmer-copy-${process.pid}-${Date.now()}.env`);
+  const dir = mkdtempSync(path.join(tmpdir(), "simmer-copy-"));
+  const tmp = path.join(dir, "env");
   try {
     const r = spawnSync("vercel", ["env", "pull", tmp, ...args, "-y"], { cwd, stdio: ["ignore", "ignore", "inherit"] });
     if (r.status !== 0 || !existsSync(tmp)) throw new Error(`Couldn't pull keys from Vercel (${args.join(" ")}).`);
     const text = readFileSync(tmp, "utf8");
     return Object.fromEntries(text.split(/\r?\n/).map((l) => l.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"(.*)"$/s, "$1")]));
-  } finally { rmSync(tmp, { force: true }); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 const client = (url, token) => async (...cmd) => {
@@ -146,28 +177,40 @@ export async function run(read, write, apply, now = new Date()) {
   // Back up Dev's tabs about to be replaced, in the app's shape (index written last, so a backup with one is whole).
   const prefix = `${DEST}:backup:`, key = `${prefix}${now.toISOString()}`;
   const held = COPY.map((t, i) => [t, devTabs[i]]).filter(([, v]) => v != null);
-  for (const [t, v] of held) { devOnly([`${key}:${t}`]); await write("SET", `${key}:${t}`, v); }
+  const keptTabs = [], skippedTabs = [];
+  for (const [t, v] of held) {
+    const b = bytes(v);
+    if (b > MAX_TAB_BYTES) { skippedTabs.push({ tab: t, bytes: b }); continue; }
+    devOnly([`${key}:${t}`]);
+    await write("SET", `${key}:${t}`, v);
+    keptTabs.push(t);
+  }
   devOnly([key]);
-  await write("SET", key, JSON.stringify({ tabs: held.map(([t]) => t), skipped: [] }));
+  await write("SET", key, JSON.stringify({ tabs: keptTabs, skipped: skippedTabs }));
   const all = await scan(read, `${prefix}*`);
   const times = [...new Set(all.map((k) => k.slice(prefix.length, prefix.length + 24)))].filter((t) => /^\d{4}-.*Z$/.test(t)).sort();
   const old = new Set(times.slice(0, Math.max(0, times.length - KEEP_BACKUPS)));
   const gone = all.filter((k) => old.has(k.slice(prefix.length, prefix.length + 24)));
   for (let i = 0; i < gone.length; i += 100) { devOnly(gone.slice(i, i + 100)); await write("DEL", ...gone.slice(i, i + 100)); }
-  out.push("", `Backed up Dev's ${held.length} tabs as ${now.toISOString()}.`);
+  out.push("", `Backed up Dev's ${keptTabs.length} tabs as ${now.toISOString()}${skippedTabs.length ? ` (skipped ${skippedTabs.length} over ${MAX_TAB_BYTES} B)` : ""}.`);
 
-  // Every tab and its version in one step, so an open page never sees half a copy.
-  const keys = [...COPY.map((t) => `${DEST}:tab:${t}`), ...COPY.map((t) => `${DEST}:tabv:${t}`)];
-  devOnly(keys);
-  const n = await write("EVAL", COPY_TABS, keys.length, ...keys, COPY.length, ...prodTabs.map((v) => v ?? ""));
+  // Every tab and its version in batches under 1 MB, each batch updating rows + versions together.
+  let n = 0;
+  for (const cmd of copyTabCommands(COPY, prodTabs)) n += Number(await write(...cmd)) || 0;
   let p = 0;
-  for (const k of products) {
-    const [v, ms] = [await read("GET", k), Number(await read("PTTL", k))];
-    if (v == null || ms === -2) continue;
-    const to = `${DEST}:${k.slice(SOURCE.length + 1)}`;
-    devOnly([to]);
-    await (ms > 0 ? write("SET", to, v, "PX", ms) : write("SET", to, v));
-    p++;
+  for (let i = 0; i < products.length; i += 50) {
+    const batch = products.slice(i, i + 50);
+    const vals = (await read("MGET", ...batch)) ?? [];
+    for (let j = 0; j < batch.length; j++) {
+      const k = batch[j], v = vals[j];
+      if (v == null) continue;
+      const ms = Number(await read("PTTL", k));
+      if (ms === -2) continue;
+      const to = `${DEST}:${k.slice(SOURCE.length + 1)}`;
+      devOnly([to]);
+      await (ms > 0 ? write("SET", to, v, "PX", ms) : write("SET", to, v));
+      p++;
+    }
   }
   const after = await sizes(await scan(read, `${DEST}:*`));
   return [...out, `Copied ${n} tabs and ${p} products. Dev (${DEST}) is now ${kb(after)}.`];

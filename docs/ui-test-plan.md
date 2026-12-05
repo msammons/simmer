@@ -52,7 +52,7 @@ Redis, no Safeway). **R** = needs the real data, the helper and Safeway; **never
 | 4.1 | Open Meals | No heading; New plan in the top bar beside Settings when there are dinners or things on the list; seven days from today as "Wed, Nov 18" (dates, never Today or Tomorrow), each ending with one grey "Add meal" row after its meals; "Show more days" for fourteen; no Quick/Regular per day, no suggestions | L |
 | 4.2 | Add meal on a day | A sheet titled with that day: "Find a recipe" (not focused), a pill for each kind with All first (Quick, Regular, Kids' dinners, Breakfast, Lunch, Desserts, Sides), and her recipes under each kind's heading, A to Z, names only | L |
 | 4.3 | Tap a pill | Only that kind; the pill lit; All shows every kind again | L |
-| 4.4 | Search there | Any recipe of the lit kind (or any, with All); no match: a grey "No recipe called …"; a kind with none: a grey "No recipes" | L |
+| 4.4 | Search there | Any recipe of the lit kind (or any, with All); no match offers her words first as a write-in meal (`Add “…”`) with no recipe; a kind with none: a grey "No recipes" | L |
 | 4.5 | A recipe already on that day | Greyed, "Planned" on the right, can't be tapped (it can go on another day) | L |
 | 4.6 | Pick a recipe | The sheet closes at once and the dinner shows on that day (no "Saving…", no note bar); a typed meal has no recipe and says so when tapped | L |
 | 4.7 | Tap a dinner | Opens its recipe; a dinner that isn't Quick or Regular shows its kind (Kids', Dessert, Side…) on the right | L |
@@ -91,10 +91,10 @@ Redis, no Safeway). **R** = needs the real data, the helper and Safeway; **never
 | # | Do | Expect | Where |
 |---|----|--------|-------|
 | 6.1 | Open Shop | An "Add item" field, a filter under the top bar (All, Safeway, Trader Joe's, Costco), a line with Shop's ⋯ on the right, then each store that has things (Safeway, Trader Joe's, Costco); nothing at all says "Nothing to buy" | L |
-| 6.2 | Each row | A round tick, the household's name, one small line (Safeway's product and "Need …", or the amount); every row the same height; long names wrap | L |
+| 6.2 | Each row | Layout E: a round tick, a Safeway product photo (or empty space when unpicked), full product name on up to two lines, and one small line under it (size · price · Need …); rows grouped by store and store area in walking order | L |
 | 6.3 | Tick a row | Struck through (Show checked on) or hidden (off); nothing says "Saving…" | L |
 | 6.4 | Shop's ⋯ | "Show checked" with a ✓ when on (remembered on this phone); "Mark the Safeway cart bought" only with something in the cart | L |
-| 6.5 | A row's ⋯ | Pick another (Safeway rows with a product), Get it at Trader Joe's / Costco / Safeway; a thing in the cart can't move | L |
+| 6.5 | A row's ⋯ | Product details (Safeway rows with a product), Pick another (Safeway rows with a product), Change area (opens the store's areas sheet), Get it at Trader Joe's / Costco / Safeway; a thing in the cart can't move; out-of-stock cart items show Remove (confirm, then removes from Safeway cart and resets pick) | L |
 | 6.6 | Add item on Shop | The row appears on its store with a guessed section; the same thing twice joins one row | L |
 | 6.7 | Safeway rows with known products | A + on each; an "Add favorites" button (no number, the same look as the row +) on the line above the list, just left of the ⋯ and centred with it and Check out, with more than one; at 375 and 390 wide the line fits whole (Check out with its cart picture, Add favorites, ⋯; no price on the line; status words cut short first); one tap puts them all in the cart and every row shows its count at once | R |
 | 6.8 | A Safeway row with nothing remembered | A "Find" button; Find opens Safeway's choices in a sheet, one item at a time ("3 of 8"), each starting at the top of the sheet | R |
@@ -107,7 +107,7 @@ Redis, no Safeway). **R** = needs the real data, the helper and Safeway; **never
 | 6.14 | Safeway cart emptied without ordering | Simmer's cart empties; the list rows stay; the helper visits Purchases → Online, then the cart again | R |
 | 6.15 | Order placed on Safeway, then Shop | The cart's rows come off Safeway's list by themselves and the trip is recorded | R |
 | 6.16 | Mark the Safeway cart bought | Asks "Mark the cart bought?"; the cart and what it was for come off at once | R |
-| 6.17 | Helper not running (two minutes or more) | "Can't reach Safeway right now. Check things off in the store instead."; Safeway rows are a plain checklist (no +, Find or −); back once it checks in | L |
+| 6.17 | Helper not running | Check out is greyed with "Not connected" in the small status line beside it (tapping Check out looks again); Safeway rows are a plain checklist (no +, Find or −); back once it checks in | L |
 | 6.18 | Safeway signed out on the computer | The cart greyed, Check out greyed (its words never change) with "Signed out" in the small status line beside it; pressing it looks again ("Looking…" there); rows are a checklist; coming back after signing in reads the cart again | R |
 | 6.19 | Find from the phone with Chrome idle | The search starts within a couple of seconds (a push wakes the helper) | R |
 
