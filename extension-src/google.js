@@ -52,7 +52,7 @@ export async function googlePage(action, arg) {
 // Runs inside Safeway's sign-in service (`G.service`, the hop before and after Google), passed to
 // chrome.scripting.executeScript, so it must not use anything from outside itself. Reads only: it presses nothing, types
 // nothing, and keeps no address (any address shown is kept as "(address)"), no run of digits (a phone or a code, kept as
-// "#") and no part of the page's address after its path. Dec 2, Matt's cold starts on Dev: the tab sat here, in the background, after Sam's account was pressed on Google.
+// "#") and no part of the page's address after its path. Dec 2, Sam's cold starts on Dev: the tab sat here, in the background, after Sam's account was pressed on Google.
 // `G.service`: its hosts (Safeway's live settings use ciam.albertsons.com, Dec 3).
 //
 // servicePage("read", { G }) → { seen: { title, path, shown, focus, heads, buttons, fields, password, words } }

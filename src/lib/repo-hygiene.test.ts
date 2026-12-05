@@ -45,14 +45,6 @@ const FORBIDDEN_HASHES = new Set([
   "d59882d02236",
 ]);
 
-/** Temporary allowlist: checkout-fingerprinted files scrubbed in PR 4/5 so this PR keeps checkout-print.json untouched. */
-const FINGERPRINTED_ALLOWLIST = new Set([
-  "extension-src/google.js",
-  "extension-src/page.js",
-  "extension-src/safeway.js",
-  "src/lib/safeway-helper.mjs",
-]);
-
 const FORBIDDEN_AI_LINES = [
   `Generated with ${"[Claude Code]"}`,
   `Co-Authored-By: ${"Claude"}`,
@@ -79,7 +71,6 @@ describe("public repo hygiene (docs/WORKING.md)", () => {
     const hits: string[] = [];
     for (const full of files) {
       const rel = path.relative(ROOT, full).replace(/\\/g, "/");
-      if (FINGERPRINTED_ALLOWLIST.has(rel)) continue;
       const text = readFileSync(full, "utf8");
       const seen = new Set<string>();
       for (const m of text.matchAll(/[a-zA-Z]+/g)) {
