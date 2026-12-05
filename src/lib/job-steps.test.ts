@@ -106,6 +106,27 @@ describe("the jobs route", () => {
     expect(Date.now() - t).toBeLessThan(1500);
   });
 
+  it("stops waiting promptly when AbortSignal aborts and throttles overdue checks across polls", async () => {
+    const j = await queueJob("cart", {});
+    await takeJob("1.0.0", false);
+    const acPre = new AbortController();
+    acPre.abort();
+    const tPre = Date.now();
+    expect((await waitForJob(j.id, 5_000, "", acPre.signal))?.status).toBe("working");
+    expect(Date.now() - tPre).toBeLessThan(150);
+
+    const acMid = new AbortController();
+    const getSpy = vi.spyOn(kv(), "get");
+    setTimeout(() => acMid.abort(), 450);
+    const tMid = Date.now();
+    expect((await waitForJob(j.id, 5_000, "", acMid.signal))?.status).toBe("working");
+    expect(Date.now() - tMid).toBeLessThan(1_000);
+    // Queue status is checked at most once at the start of a < 2_000 ms wait instead of on every 300 ms poll.
+    const queueReads = getSpy.mock.calls.filter(([k]) => String(k).includes(":helper")).length;
+    getSpy.mockRestore();
+    expect(queueReads).toBeLessThanOrEqual(1);
+  });
+
   it("refuses a step without the passcode", async () => {
     const r = await route.POST(new Request("http://x/api/safeway/jobs", { method: "POST", body: JSON.stringify({ op: "step", id: "x", step: "cart", at: 1 }), headers: { "content-type": "application/json", "x-real-ip": "1.2.3.5" } }));
     expect(r.status).toBe(401);

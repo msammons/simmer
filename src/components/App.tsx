@@ -4,6 +4,7 @@ import { ActivityScreen, PhoneNote, usePanelActivity } from "./Activity";
 import { type RecipeSection, api, applyTheme, AuthError, framed, LockedError, passcodeFromPanel, SIGNED_OUT, store, tellPanelSignedOut, type Draft, type Frozen, type Ingredient, type Item, type Kind, type Kitchen, type ListChange, type ListState, type Section, type Store, type NewDish, type PlanChange, type PlanData, type Recipe, type Theme } from "@/lib/client";
 import { onProblem, stores, useList, usePlan, useRecipes, useStore } from "@/lib/app-data";
 import { PasscodeScreen } from "./PasscodeScreen";
+import { clearProductCache } from "./Product";
 import { SafewayHost, useSafewayCart } from "./Safeway";
 import { ShopScreen, type ShopActions } from "./Shop";
 import { StockScreen, type StockActions } from "./Stock";
@@ -114,6 +115,8 @@ export default function App() {
   const signOut = useCallback(() => {
     store.setPasscode(null);
     tellPanelSignedOut();
+    clearProductCache();
+    void import("./Ordering").then((m) => m.clearOrderingCache()).catch(() => {});
     loaded.current = false;
     setPassError("Wrong passcode.");
     setSettings(false); setSheet(null); setAddingOne(null); setPickingDay(null); setStartingPlan(false); setRetry(null); setProblem(null);
@@ -255,7 +258,7 @@ export default function App() {
       if (c.op === "clear") return { ...p, dishes: [], old: [...old, ...p.dishes.map((d) => ({ ...d, day: d.day || todayIn() }))] };
       // Switched back on: on its day, or today if that has passed, as the server moves it.
       if (c.op === "on") { const d = old.find((x) => x.id === c.id), today = todayIn(); return d ? { ...p, old: old.filter((x) => x.id !== c.id), dishes: [...p.dishes, { ...d, added: today, day: d.day && d.day > today ? d.day : today }] } : p; }
-      if (c.op === "made" || c.op === "remove") return { ...p, dishes: p.dishes.filter((d) => d.id !== c.id), lunches: p.lunches.filter((l) => l.id !== c.id) };
+      if (c.op === "made" || c.op === "remove") return { ...p, dishes: p.dishes.filter((d) => d.id !== c.id) };
       if (c.op === "change" && "day" in c) return { ...p, dishes: p.dishes.map((d) => (d.id === c.id ? { ...d, day: c.day } : d)) };
       return p;
     });

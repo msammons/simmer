@@ -21,6 +21,12 @@ export type ProductSeen = { id: string; name: string; image?: string; price?: st
 // "More details" shows them at once and two taps never read twice.
 const known = new Map<string, ProductDetails | null>();
 const reading = new Map<string, Promise<ProductDetails | null>>();
+
+/** Clears per-session product details and in-flight promises on sign-out. */
+export function clearProductCache() {
+  known.clear();
+  reading.clear();
+}
 /**
  * The details, read only when "More details" is tapped (Sam, Dec 1): kept on the server, else read off Safeway's page by
  * the helper on the computer (Safeway's bot check turns Simmer's server away). Throws when they didn't come.

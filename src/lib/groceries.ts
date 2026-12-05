@@ -7,11 +7,12 @@ import { generateJson } from "./gemini";
 import { append, atomically, change, inTransaction, load, loadAll, memo, outside, save, strings, table, transact } from "./store";
 import { AppError } from "./errors";
 import { withinCap } from "./ops/caps";
+import { skipSlow } from "./ops/route";
 import { newId, yes } from "./parse";
 import { known, norm, parseEntry, plainFractions, UNIT_NAMES } from "./words";
 import { afterChange, groupsOf, putInGroup, renamed, union, type Group } from "./groups";
 import { heldIds, removalOf } from "./stock-rows";
-import { CART_TAB, looseCartNames, retieCart } from "./safeway";
+import { CART_TAB, loadPicks, looseCartNames, retieCart } from "./safeway";
 import { allAreas, AREAS, asArea, OTHER, type Areas } from "./areas";
 
 export const STORES = ["safeway", "trader-joes", "costco"] as const;
@@ -124,21 +125,23 @@ export const SECTION_READS = [INGREDIENTS.tab];
  * that only need the rows (the change's own answer guesses).
  */
 export async function loadList(opts: { guess?: boolean } = {}): Promise<{ items: Item[]; staples: Staple[]; groups: Group[]; areas: Record<string, Areas> }> {
-  const [items, staples, groups, filed] = await loadAll(LIST, STAPLES, GROUPS, INGREDIENTS); // one read
+  const [loadedItems, loadedStaples, groups, filed] = await loadAll(LIST, STAPLES, GROUPS, INGREDIENTS); // one read
+  let items = loadedItems, staples = loadedStaples;
   const saved = new Map<string, Areas | undefined>();
   for (const f of filed) if (!saved.has(norm(f.name))) saved.set(norm(f.name), f.areas);
   const areas: Record<string, Areas> = {};
   const missing = new Map<string, Ask>();
+  const m = memo();
   for (const x of items) {
     const k = norm(x.item), a = saved.get(k);
     if (a && Object.keys(a).length) areas[k] = a;
-    if (!x.check && !allAreas(a) && !AREAS_ASKED.has(k)) missing.set(k, { name: x.item, store: x.store, section: x.section, areasOnly: true });
+    if (!x.check && !allAreas(a) && (!AREAS_ASKED.has(k) || m.has(`guess:result:${k}`))) missing.set(k, { name: x.item, store: x.store, section: x.section, areasOnly: true });
   }
   // Safeway cart lines that aren't for anything on the list (Dec 4): by product name, their Safeway area guessed the same way.
   for (const name of await looseCartNames(items)) {
     const k = norm(name), a = saved.get(k);
     if (a && Object.keys(a).length) areas[k] = a;
-    if (!allAreas(a) && !AREAS_ASKED.has(k) && !missing.has(k)) missing.set(k, { name, store: "safeway", areasOnly: true });
+    if (!allAreas(a) && (!AREAS_ASKED.has(k) || m.has(`guess:result:${k}`)) && !missing.has(k)) missing.set(k, { name, store: "safeway", areasOnly: true });
   }
   if (opts.guess !== false) {
     // Added in this change and not known yet: asked whole (store, section and areas), in place of its areas alone.
@@ -147,6 +150,7 @@ export async function loadList(opts: { guess?: boolean } = {}): Promise<{ items:
     if (ask.length) {
       for (const x of ask) AREAS_ASKED.add(norm(x.name));
       const got = await guessNow(ask.slice(0, NOW_LIMIT));
+      if (got.size > 0 && inTransaction()) [items, staples] = await loadAll(LIST, STAPLES);
       if (ask.length > NOW_LIMIT) await guessLater(ask.slice(NOW_LIMIT));
       // What she moved stays hers: a guess only fills an area not known.
       for (const [k, a] of got) areas[k] = { ...a, ...areas[k] };
@@ -160,15 +164,16 @@ const NOW_LIMIT = 20;
 const NOW_WAIT_MS = 8_000;
 
 /**
- * Guesses now, outside the read's transaction (its writes are their own; a change around it runs again from the rows
- * written, which have the areas). The areas guessed, by name. A guess that doesn't come back is asked again next read.
+ * Guesses now, joining an active transaction when one is running so filing writes commit with it (and aren't raced
+ * as a CAS conflict or stale ETag). Suppresses slow-route noise while waiting on Gemini.
  */
 async function guessNow(ask: Ask[]): Promise<Map<string, Areas>> {
   if (!process.env.GEMINI_API_KEY) return new Map();
+  skipSlow();
   const asked = memo();
   for (const x of ask) asked.set(`file:${norm(x.name)}`, true);
   try {
-    return await outside(() => guessFilings(ask, NOW_WAIT_MS));
+    return await guessFilings(ask, NOW_WAIT_MS);
   } catch (e) {
     console.error("couldn't file", ask.map((x) => x.name), e);
     for (const x of ask) AREAS_ASKED.delete(norm(x.name));
@@ -251,25 +256,43 @@ type Guess = { name: string; store: string; section: string; safeway_area: strin
  * One question for things not known yet: their store, their section, and (Dec 3) their area in each store for Shop.
  * A thing already filed whose areas aren't all there is asked too, for the areas only (its store and section stay).
  */
+type Guessed = { name: string; kept: boolean; areasOnly?: boolean; f: Filing };
 async function guessFilings(names: Ask[], timeoutMs = 20_000): Promise<Map<string, Areas>> {
   const saved = await savedFilings(); // remembered meanwhile (she moved it, or another add asked): not asked again
   const ask = [...new Map(names.filter((x) => !allAreas(saved.get(norm(x.name))?.areas)).map((x) => [norm(x.name), x])).values()].slice(0, 80);
   if (!ask.length) return new Map();
-  if (!(await withinCap("filing"))) return new Map();
-  const areaProp = (s: Store) => ({ type: "STRING", enum: [...AREAS[s]] });
-  const { data } = await generateJson<{ items: Guess[] }>(
-    `Family grocery list items, one per line. For each, with its name exactly as written: which store they would usually buy it at, which part of the list it is, and which area of each store it is found in. Stores: safeway (most things; the default), trader-joes (only Trader Joe's own products, like their frozen meals or dressings), costco (bulk household things like toilet paper). Sections: fresh (produce, dairy, meat, bread), pantry (shelf-stable food), freezer, household (not food). Areas, as each store is laid out: Safeway: ${AREAS.safeway.join(", ")}. Trader Joe's: ${AREAS["trader-joes"].join(", ")}. Costco: ${AREAS.costco.join(", ")}. Use Other only when nothing else fits.\n\n${ask.map((x) => x.name).join("\n")}`,
-    { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, store: { type: "STRING", enum: [...STORES] }, section: { type: "STRING", enum: [...SECTIONS] }, safeway_area: areaProp("safeway"), trader_joes_area: areaProp("trader-joes"), costco_area: areaProp("costco") }, required: ["name", "store", "section", "safeway_area", "trader_joes_area", "costco_area"] } } }, required: ["items"] },
-    { light: true, timeoutMs },
-  );
-  const answers = Array.isArray(data.items) ? data.items : [];
-  const got = new Map(answers.map((g) => [norm(String(g?.name ?? "")), g]));
-  const guessed = ask.flatMap((x, i) => {
-    const g = got.get(norm(x.name)) ?? (answers.length === ask.length ? answers[i] : undefined);
-    if (!g) return [];
-    const areas = Object.fromEntries(STORES.map((s) => [s, asArea(s, g[AREA_CELL[s] as keyof Guess]) ?? OTHER])) as Areas;
-    return [{ name: x.name, kept: Boolean(x.store), areasOnly: x.areasOnly, f: { store: x.store ?? asStore(String(g.store ?? "")), section: x.areasOnly && x.section ? x.section : asSection(String(g.section ?? "")), areas } }];
-  });
+  const m = memo();
+  const fromMemo: Guessed[] = [];
+  const need: Ask[] = [];
+  for (const x of ask) {
+    const cached = m.get(`guess:result:${norm(x.name)}`) as Guessed | undefined;
+    if (cached) fromMemo.push(cached);
+    else need.push(x);
+  }
+  let fresh: Guessed[] = [];
+  if (need.length) {
+    if (!(await withinCap("filing"))) {
+      if (fromMemo.length) await transact(() => refile(fromMemo));
+      return new Map(fromMemo.map((g) => [norm(g.name), g.f.areas ?? {}]));
+    }
+    const areaProp = (s: Store) => ({ type: "STRING", enum: [...AREAS[s]] });
+    const { data } = await generateJson<{ items: Guess[] }>(
+      `Family grocery list items, one per line. For each, with its name exactly as written: which store they would usually buy it at, which part of the list it is, and which area of each store it is found in. Stores: safeway (most things; the default), trader-joes (only Trader Joe's own products, like their frozen meals or dressings), costco (bulk household things like toilet paper). Sections: fresh (produce, dairy, meat, bread), pantry (shelf-stable food), freezer, household (not food). Areas, as each store is laid out: Safeway: ${AREAS.safeway.join(", ")}. Trader Joe's: ${AREAS["trader-joes"].join(", ")}. Costco: ${AREAS.costco.join(", ")}. Use Other only when nothing else fits.\n\n${need.map((x) => x.name).join("\n")}`,
+      { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, store: { type: "STRING", enum: [...STORES] }, section: { type: "STRING", enum: [...SECTIONS] }, safeway_area: areaProp("safeway"), trader_joes_area: areaProp("trader-joes"), costco_area: areaProp("costco") }, required: ["name", "store", "section", "safeway_area", "trader_joes_area", "costco_area"] } } }, required: ["items"] },
+      { light: true, timeoutMs },
+    );
+    const answers = Array.isArray(data.items) ? data.items : [];
+    const got = new Map(answers.map((g) => [norm(String(g?.name ?? "")), g]));
+    fresh = need.flatMap((x, i) => {
+      const g = got.get(norm(x.name)) ?? (answers.length === need.length ? answers[i] : undefined);
+      if (!g) return [];
+      const areas = Object.fromEntries(STORES.map((s) => [s, asArea(s, g[AREA_CELL[s] as keyof Guess]) ?? OTHER])) as Areas;
+      const entry: Guessed = { name: x.name, kept: Boolean(x.store), areasOnly: x.areasOnly, f: { store: x.store ?? asStore(String(g.store ?? "")), section: x.areasOnly && x.section ? x.section : asSection(String(g.section ?? "")), areas } };
+      m.set(`guess:result:${norm(x.name)}`, entry);
+      return [entry];
+    });
+  }
+  const guessed = [...fromMemo, ...fresh];
   if (guessed.length) await transact(() => refile(guessed));
   return new Map(guessed.map((g) => [norm(g.name), g.f.areas ?? {}]));
 }
@@ -462,8 +485,9 @@ const joinFor = (now: string, what: string) => {
  * lines, each then for its own row or, once that row has gone and the thing is back on the list, the row now there
  * (`heldIds`, Nov 24 night: the bread).
  */
-export type Held = Set<string> | { itemId: string; item: string }[];
-const heldOf = (h: Held, items: Item[]): Set<string> => (h instanceof Set ? h : heldIds(h, items));
+export type Held = Set<string> | { itemId: string; item: string; productId?: string }[];
+const heldOf = async (h: Held, items: Item[]): Promise<Set<string>> =>
+  h instanceof Set ? h : heldIds(h, items, h.length ? await loadPicks() : []);
 
 /**
  * A dinner off the plan (taken off, swapped, or replaced by starting over; Nov 10): what only it needed comes off the
@@ -474,7 +498,7 @@ const heldOf = (h: Held, items: Item[]): Set<string> => (h instanceof Set ? h : 
 export const takeOffFor = atomically(async (needs: { item: string; quantity: string; for: string; stay?: boolean }[], inCart: Held = new Set()): Promise<number> => {
   if (!needs.length) return 0;
   const items = await load(LIST);
-  const held = heldOf(inCart, items);
+  const held = await heldOf(inCart, items);
   // Each dinner's helpings of a thing together: planned twice and taken off, both amounts come off.
   const helpings = new Map<string, { key: string; for: string; amounts: string[]; stay: boolean }>();
   for (const n of needs) {
@@ -514,7 +538,7 @@ export const takeOffFor = atomically(async (needs: { item: string; quantity: str
  * came off.
  */
 export const finishShop = atomically(async (inCart: Held = new Set(), keep = false): Promise<number> => {
-  const items = await load(LIST), held = heldOf(inCart, items);
+  const items = await load(LIST), held = await heldOf(inCart, items);
   const off = items.filter((x) => !held.has(x.id) && (x.checked || x.check || !keep));
   // What was ticked as got is written down as bought first (Nov 14: Done shopping is gone, so this is where it's noted).
   await recordBought(off.filter((x) => x.checked));
@@ -612,7 +636,7 @@ const recordBought = (gone: Item[]) => append(BOUGHT, gone.map((x) => ({ item: x
  * everything else stays, other stores' too.
  */
 export const doneShopping = atomically(async (store: Store, inCart: Held = new Set()): Promise<number> => {
-  const items = await load(LIST), also = heldOf(inCart, items);
+  const items = await load(LIST), also = await heldOf(inCart, items);
   const gone = items.filter((x) => x.store === store && (x.checked || also.has(x.id)));
   await recordBought(gone);
   await editList([], new Set(gone.map((x) => x.id)));

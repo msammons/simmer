@@ -226,6 +226,23 @@ function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) 
   return <button type="button" onClick={onClick} aria-label={`Remove ${name} from the cart`} className={`${pill} glass text-accent`}>Remove</button>;
 }
 
+/** Local input state isolated from ShopScreen so typing does not re-render every store/area group. */
+function ShopAddForm({ onAdd }: { onAdd: (text: string) => void }) {
+  const [text, setText] = useState("");
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    onAdd(t);
+  };
+  return (
+    <form onSubmit={submit} className="flex gap-2">
+      <AddField value={text} onChange={setText} placeholder="Add item" label="Add item" />
+    </form>
+  );
+}
+
 /** The list comes from its store; the Safeway cart and its jobs from SafewayHost (kept across tab taps). */
 export function ShopScreen({ act }: { act: ShopActions }) {
   const list = useList();
@@ -234,7 +251,6 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   // to the front, on any tab (SafewayHost), within the same minute's rule.
   const { look } = sw;
   useEffect(() => { queueMicrotask(look); }, [look]);
-  const [text, setText] = useState("");
   const [finding, setFinding] = useState<string | null>(null); // the Safeway item whose choices are open, by id
   const [details, setDetails] = useState<ProductSeen | null>(null); // the Safeway product whose details are open
   // Show got (Nov 14): on, ticked things stay, struck through; off, they're hidden. Only the toggle decides; remembered
@@ -282,14 +298,6 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const addUsual = (f: FindItem) => { if (f.picked) { const w = want(f); void sw.setQty(w.p, w.qty, w.query, w.forItem); } };
   // Usuals not in the cart yet, for Add favorites: every row shows its count at once; Safeway takes them one after another.
   const usual = toFind.filter((f) => f.picked && !lineOf.has(f.id) && !(pending[f.picked.id] > 0));
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const t = text.trim();
-    if (!t) return;
-    setText("");
-    void act.add(t);
-  };
 
   // What the filter shows.
   const here = where === "all" ? items : items.filter((i) => i.store === where);
@@ -379,9 +387,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
           the same place as on List. */}
       <BrandBar below={(
         <div className="space-y-3">
-          <form onSubmit={submit} className="flex gap-2">
-            <AddField value={text} onChange={setText} placeholder="Add item" label="Add item" />
-          </form>
+          <ShopAddForm onAdd={(t) => void act.add(t)} />
           <Segmented label="Store" value={where} options={WHERE} onChange={setWhere} />
         </div>
       )} />

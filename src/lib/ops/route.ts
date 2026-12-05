@@ -1,6 +1,7 @@
 // What every API route does the same way (Nov 19): the passcode (with the wrong-guess limit, lockout.ts), reading the
 // body, the friendly answer when something fails (unexpected failures also go to the owner's error list, errors.ts),
 // slow answers noted in the same list (Dec 4), and answers that are never cached.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { after } from "next/server";
 import { unauthorized } from "../auth";
 import { AppError } from "../errors";
@@ -40,8 +41,14 @@ export function report(e: unknown, req: Request, where?: string) {
  */
 export const SLOW_MS = 1_000;
 const WAITS_ON_PURPOSE = new Set(["/api/safeway/jobs", "/api/checkout", "/api/recipes/read"]);
+const slowCtx = new AsyncLocalStorage<{ skip: boolean }>();
+/** Suppresses the slow-route note for this request when a read waited on an external cold lookup (e.g. Gemini filing). */
+export function skipSlow() {
+  const s = slowCtx.getStore();
+  if (s) s.skip = true;
+}
 export function noteIfSlow(req: Request, ms: number) {
-  if (ms < SLOW_MS || WAITS_ON_PURPOSE.has(pathOf(req.url))) return;
+  if (ms < SLOW_MS || WAITS_ON_PURPOSE.has(pathOf(req.url)) || slowCtx.getStore()?.skip) return;
   const save = () => outside(() => recordError({ route: req.url, method: req.method, message: `Slow: ${Math.round(ms)} ms`, where: "slow" }))
     .catch((x) => console.error("couldn't record a slow answer", x));
   try { after(save); } catch { void save(); } // outside a request (tests)
@@ -68,7 +75,7 @@ function proved(res: Response): Response {
  * signs anyone out.
  */
 export function api(fn: (req: Request) => Promise<Response> | Response): (req: Request) => Promise<Response> {
-  return async (req) => {
+  return (req) => slowCtx.run({ skip: false }, async () => {
     const v = await checkPasscode(req);
     if (!v.ok) return v.status === 429 ? Response.json({ error: LOCKED }, { status: 429, ...noStore }) : unauthorized();
     let res: Response;
@@ -83,5 +90,5 @@ export function api(fn: (req: Request) => Promise<Response> | Response): (req: R
       }
     }
     return v.prove ? proved(res) : res;
-  };
+  });
 }
