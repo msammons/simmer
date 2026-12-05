@@ -1,13 +1,11 @@
-# Checks every pull request and every push to main: types, lint, tests, a production build, and the browser smoke test
-# against that build. No secrets: the smoke test runs on the sample data with a test passcode and no Redis.
+# Checks every pull request: types, lint, tests, a production build, and the browser smoke test against that build.
+# Pushes to main are not checked again (Dec 4): main only moves by merging a pull request that already passed. No secrets: the smoke test runs on the sample data with a test passcode and no Redis.
 # Quick (Nov 23): node_modules, Playwright with its browser, and Next's build cache are kept between runs; types, lint
 # and tests run side by side; the smoke test's three setups run side by side, each on its own server.
 name: Check
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
