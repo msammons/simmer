@@ -495,12 +495,12 @@ const began = Date.now();
         const bar = await page.locator("[data-floating-bar]").boundingBox(), nav = await tabBar.boundingBox();
         const add = await stockAddBtn().boundingBox(), menu = await page.getByLabel("More for the list").boundingBox();
         const header = await page.locator(".fixed.max-w-md").first().boundingBox();
-        ok("stock: no top-bar add; unpinned ⋯ sits upper-right above the list; floating bar holds only +",
+        ok("stock: no top-bar add; unpinned ⋯ sits upper-right above the list; floating bar holds only Add item",
           (await page.locator(".fixed.max-w-md input").count()) === 0
           && (await page.locator("[data-floating-bar] button").count()) === 1
           && Boolean(bar && nav && add && menu && header)
           && menu.y > header.y + header.height - 2 && menu.x > 300
-          && bar.y + bar.height <= nav.y + 1 && add.x > 300);
+          && bar.y + bar.height <= nav.y + 1 && add.x > 250 && add.x + add.width >= 370);
       }
       // None of the old things are back on Stock: the legend, the For this plan group, Every week.
       {
@@ -693,7 +693,7 @@ const began = Date.now();
         await filterDlg.getByRole("button", { name: "Close" }).tap(); await gone(filterDlg);
         return checked;
       };
-      ok("shop: Check out is an orange cart circle bottom-right; Add favorites & store filter sit unpinned upper-right on Safeway's row",
+      ok("shop: two-line Check out left, borderless status, two-line Add item right; Add favorites & flush-edge Safeway/Filter upper-right",
         !/\$\d/.test(await page.locator("[data-floating-bar]").innerText())
         && await checkOut.isVisible()
         && (await storeFilterBtn().evaluate((el) => !el.closest("[data-floating-bar]")))
@@ -706,8 +706,8 @@ const began = Date.now();
         const textColor = (l) => l.evaluate((el) => getComputedStyle(el).color);
         const box = await fav.boundingBox();
         ok("shop: Add favorites is a button with the row +'s accent color, button-sized", (await fav.count()) === 1 && (await textColor(fav)) === (await textColor(plus)) && Boolean(box) && box.height >= 32, `${await textColor(fav).catch(() => "")} vs ${await textColor(plus).catch(() => "")}`);
-        // Header row (Safeway + Add favorites + store filter) fits cleanly unpinned, and floating bottom-right holds
-        // high-contrast status tooltip + 44x44 cart circle + 44x44 + above TabBar with zero overflow at 390 and 375 wide.
+        // Header row (Safeway flush left + Add favorites + store filter flush right) and mirrored floating pills
+        // (two-line Check/out left, subtle borderless status text, two-line Add/item right) fit cleanly at 390 and 375 wide.
         const barFits = async () => {
           await page.evaluate(() => { const st = document.querySelector("[data-cart-status]"); st.dataset.was = st.textContent; st.textContent = "Reading your Safeway cart and checking every price…"; });
           await frames();
@@ -717,37 +717,43 @@ const began = Date.now();
             const bar = box(document.querySelector("[data-floating-bar]"));
             const flt = box(document.querySelector("[data-store-filter]"));
             const h2 = box(document.querySelector("[data-shop-store='safeway'] h2"));
+            const card = box(document.querySelector("[data-shop-store='safeway'] [data-shop-area] .sm-rule-full"));
             const favEl = document.querySelector("[data-shop-store='safeway'] button");
             const fav = favEl && favEl.textContent === "Add favorites" ? box(favEl) : null;
             const coEl = document.querySelector("[data-floating-bar] button[aria-label^='Check out']");
             const co = box(coEl);
-            const add = box(document.querySelector("[data-floating-bar] [aria-label='Add item']"));
+            const addEl = document.querySelector("[data-floating-bar] [aria-label='Add item']");
+            const add = box(addEl);
             const st = document.querySelector("[data-cart-status]"), stb = box(st);
-            const pic = coEl.querySelector("svg"), picBox = pic && box(pic);
+            const coPic = coEl.querySelector("svg"), coTxt = coEl.querySelector("span[aria-hidden]");
+            const addPic = addEl.querySelector("svg"), addTxt = addEl.querySelector("span[aria-hidden]");
             const mid = (b) => b.top + b.height / 2;
-            const headerOk = h2.right <= (fav ? fav.left : flt.left) + 0.5
-              && (!fav || (fav.right <= flt.left + 0.5 && Math.abs(mid(fav) - mid(flt)) <= 1.5))
-              && flt.right <= innerWidth;
-            const ok = headerOk
-              && Math.round(co.width) === 44 && Math.round(co.height) === 44
-              && Boolean(picBox && picBox.width >= 16 && picBox.left >= co.left && picBox.right <= co.right)
-              && stb.right <= co.left + 0.5 && co.right <= add.left + 0.5
-              && Math.abs(mid(stb) - mid(co)) <= 1.5 && Math.abs(mid(co) - mid(add)) <= 1.5
+            const headerOk = Math.abs(h2.left - card.left) <= 1 && Math.abs(flt.right - card.right) <= 1
+              && h2.right <= (fav ? fav.left : flt.left) + 0.5
+              && (!fav || (fav.right <= flt.left + 0.5 && Math.abs(mid(fav) - mid(flt)) <= 1.5));
+            const iconTextOk = Boolean(coPic && coTxt && addPic && addTxt)
+              && box(coPic).right <= box(coTxt).left + 1
+              && box(addTxt).right <= box(addPic).left + 1;
+            const noPillBg = getComputedStyle(st).backgroundColor === "rgba(0, 0, 0, 0)";
+            const ok = headerOk && iconTextOk && noPillBg
+              && Math.round(co.height) === 44 && Math.round(add.height) === 44
+              && co.right <= stb.left + 0.5 && stb.right <= add.left + 0.5
+              && Math.abs(mid(co) - mid(stb)) <= 1.5 && Math.abs(mid(co) - mid(add)) <= 1.5
               && bar.bottom <= nav.top + 1
               && document.documentElement.scrollWidth <= innerWidth;
             st.textContent = st.dataset.was;
-            return ok || JSON.stringify({ headerOk, h2, fav, flt, co, add, stb, navTop: nav.top, sw: document.documentElement.scrollWidth, w: innerWidth });
+            return ok || JSON.stringify({ headerOk, iconTextOk, noPillBg, h2, card, fav, flt, co, add, stb, navTop: nav.top, sw: document.documentElement.scrollWidth, w: innerWidth });
           });
           return r;
         };
         const fits390 = await barFits();
-        ok("shop: unpinned header (Safeway, Add favorites, Filter) & floating controls (status, 44x44 cart, +) fit at 390 wide", fits390 === true, fits390);
+        ok("shop: flush header (Safeway, Add favorites, Filter) & mirrored floating pills (Check/out left, borderless status, Add/item right) fit at 390", fits390 === true, fits390);
         // Also check with longest store label ("Safeway") at 375 wide.
         await openFilter(); await filterDlg.getByRole("radio", { name: /^Safeway/ }).tap(); await gone(filterDlg);
         const vp = page.viewportSize();
         await page.setViewportSize({ width: 375, height: 667 }); await frames();
         const fits375 = await barFits();
-        ok("shop: Safeway header + floating cart, +, and status tooltip fit whole at 375 wide", fits375 === true, fits375);
+        ok("shop: Safeway header + mirrored floating pills and borderless status fit whole at 375 wide", fits375 === true, fits375);
         await page.setViewportSize(vp); await frames();
         await openFilter(); await filterDlg.getByRole("radio", { name: /^All/ }).tap(); await gone(filterDlg);
       }
@@ -1175,13 +1181,14 @@ const began = Date.now();
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
       ok("shop: with Safeway out of reach, its rows are a plain checklist", (await page.getByRole("button", { name: /^(Add .* to the cart|Find .* at Safeway|One more .*)$/ }).count()) === 0
         && (await swGroup.getByRole("button", { name: "Add favorites" }).count()) === 0 && (await tick("Milk").count()) === 1);
-      // Not answering (Sam, Nov 23): greyed circular cart button, pressable; high-contrast tooltip pill says Not connected immediately left of it.
+      // Not answering (Sam, Nov 23): greyed Check out pill left, subtle borderless Not connected text immediately right of it.
       const cartStatus = page.locator("[data-cart-status]");
       const awayButton = page.getByRole("button", { name: /^Check out\. Safeway not connected/ });
-      ok("shop: with Safeway out of reach, cart circle is greyed/pressable and high-contrast status tooltip says Not connected beside it",
+      ok("shop: with Safeway out of reach, Check out pill is greyed/pressable left and subtle status text says Not connected beside it",
         (await awayButton.count()) === 1 && (await awayButton.locator("svg").count()) === 1
         && !(await awayButton.isDisabled()) && (await cartStatus.innerText()).trim() === "Not connected"
-        && (await cartStatus.boundingBox()).x + (await cartStatus.boundingBox()).width <= (await awayButton.boundingBox()).x + 1);
+        && (await awayButton.boundingBox()).x + (await awayButton.boundingBox()).width <= (await cartStatus.boundingBox()).x + 1
+        && (await cartStatus.evaluate((el) => getComputedStyle(el).backgroundColor)) === "rgba(0, 0, 0, 0)");
       await page.screenshot({ path: `${dir}/5c-shop-away.png`, fullPage: true });
       // Answering again: tapping Not connected looks again, and Check out comes back.
       awayFake.back();
@@ -1402,8 +1409,9 @@ const began = Date.now();
       ok(`${tag}: a long-named cart thing from Safeway's site shows its price`, (await loose.count()) === 1 && await loose.getByText(/\$5\.99/).isVisible());
       ok(`${tag}: a long-named Safeway row keeps its control`, await page.getByRole("button", { name: /^(Add|Find) Extra large organic/ }).isVisible());
       const co = await page.getByRole("button", { name: "Check out" }).boundingBox();
+      const add = await page.locator("[data-floating-bar]").getByRole("button", { name: "Add item" }).boundingBox();
       const nav = await tabs.boundingBox();
-      ok(`${tag}: circular Check out (44x44) sits in the floating bar above TabBar`, Boolean(co && nav) && Math.round(co.width) === 44 && Math.round(co.height) === 44 && co.y + co.height <= nav.y + 1, JSON.stringify({ co, nav }));
+      ok(`${tag}: Check out sits bottom-left (44h) and Add item bottom-right above TabBar`, Boolean(co && add && nav) && Math.round(co.height) === 44 && Math.round(add.height) === 44 && co.x < add.x && co.y + co.height <= nav.y + 1, JSON.stringify({ co, add, nav }));
     }
     await page.screenshot({ path: `${dir}/5a-shop-${tag}.png`, fullPage: true });
     await page.evaluate(() => { const el = document.getElementById("scroller"); if (el) el.scrollTop = el.scrollHeight; }); await frames();

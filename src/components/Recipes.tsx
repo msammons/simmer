@@ -76,7 +76,9 @@ export function RecipesScreen({ recipes, onOpen, onAdd, freezer = NO_FREEZER }: 
       )}
       {recipes?.length ? (
         <FloatingBar>
-          <FloatingAdd label="Add recipe" onClick={onAdd} />
+          <div className="ml-auto">
+            <FloatingAdd label="Add recipe" lines={["Add", "recipe"]} onClick={onAdd} />
+          </div>
         </FloatingBar>
       ) : null}
     </div>
