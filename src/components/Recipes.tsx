@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type RecipeSection, api, errorText, fileToSend, type Draft, type Frozen, type Effort, type Ingredient, type Recipe } from "@/lib/client";
 import { freezerMatch } from "@/lib/week";
 import { norm } from "@/lib/words";
-import { Alert, BrandBar, Button, Check, ConfirmSheet, EmptyState, Group, Held, IconButton, INPUT, MoreMenu, Row, Segmented, Sheet, TopBar, useSwipe } from "./ui";
+import { Alert, BrandBar, Button, Check, ConfirmSheet, EmptyState, FloatingAdd, FloatingBar, Group, Held, IconButton, INPUT, MoreMenu, Row, Segmented, Sheet, TopBar, useSwipe } from "./ui";
 
 import { Icon } from "./icons";
 const EFFORT: Record<Effort, string> = { quick: "Quick", regular: "Regular" };
@@ -61,13 +61,7 @@ export function RecipesScreen({ recipes, onOpen, onAdd, freezer = NO_FREEZER }: 
   }, [recipes, freezer]);
   return (
     <div className="space-y-6">
-      {/* Add recipe pinned in the top bar, the same pill as Add on Shop and List (Sam, Nov 19). */}
-      <BrandBar below={recipes?.length ? (
-        <button type="button" onClick={onAdd} className="relative flex h-[52px] w-full items-center rounded-full bg-card pl-5 pr-14 text-left active:bg-sunk">
-          <span className="t-body text-muted">Add recipe</span>
-          <span aria-hidden className="absolute right-1 top-1 inline-flex size-11 items-center justify-center rounded-full text-muted"><Icon name="plus" className="size-6" strokeWidth={2} /></span>
-        </button>
-      ) : undefined} />
+      <BrandBar />
       <h1 className="sr-only">Recipes</h1>
       {!recipes ? <Held groups={[1, 5, 4]} /> : !recipes.length ? (
         <EmptyState icon="book" title="No recipes yet" action={<Button onClick={onAdd} icon="plus">Add recipe</Button>} />
@@ -80,6 +74,13 @@ export function RecipesScreen({ recipes, onOpen, onAdd, freezer = NO_FREEZER }: 
           <Some header="Kids' dinners" items={lists.kids} onOpen={onOpen} />
         </>
       )}
+      {recipes?.length ? (
+        <FloatingBar>
+          <div className="ml-auto">
+            <FloatingAdd label="Add recipe" onClick={onAdd} />
+          </div>
+        </FloatingBar>
+      ) : null}
     </div>
   );
 }

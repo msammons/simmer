@@ -7,7 +7,7 @@ import { cartTotal, findItems, money, shownAmount, type FindItem } from "@/lib/s
 import { LOOKING, STEP_WORDS, cartReadWords } from "@/lib/steps";
 import { cartRows, heldIds, tiesOf } from "@/lib/stock-rows";
 import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type SafewayOff } from "./Safeway";
-import { Alert, BrandBar, Check, ConfirmSheet, EmptyState, Group, Held, MoreMenu, Row, Segmented, Sheet, AddField, sameProps, type MoreOption } from "./ui";
+import { Alert, BrandBar, Button, Check, Chip, ConfirmSheet, EmptyState, FloatingAdd, FloatingBar, Group, Held, INPUT_PILL, MoreMenu, Row, Sheet, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
 import { AREAS, areaOf, byArea, splitSize } from "@/lib/areas";
@@ -98,41 +98,11 @@ const OFF_WORDS: Record<SafewayOff, readonly [string, string, string]> = {
   "not-connected": ["Not connected", "Safeway not connected. Check again", "Still not connected"],
 };
 
-/** What's going on, in words, beside Check out (never on the button). */
+/** What's going on, in words, rendered in the floating status pill above Check out (never on the button). */
 function statusWords(cart: CartButton | null): string {
   const off = cart && cart.state !== "ready" && cart.state !== "empty" ? cart : null;
   return !cart ? "" : cart.state === "ready" ? (cart.busy && cart.words) || ""
     : off ? (off.busy ? off.words || LOOKING : off.still ? OFF_WORDS[off.state][2] : OFF_WORDS[off.state][0]) : "";
-}
-
-function TopLine({ cart, menu, add }: { cart: CartButton | null; menu: React.ReactNode; add?: React.ReactNode }) {
-  // Check out always has its cart picture (Sam, Nov 24: with the price gone, Check out, Add favorites and the ⋯ fit whole
-  // at 375 wide); the buttons never shrink, the status words give way.
-  const base = "relative flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 t-sub font-semibold before:absolute before:-inset-y-1 before:inset-x-0 before:content-['']";
-  const icon = <Icon name="cart" className="size-[18px]" strokeWidth={2} />;
-  const status = statusWords(cart);
-  return (
-    // Above the list (Sam, Nov 17): Check out on the left, away from Shop's own ⋯ on the right.
-    <div className="flex min-h-10 items-center gap-2 pl-1 pr-2">
-      {cart && (
-        <span className="flex min-w-0 items-center gap-2">
-          {cart.state === "ready" ? (
-            <button type="button" onClick={cart.onCheckOut} disabled={cart.busy} aria-label={cart.busy && cart.words ? `Check out. ${cart.words}` : undefined}
-              className={`${base} ${cart.busy ? "bg-sunk text-muted" : "bg-accent text-on-accent active:scale-95"}`}>{icon}Check out</button>
-          ) : cart.state === "empty" ? (
-            <button type="button" disabled className={`${base} bg-sunk text-muted`}>{icon}Check out</button>
-          ) : (
-            <button type="button" onClick={cart.onLook} disabled={cart.busy} aria-label={`Check out. ${cart.busy ? "Looking at Safeway" : cart.still ? `${OFF_WORDS[cart.state][2]}. Check again` : OFF_WORDS[cart.state][1]}`}
-              className={`${base} ${cart.busy ? "bg-sunk text-muted" : "bg-sunk text-ink active:scale-95"}`}>{icon}Check out</button>
-          )}
-          {/* Short of room, the status words give way, cut short; the buttons never shrink. */}
-          <span data-cart-status aria-hidden="true" className="min-w-0 shrink-[1000] truncate t-foot text-muted empty:hidden">{status}</span>
-        </span>
-      )}
-      {/* Add favorites sits just left of the ⋯ (Sam, Nov 24): the buttons never shrink; the status words give way first. */}
-      <span className="ml-auto flex shrink-0 items-center gap-1">{add}{menu}</span>
-    </div>
-  );
 }
 
 /**
@@ -245,20 +215,71 @@ function RemoveButton({ name, docked, onClick }: { name: string; docked?: boolea
   );
 }
 
-/** Local input state isolated from ShopScreen so typing does not re-render every store/area group. */
-function ShopAddForm({ onAdd }: { onAdd: (text: string) => void }) {
+/** Filter & view sheet for Shop: pick store (with remaining counts) or toggle Show checked. */
+function ShopFilterSheet({ where, counts, showGot, checkedCount, onWhere, onToggleGot, onClose }: {
+  where: Where; counts: Record<Where, number>; showGot: boolean; checkedCount: number;
+  onWhere: (w: Where) => void; onToggleGot: () => void; onClose: () => void;
+}) {
+  return (
+    <Sheet label="Filter Shop" title="View" onClose={onClose}>
+      <div className="space-y-5 pb-2">
+        <Group header="Store" listRole="radiogroup" listLabel="Store">
+          {WHERE.map((w) => (
+            <Row
+              key={w.value}
+              title={w.label}
+              value={counts[w.value] > 0 ? String(counts[w.value]) : undefined}
+              role="radio"
+              checked={where === w.value}
+              accessory="check"
+              onClick={() => onWhere(w.value)}
+            />
+          ))}
+        </Group>
+        <Group header="Checked items">
+          <Row
+            role="checkbox"
+            checked={showGot}
+            title="Show checked"
+            subtitle={checkedCount > 0 ? `${checkedCount} checked` : undefined}
+            accessory="check"
+            onClick={onToggleGot}
+          />
+        </Group>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Add to shop sheet: opened from the floating +, closes immediately on submit. */
+function ShopAddSheet({ initialStore, onAdd, onClose }: {
+  initialStore: "" | Store; onAdd: (text: string, store?: Store) => void; onClose: () => void;
+}) {
   const [text, setText] = useState("");
+  const [picked, setPicked] = useState<"" | Store>(initialStore);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { inputRef.current?.focus(); }, []);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const t = text.trim();
     if (!t) return;
-    setText("");
-    onAdd(t);
+    onAdd(t, picked || undefined);
   };
   return (
-    <form onSubmit={submit} className="flex gap-2">
-      <AddField value={text} onChange={setText} placeholder="Add item" label="Add item" />
-    </form>
+    <Sheet label="Add item" title="Add to shop" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4 pb-2 pt-1"
+        onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); e.target.blur(); } }}>
+        <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Item name" aria-label="Add item" enterKeyHint="done" autoFocus
+          className={INPUT_PILL} />
+        <div data-noswipe role="radiogroup" aria-label="Store for new item" className="flex gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <Chip role="radio" selected={picked === ""} onClick={() => setPicked("")}>Auto</Chip>
+          {STORES.map((s) => (
+            <Chip key={s} role="radio" selected={picked === s} onClick={() => setPicked(s)}>{STORE_NAMES[s]}</Chip>
+          ))}
+        </div>
+        <Button type="submit" disabled={!text.trim()} className="w-full">Add</Button>
+      </form>
+    </Sheet>
   );
 }
 
@@ -281,6 +302,8 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const [removing, setRemoving] = useState<{ line: CartLine; item: string } | null>(null); // an out-of-stock cart thing waiting on Remove's confirm, with its row's item
   const [checkingOut, setCheckingOut] = useState(false); // the Check out sheet (Nov 13)
   const [where, setWhere] = useState<Where>("all");
+  const [adding, setAdding] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const [pickingArea, setPickingArea] = useState<AreaPick | null>(null); // Change area's sheet
   const areas = list?.areas ?? {};
   const { items, toFind, findable, infos } = useMemo(() => {
@@ -398,35 +421,46 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     status && `status "${status}"`, !live && sw.loaded && "Safeway rows are a plain checklist"].filter(Boolean).join("; "));
 
   const shown = (where === "all" ? STORES : [where]).filter((s) => visible.some((i) => i.store === s) || (s === "safeway" && loose.length > 0));
+  const storeCounts = useMemo(() => {
+    const unchecked = items.filter((i) => !i.checked);
+    return {
+      all: unchecked.length + loose.length,
+      safeway: unchecked.filter((i) => i.store === "safeway").length + loose.length,
+      "trader-joes": unchecked.filter((i) => i.store === "trader-joes").length,
+      costco: unchecked.filter((i) => i.store === "costco").length,
+    } satisfies Record<Where, number>;
+  }, [items, loose.length]);
+  const checkedCount = useMemo(() => items.filter((i) => i.checked).length, [items]);
+  const cartForBar = where !== "all" && where !== "safeway" ? null : cartButton;
+  const barStatus = statusWords(cartForBar);
+  const whereLabel = WHERE.find((w) => w.value === where)?.label ?? "All";
+  const coBase = "pointer-events-auto relative flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 t-sub font-semibold transition";
+  const coIcon = <Icon name="cart" className="size-[18px]" strokeWidth={2} />;
+  const offBar = cartForBar && cartForBar.state !== "ready" && cartForBar.state !== "empty" ? cartForBar : null;
+  const statusPill = cartForBar && (
+    <div className="flex justify-center">
+      {offBar && !offBar.busy ? (
+        <button type="button" onClick={offBar.onLook} data-cart-status aria-hidden="true"
+          className="glass pointer-events-auto max-w-full truncate rounded-full px-3.5 py-1.5 t-foot font-medium text-muted empty:hidden active:scale-95">
+          {barStatus}
+        </button>
+      ) : (
+        <span data-cart-status aria-hidden="true"
+          className="glass pointer-events-auto max-w-full truncate rounded-full px-3.5 py-1.5 t-foot font-medium text-muted empty:hidden">
+          {barStatus}
+        </span>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-5">
-      {/* Add pinned with the store switch (Sam, Nov 19): reachable from anywhere in a long list; above the switch, in
-          the same place as on List. */}
-      <BrandBar below={(
-        <div className="space-y-3">
-          <ShopAddForm onAdd={(t) => void act.add(t)} />
-          <Segmented label="Store" value={where} options={WHERE} onChange={setWhere} />
-        </div>
-      )} />
+      <BrandBar />
       <h1 className="sr-only">Shop</h1>
 
       {!list ? <Held /> : !here.length && !shown.length ? <EmptyState icon="cart" title={where === "all" ? "Nothing to buy" : `Nothing to buy at ${STORE_NAMES[where]}`} /> : (
         <>
-          <TopLine menu={(
-          <MoreMenu label="More for Shop" title="Shop"
-            options={[
-              { value: "checked", label: "Show checked", checked: showGot },
-              /* For when Simmer can't tell by itself that the order went through (Sam, Nov 17: into this ⋯, from a link under Safeway). */
-              ...(lines.length > 0 ? [{ value: "bought", label: "Mark the Safeway cart bought" }] : []),
-            ]}
-            onPick={(v) => { if (v === "checked") setShowGot(!showGot); else if (v === "bought") setOrdering(true); }} />
-          )}
-            cart={where !== "all" && where !== "safeway" ? null : cartButton}
-            add={(where === "all" || where === "safeway") && live && usual.length > 1 && (
-              <button type="button" onClick={() => void sw.fill(usual.map(want))} className={`${pill} glass !px-3 text-accent`}>Add favorites</button>
-            )} />
-          {!shown.length && <EmptyState icon="cart" title="Everything's got" />}
+          {!shown.length && <EmptyState icon="cart" title="Everything's got" action={<Button variant="secondary" onClick={() => setShowGot(true)}>Show checked</Button>} />}
           {shown.map((s) => {
             // Under the store's areas (Robin, Dec 3, like AnyList), in the store's order; an area with nothing is hidden.
             const rows = visible.filter((i) => i.store === s).map((it) => { const area = areaOf(s, it.section, areas[norm(it.item)]); return { area, node: itemRow(it, area) }; });
@@ -441,17 +475,83 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               // Each area its own card with its name above it, outside it (Sam, Dec 3: "cell groups should be separated by
               // section"); the store's name above its areas, a step larger, so the two never read as the same level.
               <section key={s} data-shop-store={s} className="space-y-3">
-                <div className="px-4"><h2 className="t-headline text-ink">{STORE_NAMES[s]}</h2></div>
+                <div className="flex items-center justify-between gap-2 px-4">
+                  <h2 className="t-headline text-ink">{STORE_NAMES[s]}</h2>
+                  {s === "safeway" && live && usual.length > 1 && (
+                    <button type="button" onClick={() => void sw.fill(usual.map(want))} className={`${pill} glass !px-3 text-accent`}>Add favorites</button>
+                  )}
+                </div>
                 {byArea(s, rows, (r) => r.area).map((g) => (
                   <div key={g.area} data-shop-area={g.area} className="space-y-1.5">
                     <h3 className="px-4 t-foot font-semibold text-muted">{g.area}</h3>
                     <div className="sm-rule-full overflow-hidden rounded-[1.375rem] bg-card">{g.rows.map((r) => r.node)}</div>
                   </div>
                 ))}
+                {s === "safeway" && lines.length > 0 && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setOrdering(true)}
+                      className="relative rounded-full px-3 py-1.5 t-foot font-medium text-muted transition active:bg-sunk active:text-ink before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
+                    >
+                      Mark the Safeway cart bought
+                    </button>
+                  </div>
+                )}
               </section>
             );
           })}
         </>
+      )}
+      {list && (
+        <FloatingBar above={statusPill}>
+          <button
+            type="button"
+            data-store-filter
+            aria-haspopup="dialog"
+            aria-label={`Filter: ${whereLabel}${!showGot ? ", checked hidden" : ""}`}
+            onClick={() => setFiltering(true)}
+            className={`glass pointer-events-auto flex h-11 shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-3 t-sub font-semibold transition active:scale-95 ${
+              where !== "all" ? "text-accent" : "text-ink"
+            }`}
+          >
+            <span className="truncate">{whereLabel}</span>
+            {!showGot && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
+            <Icon name="down" className="size-4 shrink-0 opacity-75" strokeWidth={2} />
+          </button>
+          <div className="flex min-w-0 flex-1 justify-center">
+            {cartForBar && (
+              cartForBar.state === "ready" ? (
+                <button type="button" onClick={cartForBar.onCheckOut} disabled={cartForBar.busy} aria-label={cartForBar.busy && cartForBar.words ? `Check out. ${cartForBar.words}` : undefined}
+                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass-tint text-on-accent active:scale-95"}`}>{coIcon}Check out</button>
+              ) : cartForBar.state === "empty" ? (
+                <button type="button" disabled className={`${coBase} glass text-muted`}>{coIcon}Check out</button>
+              ) : (
+                <button type="button" onClick={cartForBar.onLook} disabled={cartForBar.busy} aria-label={`Check out. ${cartForBar.busy ? "Looking at Safeway" : cartForBar.still ? `${OFF_WORDS[cartForBar.state][2]}. Check again` : OFF_WORDS[cartForBar.state][1]}`}
+                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass text-ink active:scale-95"}`}>{coIcon}Check out</button>
+              )
+            )}
+          </div>
+          <FloatingAdd label="Add item" onClick={() => setAdding(true)} />
+        </FloatingBar>
+      )}
+      {filtering && (
+        <ShopFilterSheet
+          where={where}
+          counts={storeCounts}
+          showGot={showGot}
+          checkedCount={checkedCount}
+          onWhere={(w) => { setWhere(w); setFiltering(false); }}
+          onToggleGot={() => { setShowGot(!showGot); setFiltering(false); }}
+          onClose={() => setFiltering(false)}
+        />
+      )}
+      {adding && (
+        <ShopAddSheet
+          initialStore={where === "all" ? "" : where}
+          onAdd={(t, s) => { setAdding(false); void act.add(t, s); }}
+          onClose={() => setAdding(false)}
+        />
       )}
       {finding && findable.has(finding) && (
         <Sheet label="Safeway's choices" note={items.find((i) => i.id === finding)?.item} wide onClose={() => setFinding(null)}>

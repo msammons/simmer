@@ -424,7 +424,7 @@ export default function App() {
   return (
     <SafewayHost active={phase === "app"}>
     <div id="scroller" className="h-full overflow-y-auto overscroll-y-contain">
-    <main className="mx-auto min-h-[calc(100%+1px)] w-full max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+7rem)] pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+    <main className="mx-auto min-h-[calc(100%+1px)] w-full max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+10.5rem)] pt-[calc(env(safe-area-inset-top)+0.5rem)]">
       {phase === "boot" && <Splash />}
       {phase === "passcode" && (
         <PasscodeScreen error={passError} onClearError={() => setPassError(null)} onDone={async (code) => {

@@ -543,6 +543,32 @@ export function TabBar<T extends string>({ tabs, active, onTab }: { tabs: TabDef
   );
 }
 
+/** Floating tab-specific action bar anchored directly above TabBar. */
+export function FloatingBar({ children, above }: { children: ReactNode; above?: ReactNode }) {
+  return (
+    <div data-floating-bar className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+58px+10px)] z-10 px-4">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-2">
+        {above}
+        <div className="flex items-center gap-2">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Shared bottom-right Liquid Glass + button matching TabBar's aesthetic. */
+export function FloatingAdd({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={`glass pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full text-accent ${PRESS}`}
+    >
+      <Icon name="plus" className="size-6" strokeWidth={2.2} />
+    </button>
+  );
+}
+
 /** How far the on-screen keyboard covers the page, from the visual viewport (0 when it's down). */
 const KEYBOARD_PX = 120; // smaller gaps are the toolbar or the scroll bounce, not a keyboard
 /**
