@@ -3,6 +3,7 @@
 // against an approval. Placing for real (phase 3, Nov 14) is in checkout-run.ts; test runs stop one press short.
 import { NS, readTab, resetTabs, writeTab } from "./store";
 import { kv, resetKv } from "./kv";
+import { localLive } from "./auth";
 import type { CheckoutSettings } from "./checkout-rules";
 export { needsFaceId } from "./checkout-rules";
 
@@ -11,7 +12,7 @@ export type { CheckoutSettings };
 export const NO_ORDERING: CheckoutSettings = { on: false, limitCents: 0, store: "", card: "" };
 
 /** The server's own switch (`CHECKOUT_ENABLED=on` in Vercel), which stops ordering with no release. Off unless set. */
-export const serverOn = () => process.env.CHECKOUT_ENABLED === "on";
+export const serverOn = () => process.env.CHECKOUT_ENABLED === "on" && !localLive(); // never under npm run dev:live
 
 /** What Safeway's final checkout page says, read from its words. Anything not found is empty or null, never a guess. */
 export type Final = {

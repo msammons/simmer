@@ -11,7 +11,7 @@
 // passcode): with it and the right passcode, it's let in even while its address is turned down, so a guesser sharing
 // the address (a phone network, the house's Wi-Fi) never signs the household out.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { authorized } from "../auth";
+import { authorized, localLive } from "../auth";
 import { kv } from "../kv";
 import { NS } from "../store/tabs";
 
@@ -114,6 +114,7 @@ export type Verdict = { ok: true; prove: boolean } | { ok: false; status: 401 | 
  * failure to count never locks anyone out.
  */
 export async function checkPasscode(req: Request): Promise<Verdict> {
+  if (localLive()) return { ok: true, prove: false }; // npm run dev:live (lib/auth.ts): nothing counted, no cookie
   const right = authorized(req);
   if (right && hasDeviceProof(req)) return { ok: true, prove: false };
   // Every header is read before the catch (Nov 19): reading them is how Next learns a route is live, and a catch around

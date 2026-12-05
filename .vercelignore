@@ -11,5 +11,6 @@ scripts/*
 !scripts/restore.mjs
 !scripts/ops-env.mjs
 !scripts/feedback.mjs
+!scripts/copy-prod-to-dev.mjs
 node_modules/
 .next/
