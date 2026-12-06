@@ -11,6 +11,17 @@ function version() {
   } catch { return base; }
 }
 
+/** Build timestamp in Pacific time, formatted once at build time so server and client always agree. */
+function builtAt() {
+  return new Date().toLocaleString("en-US", {
+    timeZone: "America/Los_Angeles",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -18,6 +29,7 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD: process.env.VERCEL_GIT_COMMIT_SHA || `local-${Date.now()}`,
     NEXT_PUBLIC_VERSION: version(),
+    NEXT_PUBLIC_BUILT_AT: builtAt(),
     NEXT_PUBLIC_SIMMER_ENV: process.env.VERCEL_ENV === "preview" || (process.env.SIMMER_DATA_PREFIX && process.env.SIMMER_DATA_PREFIX !== "simmer") ? "dev" : "prod",
   },
   partialPrefetching: true,
