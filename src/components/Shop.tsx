@@ -5,7 +5,7 @@ import { store, type CartLine, type Item, type Store } from "@/lib/client";
 import { useList } from "@/lib/app-data";
 import { cartTotal, findItems, money, shownAmount, type FindItem } from "@/lib/shop";
 import { LOOKING, STEP_WORDS, cartReadWords } from "@/lib/steps";
-import { cartRows, heldIds, tiesOf } from "@/lib/stock-rows";
+import { cartRows, tiesOf } from "@/lib/stock-rows";
 import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type SafewayOff } from "./Safeway";
 import { Alert, BrandBar, Button, Check, Chip, ConfirmSheet, EmptyState, FLOATING_PILL_W, FloatingAdd, FloatingBar, Group, Held, INPUT_PILL, MoreMenu, Row, Sheet, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
@@ -43,8 +43,6 @@ export type ShopActions = {
   move: (it: Item, store: Store) => void;
   /** Moved to another area of its store on Shop (Dec 3), remembered by its name. */
   area: (it: Item, area: string) => void;
-  /** The order went through: `cart` (the list ids in the Safeway cart) comes off the Safeway list as bought. */
-  done: (store: Store, cart?: string[]) => Promise<unknown>;
 };
 
 /** ⋯ as the phone's own menu: what can be done with one row. Its space stays when there's nothing, so rows line up. */
@@ -295,7 +293,6 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const [showGot, setShowGotState] = useState(() => store.showGot());
   const setShowGot = (on: boolean) => { setShowGotState(on); store.setShowGot(on); };
   const tickIt = (it: Item, on: boolean) => act.check(it, on);
-  const [ordering, setOrdering] = useState(false); // "Ordered?" waiting on its confirm
   const [removing, setRemoving] = useState<{ line: CartLine; item: string } | null>(null); // an out-of-stock cart thing waiting on Remove's confirm, with its row's item
   const [checkingOut, setCheckingOut] = useState(false); // the Check out sheet (Nov 13)
   const [where, setWhere] = useState<Where>("all");
@@ -320,7 +317,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
 
   // The cart, with a change on its way counted (taken out: gone at once).
   const { cart, pending } = sw;
-  const { lines, total, estimate, count, lineOf, inCartOf, loose } = useMemo(() => {
+  const { total, estimate, count, lineOf, inCartOf, loose } = useMemo(() => {
     const lines = signedOut ? [] : cart.map((l) => ({ ...l, qty: pending[l.productId] ?? l.qty })).filter((l) => l.qty > 0);
     // Each list item's cart line (its first, when there are more) and how many in all, a line whose row was taken off and
     // put back going with the row now there (`tiesOf`, Nov 24 night: the bread showed loose beside its own row); every
@@ -328,7 +325,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     const lineOf = new Map<string, CartLine>(), inCartOf = new Map<string, number>();
     for (const [id, ls] of tiesOf(lines, cartRows(items), sw.picks)) { lineOf.set(id, ls[0]); inCartOf.set(id, ls.reduce((n, l) => n + l.qty, 0)); }
     const tied = new Set([...lineOf.values()].map((l) => l.productId));
-    return { lines, ...cartTotal(lines), count: lines.reduce((n, l) => n + l.qty, 0), lineOf, inCartOf, loose: lines.filter((l) => !tied.has(l.productId)) };
+    return { ...cartTotal(lines), count: lines.reduce((n, l) => n + l.qty, 0), lineOf, inCartOf, loose: lines.filter((l) => !tied.has(l.productId)) };
   }, [cart, pending, signedOut, items, sw.picks]);
   const inCart = (it: Item) => (it.store === "safeway" ? inCartOf.get(it.id) ?? 0 : 0);
 
@@ -510,17 +507,6 @@ export function ShopScreen({ act }: { act: ShopActions }) {
                     <div className="sm-rule-full overflow-hidden rounded-[1.375rem] bg-card">{g.rows.map((r) => r.node)}</div>
                   </div>
                 ))}
-                {s === "safeway" && lines.length > 0 && (
-                  <div className="flex justify-center pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setOrdering(true)}
-                      className="relative rounded-full px-3 py-1.5 t-foot font-medium text-muted transition active:bg-sunk active:text-ink before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
-                    >
-                      Mark the Safeway cart bought
-                    </button>
-                  </div>
-                )}
               </section>
             );
           })}
@@ -571,14 +557,6 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       {details && <ProductSheet p={details} onClose={() => setDetails(null)} />}
       {pickingArea && <AreaSheet pick={pickingArea} onPick={(a) => { setPickingArea(null); if (a !== pickingArea.area) act.area(pickingArea.it, a); }} onClose={() => setPickingArea(null)} />}
       {checkingOut && <CheckoutSheet count={count} total={total} estimate={estimate} onClose={() => { setCheckingOut(false); void sw.refresh(); }} />}
-      <ConfirmSheet open={ordering} title="Mark the cart bought?" message="Everything in the cart comes off Shop, as bought." confirm="Mark it bought"
-        onConfirm={() => {
-          setOrdering(false);
-          // Shown at once: the cart and what it was for come off, then Safeway's cart is read again.
-          const ids = [...heldIds(sw.cart, list?.items ?? [], sw.picks)];
-          sw.forget();
-          act.done("safeway", ids).then(() => sw.refresh());
-        }} onCancel={() => setOrdering(false)} />
       {/* Remove on a thing Safeway is out of (Sam, Dec 2): asked first; then gone from Shop at once, and the helper takes
           it out of Safeway's cart behind it. Its row forgets the product and shows Find (Sam, Dec 2: "reset so i have
           to find again"). */}
