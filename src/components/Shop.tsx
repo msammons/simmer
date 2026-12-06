@@ -210,20 +210,19 @@ function RemoveButton({ name, docked, onClick }: { name: string; docked?: boolea
   );
 }
 
-/** Filter & view sheet for Shop: pick store (with remaining counts) or toggle Show checked. */
-function ShopFilterSheet({ where, counts, showGot, checkedCount, onWhere, onToggleGot, onClose }: {
-  where: Where; counts: Record<Where, number>; showGot: boolean; checkedCount: number;
+/** Filter sheet for Shop: pick store or toggle Show checked. */
+function ShopFilterSheet({ where, showGot, onWhere, onToggleGot, onClose }: {
+  where: Where; showGot: boolean;
   onWhere: (w: Where) => void; onToggleGot: () => void; onClose: () => void;
 }) {
   return (
-    <Sheet label="Filter Shop" title="View" onClose={onClose}>
-      <div className="space-y-5 pb-2">
-        <Group header="Store" listRole="radiogroup" listLabel="Store">
+    <Sheet label="Filter Shop" title="Filter" onClose={onClose}>
+      <div className="space-y-3 pb-2">
+        <Group listRole="radiogroup" listLabel="Store">
           {WHERE.map((w) => (
             <Row
               key={w.value}
               title={w.label}
-              value={counts[w.value] > 0 ? String(counts[w.value]) : undefined}
               role="radio"
               checked={where === w.value}
               accessory="check"
@@ -231,12 +230,11 @@ function ShopFilterSheet({ where, counts, showGot, checkedCount, onWhere, onTogg
             />
           ))}
         </Group>
-        <Group header="Checked items">
+        <Group>
           <Row
             role="checkbox"
             checked={showGot}
             title="Show checked"
-            subtitle={checkedCount > 0 ? `${checkedCount} checked` : undefined}
             accessory="check"
             onClick={onToggleGot}
           />
@@ -415,16 +413,6 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     status && `status "${status}"`, !live && sw.loaded && "Safeway rows are a plain checklist"].filter(Boolean).join("; "));
 
   const shown = (where === "all" ? STORES : [where]).filter((s) => visible.some((i) => i.store === s) || (s === "safeway" && loose.length > 0));
-  const storeCounts = useMemo(() => {
-    const unchecked = items.filter((i) => !i.checked);
-    return {
-      all: unchecked.length + loose.length,
-      safeway: unchecked.filter((i) => i.store === "safeway").length + loose.length,
-      "trader-joes": unchecked.filter((i) => i.store === "trader-joes").length,
-      costco: unchecked.filter((i) => i.store === "costco").length,
-    } satisfies Record<Where, number>;
-  }, [items, loose.length]);
-  const checkedCount = useMemo(() => items.filter((i) => i.checked).length, [items]);
   const cartForBar = where !== "all" && where !== "safeway" ? null : cartButton;
   const barStatus = statusWords(cartForBar);
   const whereLabel = WHERE.find((w) => w.value === where)?.label ?? "All stores";
@@ -534,9 +522,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       {filtering && (
         <ShopFilterSheet
           where={where}
-          counts={storeCounts}
           showGot={showGot}
-          checkedCount={checkedCount}
           onWhere={(w) => { setWhere(w); setFiltering(false); }}
           onToggleGot={() => { setShowGot(!showGot); setFiltering(false); }}
           onClose={() => setFiltering(false)}

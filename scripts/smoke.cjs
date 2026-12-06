@@ -1111,6 +1111,11 @@ const began = Date.now();
       // The store filter sheet: All shows every store; a store shows only its rows and hides Check out when non-Safeway.
       {
         await openFilter();
+        ok("shop: filter sheet is titled Filter with no section headings or counts",
+          await filterDlg.getByRole("heading", { name: "Filter", exact: true }).isVisible()
+          && (await filterDlg.locator("[data-sheet-body] h2").count()) === 0
+          && (await filterDlg.getByRole("radio").allInnerTexts()).map((t) => t.trim()).join() === "All stores,Safeway,Trader Joe's,Costco"
+          && (await filterDlg.getByRole("checkbox").innerText()).trim() === "Show checked");
         await filterDlg.getByRole("radio", { name: /^Trader Joe's/ }).tap(); await gone(filterDlg);
         const only = await within150(async () => (await page.locator("main section h2").allInnerTexts()).join() === "Trader Joe's");
         ok("shop: the filter shows one store's rows within 150 ms and hides Check out for non-Safeway", only && (await checkOut.count()) === 0, (await page.locator("main section h2").allInnerTexts()).join());
