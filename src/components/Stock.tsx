@@ -102,11 +102,16 @@ export function StockScreen({ act: given }: { act: StockActions }) {
     <div className="space-y-5">
       <BrandBar />
       <h1 className="sr-only">List</h1>
-      {listMenu && visibleSections.length === 0 && (
-        <div className="-mb-3 flex justify-end pr-2">{listMenu}</div>
+      {!list ? <Held /> : visibleSections.length === 0 && !rows.length && !(showAll && allGroups.length) && (
+        listMenu ? (
+          <section className="space-y-1.5">
+            <div className="flex justify-end pr-2">{listMenu}</div>
+            <EmptyState icon="list" title="Nothing on the list yet">Add the things you always keep.</EmptyState>
+          </section>
+        ) : (
+          <EmptyState icon="list" title="Nothing on the list yet">Add the things you always keep.</EmptyState>
+        )
       )}
-      {!list && <Held />}
-      {list && !rows.length && !(showAll && allGroups.length) && <EmptyState icon="list" title="Nothing on the list yet">Add the things you always keep.</EmptyState>}
       {visibleSections.map(({ id, name, here, empty }, idx) => {
         return (
           <Group key={id} header={name} aside={idx === 0 && listMenu ? <span className="-mr-2 -my-1.5">{listMenu}</span> : undefined}>

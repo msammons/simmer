@@ -547,6 +547,7 @@ export function TabBar<T extends string>({ tabs, active, onTab }: { tabs: TabDef
 export function FloatingBar({ children }: { children: ReactNode }) {
   return (
     <div data-floating-bar className="pointer-events-none fixed inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+58px+10px)] z-10 px-5">
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-4 -top-5 -z-10 bg-bg/65 backdrop-blur-sm [mask-image:linear-gradient(to_top,black_45%,transparent)]" />
       <div className="mx-auto flex w-full max-w-md items-center gap-2 px-1">{children}</div>
     </div>
   );
