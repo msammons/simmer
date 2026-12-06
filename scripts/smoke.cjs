@@ -1108,11 +1108,6 @@ const began = Date.now();
       await tabBar.getByRole("button", { name: "List" }).tap(); await idle();
       ok("list: something added on Shop shows on the List too, Need lit", (await page.getByRole("button", { name: /^Need: smoke basil$/i }).getAttribute("aria-pressed").catch(() => null)) === "true");
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
-      // Mark the Safeway cart bought at the bottom of the Safeway section asks first; Cancel leaves the list alone.
-      await swGroup.getByRole("button", { name: "Mark the Safeway cart bought" }).tap();
-      const ordered = page.getByRole("dialog", { name: "Mark the cart bought?" });
-      ok("shop: Mark cart bought asks first", await seen(ordered, 2000));
-      await ordered.getByRole("button", { name: "Cancel" }).tap(); await gone(ordered);
       // The store filter sheet: All shows every store; a store shows only its rows and hides Check out when non-Safeway.
       {
         await openFilter();
@@ -1130,6 +1125,7 @@ const began = Date.now();
         const old = [];
         if (await page.getByRole("heading", { name: /^(Same as last time|To find|In the cart)$/ }).count()) old.push("the Safeway groups");
         if (await page.getByRole("button", { name: "Clear", exact: true }).count()) old.push("Clear");
+        if (await page.getByRole("button", { name: "Mark the Safeway cart bought" }).count()) old.push("Mark the Safeway cart bought");
         if (await page.getByText(/Can't reach Safeway right now|isn't connected/).count()) old.push("a guess whether the helper's there");
         ok("shop: none of the old things are back", !old.length, old.join(", "));
       }
