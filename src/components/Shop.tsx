@@ -34,7 +34,7 @@ export const STORE_NAMES: Record<Store, string> = { safeway: "Safeway", "trader-
 const STORES = Object.keys(STORE_NAMES) as Store[];
 /** The filter at the top (Sam, Nov 12): every store, or one store's rows only, the same rows either way. */
 type Where = "all" | Store;
-const WHERE: { value: Where; label: string }[] = [{ value: "all", label: "All" }, ...STORES.map((s) => ({ value: s as Where, label: STORE_NAMES[s] }))];
+const WHERE: { value: Where; label: string }[] = [{ value: "all", label: "All stores" }, ...STORES.map((s) => ({ value: s as Where, label: STORE_NAMES[s] }))];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export type ShopActions = {
@@ -433,7 +433,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const checkedCount = useMemo(() => items.filter((i) => i.checked).length, [items]);
   const cartForBar = where !== "all" && where !== "safeway" ? null : cartButton;
   const barStatus = statusWords(cartForBar);
-  const whereLabel = WHERE.find((w) => w.value === where)?.label ?? "All";
+  const whereLabel = WHERE.find((w) => w.value === where)?.label ?? "All stores";
   const filterButton = list && (
     <button
       type="button"
@@ -441,10 +441,9 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       aria-haspopup="dialog"
       aria-label={`Filter: ${whereLabel}${!showGot ? ", checked hidden" : ""}`}
       onClick={() => setFiltering(true)}
-      className={`${pill} glass !pl-3 !pr-2.5 gap-1 ${where !== "all" ? "text-accent" : "text-ink"}`}
+      className={`${pill} glass !pl-3 !pr-2.5 gap-1 text-ink`}
     >
       <span className="truncate">{whereLabel}</span>
-      {!showGot && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
       <Icon name="down" className="size-3.5 shrink-0 opacity-75" strokeWidth={2} />
     </button>
   );
@@ -526,7 +525,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
             <>
               {cartForBar.state === "ready" ? (
                 <button type="button" onClick={cartForBar.onCheckOut} disabled={cartForBar.busy} aria-label={cartForBar.busy && cartForBar.words ? `Check out. ${cartForBar.words}` : "Check out"}
-                  className={`${coBase} ${cartForBar.busy ? "glass text-muted" : "glass-tint text-on-accent active:scale-95"}`}>{coContent}</button>
+                  className={`${coBase} glass ${cartForBar.busy ? "text-muted" : "text-accent active:scale-95"}`}>{coContent}</button>
               ) : cartForBar.state === "empty" ? (
                 <button type="button" disabled aria-label="Check out" className={`${coBase} glass text-muted`}>{coContent}</button>
               ) : (
