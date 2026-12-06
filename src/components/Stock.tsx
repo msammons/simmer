@@ -246,7 +246,7 @@ function AddToListSheet({ staples, groups, shown, onAdd, onClose }: {
               {allGroupNames.map((g) => (
                 <Chip key={g} role="radio" selected={!newGroup && norm(group) === norm(g)} onClick={() => { setNewGroup(false); setGroup(g); }}>{cap(g)}</Chip>
               ))}
-              <Chip role="radio" selected={newGroup} onClick={() => { setNewGroup(true); setGroup(""); }}>+ New group</Chip>
+              <Chip selected={newGroup} onClick={() => { setNewGroup(true); setGroup(""); }}>+ New group</Chip>
             </div>
             {newGroup && (
               <input value={group} onChange={(e) => setGroup(e.target.value.slice(0, 40))} placeholder="New group name, like Cheese" aria-label="New group" autoFocus enterKeyHint="done"
