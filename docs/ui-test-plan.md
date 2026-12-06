@@ -90,7 +90,7 @@ Redis, no Safeway). **R** = needs the real data, the helper and Safeway; **never
 
 | # | Do | Expect | Where |
 |---|----|--------|-------|
-| 6.1 | Open Shop | Slim top bar, flush-left store headings and flush-right unpinned `All stores ⌄` filter (plain ink text, no dot) on the first store row, each store that has things (Safeway, Trader Joe's, Costco), and bottom above the tab bar matching tab-column-aligned `44 px`-tall floating glass icon pills: centered cart `Check out` bottom-left over the first tab (icon turns accent orange when ready), subtle borderless status text beside it, and centered `+` `Add item` bottom-right over the last tab; nothing at all says "Nothing to buy" | L |
+| 6.1 | Open Shop | Slim top bar, flush-left store headings and flush-right unpinned `All stores ⌄` filter (plain ink text, no dot) on the first store row, each store that has things (Safeway, Trader Joe's, Costco), and bottom above the tab bar matching tab-column-aligned `44 px`-tall floating glass icon pills: centered card `Check out` bottom-left over the first tab (icon turns accent orange when ready), subtle borderless status text beside it, and centered `+` `Add item` bottom-right over the last tab; nothing at all says "Nothing to buy" | L |
 | 6.2 | Each row | Layout E: a round tick, a Safeway product photo (or empty space when unpicked), full product name on up to two lines, and one small line under it (size · price · Need …); rows grouped by store and store area in walking order | L |
 | 6.3 | Tick a row | Struck through (Show checked on) or hidden (off); nothing says "Saving…" | L |
 | 6.4 | Filter (`All stores ⌄`) sheet | Store choices (`All stores`, `Safeway`, `Trader Joe's`, `Costco` with counts) + "Show checked" toggle (remembered on this phone) | L |
