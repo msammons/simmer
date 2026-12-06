@@ -552,14 +552,17 @@ export function FloatingBar({ children }: { children: ReactNode }) {
   );
 }
 
-/** Shared bottom-right Liquid Glass 88x44 icon pill matching TabBar's aesthetic. */
-export function FloatingAdd({ label, onClick }: { label: string; onClick: () => void }) {
+/** Width class matching one column of TabBar's 4-tab capsule (`flex-1` + `gap-1`). */
+export const FLOATING_PILL_W = "w-[calc((100%-0.75rem)/4)]";
+
+/** Shared bottom-right Liquid Glass tab-column-aligned 44px-tall icon pill matching TabBar's aesthetic. */
+export function FloatingAdd({ label, onClick, className = "" }: { label: string; onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
-      className={`glass pointer-events-auto flex h-11 w-[88px] shrink-0 items-center justify-center rounded-full text-accent ${PRESS}`}
+      className={`glass pointer-events-auto flex h-11 ${FLOATING_PILL_W} shrink-0 items-center justify-center rounded-full text-accent ${PRESS} ${className}`}
     >
       <Icon name="plus" className="size-6" strokeWidth={2.2} />
     </button>

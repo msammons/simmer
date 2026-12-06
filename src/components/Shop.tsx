@@ -7,7 +7,7 @@ import { cartTotal, findItems, money, shownAmount, type FindItem } from "@/lib/s
 import { LOOKING, STEP_WORDS, cartReadWords } from "@/lib/steps";
 import { cartRows, heldIds, tiesOf } from "@/lib/stock-rows";
 import { CartPlus, FindView, Stepper, useSafewayCart, type Safeway, type SafewayOff } from "./Safeway";
-import { Alert, BrandBar, Button, Check, Chip, ConfirmSheet, EmptyState, FloatingAdd, FloatingBar, Group, Held, INPUT_PILL, MoreMenu, Row, Sheet, sameProps, type MoreOption } from "./ui";
+import { Alert, BrandBar, Button, Check, Chip, ConfirmSheet, EmptyState, FLOATING_PILL_W, FloatingAdd, FloatingBar, Group, Held, INPUT_PILL, MoreMenu, Row, Sheet, sameProps, type MoreOption } from "./ui";
 import { Icon } from "./icons";
 import { ProductSheet, type ProductSeen } from "./Product";
 import { AREAS, areaOf, byArea, splitSize } from "@/lib/areas";
@@ -448,7 +448,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       <Icon name="down" className="size-3.5 shrink-0 opacity-75" strokeWidth={2} />
     </button>
   );
-  const coBase = "pointer-events-auto relative flex h-11 w-[88px] shrink-0 items-center justify-center rounded-full transition";
+  const coBase = `pointer-events-auto relative flex h-11 ${FLOATING_PILL_W} shrink-0 items-center justify-center rounded-full transition`;
   const coContent = <Icon name="cart" className="size-6" strokeWidth={2} />;
   const offBar = cartForBar && cartForBar.state !== "ready" && cartForBar.state !== "empty" ? cartForBar : null;
   const statusClass = "pointer-events-auto max-w-full truncate t-foot font-medium text-muted empty:hidden";
@@ -536,9 +536,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
               <div className="flex min-w-0 flex-1 items-center">{statusText}</div>
             </>
           )}
-          <div className={cartForBar ? "shrink-0" : "ml-auto shrink-0"}>
-            <FloatingAdd label="Add item" onClick={() => setAdding(true)} />
-          </div>
+          <FloatingAdd label="Add item" onClick={() => setAdding(true)} className={cartForBar ? "" : "ml-auto"} />
         </FloatingBar>
       )}
       {filtering && (
