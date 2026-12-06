@@ -67,9 +67,9 @@ function moreFor(it: Item, inCart: number, canPick: boolean, hasProduct: boolean
 }
 
 /**
- * Floating cart action & status readout in FloatingBar: glass Check out pill bottom-left with cart icon color
+ * Floating cart action & status readout in FloatingBar: glass Check out pill bottom-left with card icon color
  * reflecting state, plus subtle borderless status text beside it (never on the button, no price: Sam, Nov 24):
- * - something in the cart: accent orange cart icon;
+ * - something in the cart: accent orange card icon;
  * - nothing in the cart: muted icon, disabled (Nov 21: with no button, Safeway looked not connected);
  * - Safeway signed out on the computer (Nov 16): ink icon, "Signed out"; pressing it looks again (Nov 21, Sam:
  *   signed in on the computer, Shop still said Signed out, since nothing tells an open screen);
@@ -442,7 +442,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     </button>
   );
   const coBase = `pointer-events-auto relative flex h-11 ${FLOATING_PILL_W} shrink-0 items-center justify-center rounded-full transition`;
-  const coContent = <Icon name="cart" className="size-6" strokeWidth={2} />;
+  const coContent = <Icon name="card" className="size-6" strokeWidth={2} />;
   const offBar = cartForBar && cartForBar.state !== "ready" && cartForBar.state !== "empty" ? cartForBar : null;
   const statusClass = "pointer-events-auto max-w-full truncate t-foot font-medium text-muted empty:hidden";
   const statusText = cartForBar && (
