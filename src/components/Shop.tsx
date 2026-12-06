@@ -69,20 +69,17 @@ function moreFor(it: Item, inCart: number, canPick: boolean, hasProduct: boolean
 }
 
 /**
- * One line above the list: a Check out button with a cart, then a small status line, in place (no price: Sam, Nov 24,
- * "We can drop the dollar amount by cart"; the total is on the Check out sheet). (Show checked moved to the ⋯ by Add,
- * Nov 17: on, what's ticked stays, struck through; off, it's hidden.) The button always reads "Check out" (Sam, Nov 24):
- * its state shows by colour only, and what's going on is said in the status line beside it, the same height, so the
- * line never moves:
- * - something in the cart: orange Check out;
- * - nothing in the cart: Check out greyed, can't be pressed (Nov 21: with no button, Safeway looked not connected);
- * - Safeway signed out on the computer (Nov 16): greyed, "Signed out"; pressing it looks again (Nov 21, Sam:
+ * Floating cart action & status readout in FloatingBar: glass Check out pill bottom-left with cart icon color
+ * reflecting state, plus subtle borderless status text beside it (never on the button, no price: Sam, Nov 24):
+ * - something in the cart: accent orange cart icon;
+ * - nothing in the cart: muted icon, disabled (Nov 21: with no button, Safeway looked not connected);
+ * - Safeway signed out on the computer (Nov 16): ink icon, "Signed out"; pressing it looks again (Nov 21, Sam:
  *   signed in on the computer, Shop still said Signed out, since nothing tells an open screen);
- * - the computer not answering: greyed, "Not connected"; pressing it looks again, the same way;
+ * - the computer not answering: ink icon, "Not connected"; pressing it looks again, the same way;
  * - signed in on the computer with Pickup not chosen on Safeway (Nov 23: Safeway sent every page home and this said
- *   Signed out): greyed, "Choose Pickup on Safeway"; pressing it looks again, the same way.
+ *   Signed out): ink icon, "Choose Pickup on Safeway"; pressing it looks again, the same way.
  * While the cart is changing or being read (Nov 16, Sam: no checking out while things are in progress), the button is
- * greyed and can't be pressed. Looking again (Nov 23, Sam: a press that found nothing new looked like nothing happened)
+ * muted and disabled. Looking again (Nov 23, Sam: a press that found nothing new looked like nothing happened)
  * the status says "Looking…" while the reading runs, and "Still signed out" (and the like) when it ends the same, until
  * the next press or the state changing (`still`). No timer. While Safeway's cart is being read, the helper's step is
  * said in the status (`words`, Nov 23, Sam: "some sort of status message saying what the app is doing").
@@ -98,7 +95,7 @@ const OFF_WORDS: Record<SafewayOff, readonly [string, string, string]> = {
   "not-connected": ["Not connected", "Safeway not connected. Check again", "Still not connected"],
 };
 
-/** What's going on, in words, rendered in the floating status pill above Check out (never on the button). */
+/** What's going on, in words, rendered as borderless status text beside Check out (never on the button). */
 function statusWords(cart: CartButton | null): string {
   const off = cart && cart.state !== "ready" && cart.state !== "empty" ? cart : null;
   return !cart ? "" : cart.state === "ready" ? (cart.busy && cart.words) || ""
@@ -453,7 +450,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
   const statusClass = "pointer-events-auto max-w-full truncate t-foot font-medium text-muted empty:hidden";
   const statusText = cartForBar && (
     offBar && !offBar.busy ? (
-      <button type="button" onClick={offBar.onLook} data-cart-status aria-hidden="true" className={`${statusClass} text-left active:opacity-60`}>
+      <button type="button" tabIndex={-1} onClick={offBar.onLook} data-cart-status aria-hidden="true" className={`${statusClass} text-left active:opacity-60`}>
         {barStatus}
       </button>
     ) : (
@@ -468,12 +465,22 @@ export function ShopScreen({ act }: { act: ShopActions }) {
       <BrandBar />
       <h1 className="sr-only">Shop</h1>
 
-      {list && shown.length === 0 && (
-        <div className="-mb-2 flex justify-end">{filterButton}</div>
-      )}
-      {!list ? <Held /> : !here.length && !shown.length ? <EmptyState icon="cart" title={where === "all" ? "Nothing to buy" : `Nothing to buy at ${STORE_NAMES[where]}`} /> : (
+      {!list ? <Held /> : shown.length === 0 ? (() => {
+        const emptyBox = !here.length
+          ? <EmptyState icon="cart" title={where === "all" ? "Nothing to buy" : `Nothing to buy at ${STORE_NAMES[where]}`} />
+          : <EmptyState icon="cart" title="Everything's got" action={<Button variant="secondary" onClick={() => setShowGot(true)}>Show checked</Button>} />;
+        if (where === "all" && items.length === 0 && loose.length === 0) return emptyBox;
+        return (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              {where !== "all" ? <h2 className="min-w-0 truncate t-headline text-ink">{STORE_NAMES[where]}</h2> : <span />}
+              {filterButton}
+            </div>
+            {emptyBox}
+          </section>
+        );
+      })() : (
         <>
-          {!shown.length && <EmptyState icon="cart" title="Everything's got" action={<Button variant="secondary" onClick={() => setShowGot(true)}>Show checked</Button>} />}
           {shown.map((s, idx) => {
             // Under the store's areas (Robin, Dec 3, like AnyList), in the store's order; an area with nothing is hidden.
             const rows = visible.filter((i) => i.store === s).map((it) => { const area = areaOf(s, it.section, areas[norm(it.item)]); return { area, node: itemRow(it, area) }; });
