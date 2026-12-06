@@ -112,12 +112,21 @@ async function openJobs(): Promise<{ job: Job; raw: string }[]> {
   return found.filter((f) => going(f.job.status));
 }
 
-/** A new job, kept and queued. */
+/** A new job, kept and queued (`OPEN` published strictly last). */
 async function add(j: Job): Promise<Job> {
   const at = Date.parse(j.created) || Date.now();
   await kv().set(JOB(j.id), JSON.stringify(j), { ex: KEEP_S });
-  await Promise.all([kv().zadd(INDEX, { score: at, member: j.id }), kv().zadd(OPEN, { score: at, member: j.id })]);
+  await kv().zadd(INDEX, { score: at, member: j.id });
+  await kv().zadd(OPEN, { score: at, member: j.id });
   return j;
+}
+
+/** Whether any `checkoutPlace` job for `approvalId` is open or recently indexed. */
+export async function hasCheckoutPlaceJob(approvalId: string): Promise<boolean> {
+  const [openIds, recentIds] = await Promise.all([kv().zrange(OPEN, 0, -1), kv().zrange(INDEX, -20, -1)]);
+  const ids = [...new Set([...openIds, ...recentIds])];
+  const jobs = await readJobs(ids);
+  return jobs.some(({ job }) => job.kind === "checkoutPlace" && job.args.approvalId === approvalId);
 }
 
 /**

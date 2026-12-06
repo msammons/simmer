@@ -40,7 +40,13 @@
  */
 export async function safewayPage(action, arg, P) {
   const re = (pattern) => new RegExp(pattern, "i");
-  const label = (el) => `${el.getAttribute("aria-label") ?? ""} ${el.innerText ?? el.textContent ?? ""}`.replace(/\s+/g, " ").trim();
+  const label = (el) => {
+    const a = (el.getAttribute("aria-label") ?? "").replace(/\s+/g, " ").trim();
+    const t = (el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (!a) return t;
+    if (!t) return a;
+    return a.toLowerCase() === t.toLowerCase() ? t : `${a} ${t}`;
+  };
   const wordsOf = (el) => (el ? (el.innerText ?? el.textContent ?? "") : "").replace(/\s+/g, " ").trim();
   const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
   // Safeway's one bags switch, "Bring your own bag" (Nov 16), for setting it and for Place Order's check.

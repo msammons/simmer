@@ -82,19 +82,25 @@ async function safewayTab(windowId) {
   }
 }
 
+/** Slice duration for tab waits so Chrome's MV3 30s service-worker idle timer never expires mid-wait. */
+const SLICE_MS = 15_000;
+
 /**
  * Opens `url` in the tab and waits for it to load. Only a load that started after asking counts (Nov 23: when Safeway was
  * already taking the tab to another page, that page finishing was taken as this one loaded, and the job read the wrong page).
  */
 function go(tabId, url) {
   return new Promise((resolve) => {
-    let started = false;
-    const done = () => { chrome.tabs.onUpdated.removeListener(on); chrome.tabs.onRemoved?.removeListener(gone); clearTimeout(t); resolve(); };
+    let started = false, finished = false;
+    const done = () => { if (finished) return; finished = true; chrome.tabs.onUpdated.removeListener(on); chrome.tabs.onRemoved?.removeListener(gone); clearTimeout(t); clearInterval(beat); resolve(); };
     // A tab just opened blank (safewayTab) can still be finishing about:blank: that load isn't this one (Dec 2).
     const blank = (u) => String(u ?? "").startsWith("about:");
     const on = (id, info, tab) => { if (id !== tabId) return; if (info.status === "loading" && !blank(info.url)) started = true; else if (info.status === "complete" && started && !blank(tab?.url)) done(); };
     const gone = (id) => { if (id === tabId) done(); };
     const t = setTimeout(done, 30_000);
+    const beat = setInterval(() => {
+      chrome.tabs.get(tabId).then((tab) => { if (!tab || (started && tab.status === "complete" && !blank(tab.url))) done(); }, done);
+    }, SLICE_MS);
     chrome.tabs.onUpdated.addListener(on);
     chrome.tabs.onRemoved?.addListener(gone);
     Promise.resolve(chrome.tabs.update(tabId, { url })).catch(done);
@@ -228,12 +234,14 @@ async function choosePickup(tabId, page) {
 /** Waits until the tab has finished loading (Chrome's own event; at most 10 s). */
 function loaded(tabId) {
   return new Promise((resolve) => {
-    let t = null;
-    const done = () => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(t); resolve(); };
+    let t = null, finished = false;
+    const done = () => { if (finished) return; finished = true; chrome.tabs.onUpdated.removeListener(on); chrome.tabs.onRemoved?.removeListener(gone); clearTimeout(t); resolve(); };
     const on = (id, info) => { if (id === tabId && info.status === "complete") done(); };
+    const gone = (id) => { if (id === tabId) done(); };
     chrome.tabs.onUpdated.addListener(on);
+    chrome.tabs.onRemoved?.addListener(gone);
     t = setTimeout(done, 10_000);
-    chrome.tabs.get(tabId).then((tab) => { if (tab?.status === "complete") done(); }, done);
+    chrome.tabs.get(tabId).then((tab) => { if (!tab || tab.status === "complete") done(); }, done);
   });
 }
 
@@ -598,17 +606,45 @@ async function inTab(tabId, func, args, limit) {
     return await Promise.race([run, late]);
   } finally { clearTimeout(t); }
 }
+/** Single bounded wait for a tab update matching `match`, also ending cleanly if the tab closes. */
+function waitTabOnce(tabId, match, ms) {
+  return new Promise((resolve) => {
+    let t = null, finished = false;
+    const done = (v) => {
+      if (finished) return;
+      finished = true;
+      chrome.tabs.onUpdated.removeListener(on);
+      chrome.tabs.onRemoved?.removeListener(gone);
+      clearTimeout(t);
+      resolve(v);
+    };
+    const on = (id, info, tab) => { if (id === tabId && match(tab)) done({ url: tab.url }); };
+    const gone = (id) => { if (id === tabId) done({ gone: true }); };
+    chrome.tabs.onUpdated.addListener(on);
+    chrome.tabs.onRemoved?.addListener(gone);
+    t = setTimeout(() => done(null), ms);
+    chrome.tabs.get(tabId).then((tab) => {
+      if (!tab) done({ gone: true });
+      else if (match(tab)) done({ url: tab.url });
+    }, () => done({ gone: true }));
+  });
+}
+/** Waits in MV3-safe `SLICE_MS` slices until `match(tab)` succeeds, the tab closes, or `ms` elapses. */
+async function waitTab(tabId, match, ms) {
+  const end = Date.now() + ms;
+  for (let left = end - Date.now(); left > 0; left = end - Date.now()) {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t) return null;
+    if (match(t)) return t.url;
+    const r = await waitTabOnce(tabId, match, Math.min(SLICE_MS, left));
+    if (r?.url) return r.url;
+    if (r?.gone) return null;
+  }
+  return null;
+}
 /** Waits for the tab to finish loading an address `ok` accepts (Chrome's events, `ms` at most): that address, or null. */
 function arrive(tabId, ok, ms) {
-  return new Promise((resolve) => {
-    let t = null;
-    const done = (url) => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(t); resolve(url); };
-    const fits = (tab) => tab?.url && tab.status === "complete" && ok(tab.url);
-    const on = (id, info, tab) => { if (id === tabId && fits(tab)) done(tab.url); };
-    chrome.tabs.onUpdated.addListener(on);
-    t = setTimeout(() => done(null), ms);
-    chrome.tabs.get(tabId).then((tab) => { if (fits(tab)) done(tab.url); }).catch(() => {});
-  });
+  return waitTab(tabId, (tab) => Boolean(tab?.url) && tab.status === "complete" && ok(tab.url), ms);
 }
 
 /** Whether Sam is typing on the page: a field has the focus in the window he's using. Reads only. */
@@ -727,7 +763,7 @@ async function doJob(job, tabId, deferPickup = false, pickupNow = false) {
  * picked, and test runs) it takes exactly that window or stops. Each step waits for what it needs to see, never a pause. It presses nothing else: there is no code here that presses
  * Place Order, and the final page is only read. Simmer checks what it read (src/lib/checkout.ts).
  */
-async function checkoutReady(tabId, page, windowId, list = null, bagsOwn = null) {
+async function checkoutReady(tabId, page, windowId, list = null, bagsOwn = null, onCart = false) {
   const checkoutPath = page.cartPath.replace(/cart$/, "checkout");
   const stop = (stopped) => ({ stopped, chosen: null, final: null });
   // Each step waits for what it needs to see on Safeway's page (Sam, Nov 14: no guessed pauses), with one limit each.
@@ -737,12 +773,13 @@ async function checkoutReady(tabId, page, windowId, list = null, bagsOwn = null)
   const settle = async (url) => { const w = shows[new URL(url).pathname]; if (w) await until(w); return look(); };
   // Already on Safeway's checkout page (the last step left it there): reload it where it is, fresh, and carry on,
   // instead of starting over from the cart (Sam, Nov 16: "like it got impatient and started over"). Placing reads the
-  // cart page first on purpose, so it always comes through the cart.
+  // cart page first on purpose (`onCart`), and continues directly from that loaded cart tab without reloading `/erums/cart`.
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const onCheckout = Boolean(tab?.url) && tab.url.startsWith(`${page.site}/`) && new URL(tab.url).pathname === checkoutPath;
+  const alreadyOnCart = onCart && Boolean(tab?.url) && tab.url.startsWith(`${page.site}/`) && new URL(tab.url).pathname === page.cartPath && tab.status === "complete";
   const start = onCheckout ? tab.url : `${page.site}${page.cartPath}`;
   step(onCheckout ? "checkout" : "cart");
-  await go(tabId, start);
+  if (!alreadyOnCart) await go(tabId, start);
   step("wait");
   let here = await settle(start);
   // Read as Safeway was sending the tab elsewhere (Nov 23: home, signed in with Pickup not chosen): looked at once more
@@ -896,7 +933,7 @@ async function placeOrder(tabId, page, settings, windowId, expect, jobId) {
   const key = cart.products.filter((p) => p.inCart).map((p) => `${p.id}x${p.qty || 1}`).sort().join(",");
   if (key !== expect.cart) return stop("cart changed");
   // The bags were set when getting ready; placing never presses the switch, and Place Order checks it's as approved.
-  const r = await checkoutReady(tabId, page, windowId);
+  const r = await checkoutReady(tabId, page, windowId, null, null, true);
   if (r.stopped !== "ready") return { ...r, pressed: false };
   const checkoutPath = page.cartPath.replace(/cart$/, "checkout");
   const from = (await chrome.tabs.get(tabId).catch(() => null))?.url ?? "";
@@ -925,19 +962,11 @@ async function placeOrder(tabId, page, settings, windowId, expect, jobId) {
 }
 
 /**
- * Waits for the tab to move off `from` and finish loading (events from Chrome, with a limit): the new address, or null.
+ * Waits for the tab to move off `from` and finish loading (events from Chrome in MV3-safe slices, with a limit): the new address, or null.
  * Safeway moves between its cart and checkout both by loading a page and by changing the address in place.
  */
 function urlChange(tabId, from, ms = 20_000) {
-  return new Promise((resolve) => {
-    let t = null;
-    const done = (url) => { chrome.tabs.onUpdated.removeListener(on); clearTimeout(t); resolve(url); };
-    const moved = (tab) => tab?.url && tab.url !== from && tab.status === "complete";
-    const on = (id, info, tab) => { if (id === tabId && moved(tab)) done(tab.url); };
-    chrome.tabs.onUpdated.addListener(on);
-    t = setTimeout(() => done(null), ms);
-    chrome.tabs.get(tabId).then((tab) => { if (moved(tab)) done(tab.url); }).catch(() => {});
-  });
+  return waitTab(tabId, (tab) => Boolean(tab?.url) && tab.url !== from && tab.status === "complete", ms);
 }
 
 /**

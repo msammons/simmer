@@ -8,13 +8,13 @@ vi.mock("@simplewebauthn/server", async (real) => ({
   verifyRegistrationResponse: vi.fn(),
   verifyAuthenticationResponse: vi.fn(),
 }));
-vi.mock("./jobs", () => ({ queueJob: vi.fn(), waitForJob: vi.fn(), cartChanging: vi.fn(async () => false), safewaySignedOut: vi.fn(async () => false), safewayNoPickup: vi.fn(async () => false), HELPER_VERSION: "9.9.9", helperStatus: vi.fn(async () => ({ seen: "", away: false, outdated: false })) }));
+vi.mock("./jobs", () => ({ queueJob: vi.fn(), waitForJob: vi.fn(), hasCheckoutPlaceJob: vi.fn(async () => false), cartChanging: vi.fn(async () => false), safewaySignedOut: vi.fn(async () => false), safewayNoPickup: vi.fn(async () => false), HELPER_VERSION: "9.9.9", helperStatus: vi.fn(async () => ({ seen: "", away: false, outdated: false })) }));
 vi.mock("./push", () => ({ wakeHelper: vi.fn(async () => {}) }));
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 import pages from "./checkout-pages.json";
 import { loadSettings, recordedForTests, resetCheckout, saveSettings } from "./checkout";
 import { approve as approveWith, settleOrder, followOrder, placeOrder as placeWith, confirmationNumberIn, confirmed, expectFor, followTestRun, orderNumberIn, pickupTimes, prepare, testRun, type ReadyView } from "./checkout-run";
-import { cartChanging, helperStatus, queueJob, waitForJob, type Job, type JobKind } from "./jobs";
+import { cartChanging, hasCheckoutPlaceJob, helperStatus, queueJob, waitForJob, type Job, type JobKind } from "./jobs";
 import { resetKv } from "./kv";
 import { wakeHelper } from "./push";
 import { checkOptions, registrationOptions, resetPasskeys, verifyRegistration } from "./passkeys";
@@ -710,5 +710,24 @@ describe("review, Nov 24", () => {
     const v = await prepare(undefined, FRI6.id) as ReadyView;
     expect(v).toMatchObject({ timeGone: true, dayGone: true, preparedId: "" });
     expect(dayAfterGone(v, "Fri tile")).toBeUndefined();
+  });
+
+  it("releases GOING_KEY when queueing checkoutPlace fails before any job exists, and keeps GOING_KEY if a job exists or lookup fails", async () => {
+    process.env.CHECKOUT_ENABLED = "on";
+    await passTestRun();
+    const a1 = await approved();
+    vi.mocked(queueJob).mockRejectedValueOnce(new Error("redis down"));
+    vi.mocked(hasCheckoutPlaceJob).mockResolvedValueOnce(false);
+    await expect(placeOrder(a1)).rejects.toThrow("redis down");
+
+    // Lock was released cleanly so the next order is allowed through.
+    expect((await ready()).canOrder).toBe(true);
+
+    // If the job already exists (or check rejects), fail closed and keep GOING_KEY locked.
+    const a2 = await approved();
+    vi.mocked(queueJob).mockRejectedValueOnce(new Error("wake failed"));
+    vi.mocked(hasCheckoutPlaceJob).mockResolvedValueOnce(true);
+    await expect(placeOrder(a2)).rejects.toThrow("wake failed");
+    expect(await placeOrder(await approved())).toMatchObject({ ok: false, reasons: [expect.stringMatching(/already on its way/)] });
   });
 });
