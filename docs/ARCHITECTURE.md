@@ -42,13 +42,7 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
   screens pushed on it (a recipe). Back pops; a tab tap starts that tab fresh. The tab bar shows on every screen, the stack's tab lit. Sheets
   name what they show (a week, a night, an item) rather than holding a copy, so a refresh shows in them. A passcode
   turned down by any request (the client sends `SIGNED_OUT`) closes everything and asks for it again.
-- `BrandBar`'s `below` pins a switch inside the top bar, under the same blurred backing (Shop's store filter: All,
-  Safeway, Trader Joe's, Costco).
-- `TabBar`: the four tabs in one Liquid Glass capsule. There is no search; the Recipes tab lists the collection (from the
-  freezer, favorites, Quick, Regular, Kids' dinners), each opening to all of it, and the Add meal sheet searches.
-- `Group`/`Row` (inset grouped lists), `Button` (primary is tinted glass; no gradients on anything you tap), `Sheet`
-  (one grabber, pull down to close, rides above the keyboard), `MoreMenu` (a ⋯ as the phone's own picker), `Segmented`,
-  `AddField` (the grey + inside its right end), `EmptyState`, `IconBadge`.
+- `BrandBar` stays uniform and slim on every tab (the Simmer lockup top left, `New plan` and `Settings` top right, with Feedback long-press). Primary add and cart actions live in `FloatingBar` anchored directly above `TabBar` (nested 4 px inside `TabBar`'s capsule): matching `44 px`-tall tab-column-width (`FLOATING_PILL_W`) transparent floating glass icon-only pills `FloatingAdd` (centered `+` bottom-right over the last tab on Recipes, List, and Shop) and Shop's `Check out` pill (centered cart icon bottom-left over the first tab, colored accent orange when ready) with subtle borderless status text beside it when active. List's `⋯` (`Show all groups`) and Shop's flush `All stores ⌄` store/view filter pill sit unpinned in the upper-right of the list. `Group`/`Row` (inset grouped lists), `Button` (primary is tinted glass; no gradients on anything you tap), `Sheet` (one grabber, pull down to close, rides above the keyboard), `MoreMenu`, `Segmented`, `EmptyState`, `IconBadge`.
 - Problems are one `Alert` over the page (a short headline, the reason, OK), never a bar that pushes the page; risky
   actions ask first with one `ConfirmSheet` (headline, one muted line, the action, Cancel). No Undo, no toasts, no
   "Saving…": a change shows at once (every tap, within about 150 ms) and saves behind it; one that fails is put back and
@@ -92,18 +86,11 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
   Put in a group, a thing moves to the part of the list the group is in (`putInGroup`). Things in a group sit together: the header row is tinted and the group
   has a faint outline; tapping its name switches between all its items and only the ones in the cart or needed by a dinner
   (the arrow shows which); a group whose things all show anyway starts open and closes to its name alone. A group's ⋯ has
-  Rename group and Remove group only; the list's own ⋯ has Show all groups. A group is kept in its own place (the Groups
-  tab, a section and a name; rules in `lib/groups.ts`, with tests) until Remove group, so one with no things left stays
-  (Sam, Nov 24): Show all groups shows every group, an empty one as its header alone, and Add's and Put in a group's
-  pickers list every group. Removing, ungrouping or regrouping its last thing keeps it; moving all its things to another
-  section takes it with them. Groups on things before the tab existed read as kept, and the next change to the kept
-  things writes them down (nothing to run by hand). A row's ⋯ moves it, groups it, makes it
-  common or specialty, or removes it. The field at the top adds a thing as Need.
+  Rename group and Remove group only; the list's unpinned upper-right `⋯` keeps **Show all groups**. A group is kept in its own place (the Groups tab, a section and a name; rules in `lib/groups.ts`, with tests) until Remove group, so one with no things left stays (Sam, Nov 24): **Show all groups** shows every group, an empty one as its header alone, and Add's and Put in a group's pickers list every group. Removing, ungrouping or regrouping its last thing keeps it; moving all its things to another section takes it with them. Groups on things before the tab existed read as kept, and the next change to the kept things writes them down (nothing to run by hand). A row's ⋯ moves it, groups it, makes it common or specialty, or removes it. The floating `+` opens an **Add to list** sheet (with hidden-item matches, `Specialty`/`Common`, and a scrollable `Group` chip strip) that marks an item `Need` and closes at once on submit.
 - **List items are what's bought** (`parseIngredient`, `bothOf`, `listName` in `lib/words.ts`): no sizes or cuts, "or"
   picks one, "X and Y" splits into two when both are known things, and names that mean the same are one line (spices
   without "ground", kosher salt and salt).
-- **Recipes** (`Recipes.tsx`): Add recipe (from a link, photo, file or typed), then the collection. A typed name alone is saved with a guessed effort and no ingredients (Robin, Dec 3: "Don't want ai recipes!!"), and an ingredient whose words aren't in what was read is dropped (`checkAgainst`). A recipe's page has
-  Add to the plan (which asks for a day), its ingredients, steps and notes.
+- **Recipes** (`Recipes.tsx`): floating `+` opens Add recipe (from a link, photo, file or typed), then the collection. A typed name alone is saved with a guessed effort and no ingredients (Robin, Dec 3: "Don't want ai recipes!!"), and an ingredient whose words aren't in what was read is dropped (`checkAgainst`). A recipe's page has Add to the plan (which asks for a day), its ingredients, steps and notes.
 - **Settings** (`Settings.tsx`, `Ordering.tsx`): first a muted line, "Hold the Settings button on any screen to send
   feedback."; then Ordering and Safeway's sign-in; then the look, one Theme row showing the theme's name that opens the
   phone's own list (a hidden select, as ⋯ menus are; the themes in the same order; a pick shows at once and is kept here;
@@ -124,28 +111,7 @@ Everything comes from `components/ui.tsx`, so every screen looks and behaves the
 
 ## Shop and Safeway
 
-The Shop tab (`components/Shop.tsx`, with Find and the cart's workings in `Safeway.tsx`, logic in `lib/shop.ts` with
-tests) is one page, grouped by store: Safeway, then Trader Joe's, then Costco (a store with nothing doesn't show), with a
-filter pinned under the top bar (All or one store). Within each store, rows sit under that store's areas (Robin, Dec 3,
-like AnyList; `lib/areas.ts`, with tests): Safeway Produce, Bakery, Deli, Meat & seafood, Dairy & eggs, Pantry, Snacks &
-drinks, Frozen, Household, Other; Trader Joe's Produce, Bread, Dairy & cheese, Meat, Pantry, Snacks, Frozen, Other; Costco
-Produce, Meat, Bakery, Dairy, Pantry, Frozen, Household, Other; empty areas hidden. Areas are Shop's only: the List's four
-sections stay as they are. A thing's area in each store is remembered by its name in the Ingredients tab (one column per
-store), guessed with its store and section in the same filing question; things on the list without them are guessed once
-as the list is read, and the list's answer waits for that one question (up to 20 names, at most 8 s; Sam, Dec 3: guessed
-after the answer, they showed under Other until the next open), so a read or a change (an add too) comes back with its
-areas; past that, Pantry, Freezer and Household things show in that area and the rest in Other until the next read. A
-row's ⋯ has Change area, a short sheet of its store's areas in order with the one it's in checked (Sam, Dec 3: one
-choice per area made the ⋯ far too long); a pick moves it at once, remembered by name. The check and the picture (or its
-empty space) sit on the row's middle. Rows follow layout E (Sam, Dec 3): a tick (got it, in
-the store or delivered), on Safeway rows a small product picture (its space kept empty for a thing still to Find, so names
-line up; none at the other stores), then the name across the row on up to two lines, and under it the small line with the
-row's control and ⋯ at its right. A Safeway thing with a chosen product shows Safeway's product name, its size taken off the
-end and put on the small line ("16 oz · $4.49 · Need 2"); otherwise the household's name and the amount. While Safeway can be reached, a Safeway row also has + (its favorite into
-the cart), Find (Safeway's choices with pictures, in a sheet, one item at a time) or − n + once it's in the cart; the
-line above the list has an Add favorites button just left of Shop's ⋯ (no count, styled like the row +; Sam, Nov 24) when more than one favorite product (Find shows it as "Your favorite"; Sam, Nov 24: "Yes update usual to favorite") is not in the cart yet, on All or Safeway; Check out always has its cart picture and the line fits whole at 375 and 390 wide, the status words being what give way; and things put in the cart on Safeway's own site end the Safeway group. On the line above the list,
-Check out and a small status line sit on the left and Shop's ⋯ on the right. There's no price there (Sam, Nov 24: "We
-can drop the dollar amount by cart"; the total is on the Check out sheet). A product's details (Robin, Nov 29:
+The Shop tab (`components/Shop.tsx`, with Find and the cart's workings in `Safeway.tsx`, logic in `lib/shop.ts` with tests) is one page, grouped by store: Safeway, then Trader Joe's, then Costco (a store with nothing doesn't show). Store headings sit flush with the left card edge and the **View / Store** filter pill (`All stores ⌄`, plain ink text with no dot or accent tint, opening a sheet with store counts and **Show checked**) sits unpinned flush with the right card edge on the first store heading row (alongside **Add favorites** when Safeway has >1 unadded favorite), while `FloatingBar` above `TabBar` (nested 4 px inside `TabBar`'s capsule) holds the `44 px`-tall tab-column-aligned transparent glass **Check out** pill (centered cart icon over the first tab, colored accent orange when ready) bottom-left with subtle borderless status text beside it and the matching **Add item** pill (centered `+` over the last tab, opening **Add to shop**) bottom-right. Within each store, rows sit under that store's areas (Robin, Dec 3, like AnyList; `lib/areas.ts`, with tests): Safeway Produce, Bakery, Deli, Meat & seafood, Dairy & eggs, Pantry, Snacks & drinks, Frozen, Household, Other; Trader Joe's Produce, Bread, Dairy & cheese, Meat, Pantry, Snacks, Frozen, Other; Costco Produce, Meat, Bakery, Dairy, Pantry, Frozen, Household, Other; empty areas hidden. Areas are Shop's only: the List's four sections stay as they are. A thing's area in each store is remembered by its name in the Ingredients tab (one column per store), guessed with its store and section in the same filing question; things on the list without them are guessed once as the list is read, and the list's answer waits for that one question (up to 20 names, at most 8 s; Sam, Dec 3: guessed after the answer, they showed under Other until the next open), so a read or a change (an add too) comes back with its areas; past that, Pantry, Freezer and Household things show in that area and the rest in Other until the next read. A row's ⋯ has Change area, a short sheet of its store's areas in order with the one it's in checked (Sam, Dec 3: one choice per area made the ⋯ far too long); a pick moves it at once, remembered by name. The check and the picture (or its empty space) sit on the row's middle. Rows follow layout E (Sam, Dec 3): a tick (got it, in the store or delivered), on Safeway rows a small product picture (its space kept empty for a thing still to Find, so names line up; none at the other stores), then the name across the row on up to two lines, and under it the small line with the row's control and ⋯ at its right. A Safeway thing with a chosen product shows Safeway's product name, its size taken off the end and put on the small line ("16 oz · $4.49 · Need 2"); otherwise the household's name and the amount. While Safeway can be reached, a Safeway row also has + (its favorite into the cart), Find (Safeway's choices with pictures, in a sheet, one item at a time) or − n + once it's in the cart; **Add favorites** (no count, styled like a glass pill; Sam, Nov 24) sits inline on the `Safeway` heading row when more than one favorite product is not in the cart yet, on All or Safeway; things put in the cart on Safeway's own site end the Safeway group, followed by a quiet **Mark the Safeway cart bought** button when the cart has items. There's no price beside Check out (Sam, Nov 24: "We can drop the dollar amount by cart"; the total is on the Check out sheet). A product's details (Robin, Nov 29:
 the whole name, the picture big enough to read, what flavor it is) open from a Safeway row's name or its ⋯ (Product details;
 only the check ticks a row, Sam, Dec 1: "only tapping the check mark should check it"; a row with no Safeway product
 has nothing to open; a row's picture opens them too) and from a product's picture or name in Find (`Product.tsx`):
@@ -156,12 +122,11 @@ Dec 1: no link out to Safeway, no zoom hint, no maker's address: "too much discl
 the server for kept details (`/api/safeway/product`) and, with none, queues a `product` job: the helper fetches the
 product's page from inside the Safeway tab, without moving it, and sends back only the page's product data and summary,
 which the server reads (`lib/product.ts`), keeps (`lib/product-load.ts`) two weeks under `${NS}:product2:<id>` (a
-page that didn't come back, an hour), and the app keeps them while it's open. Check out always reads "Check out", its state
-shown by colour only (Sam, Nov 24); what's going on is said in the status line beside it, in place, so the line never
-moves ("Changing the cart…" while changes are on their way to Safeway, Nov 24, with an empty cart too: the first thing going
-in and the last going out). Shop's ⋯ holds Show checked (on unless
-turned off here: ticked rows stay struck through; off, they're hidden) and Mark the Safeway cart bought (for when Simmer
-can't tell the order went through). A new plan empties the lists and writes what was got down as bought.
+page that didn't come back, an hour), and the app keeps them while it's open. Check out's state shows by colour only; what's going on is said in subtle borderless status text immediately right of it, idle-hidden
+("Changing the cart…" while changes are on their way to Safeway, Nov 24, with an empty cart too: the first thing going
+in and the last going out). The View filter sheet holds **Show checked** (on unless turned off here: ticked rows stay
+struck through; off, they're hidden) and store filter rows; **Mark the Safeway cart bought** sits quietly at the bottom
+of the Safeway section (for when Simmer can't tell the order went through). A new plan empties the lists and writes what was got down as bought.
 Opening the app, bringing it back to the front (on any tab, Nov 23) and opening Shop read Safeway's own cart (at most once
 a minute unless signed out or not connected), so Simmer's copy matches it and Shop already knows when it opens. A change to something already in the cart (a −, a +
 or taking it out) is made on Safeway's cart page first, where the product is listed, from Shop's rows and from Find alike;
@@ -224,7 +189,7 @@ passcode by message from its parent, only from a Chrome helper page, never from 
   `addDays`/`dateIn`. Use `hourCycle: "h23"` (some browsers write midnight as 24). The household's time zone is `TZ`.
 - **Updates while the app is open.** An iPhone can keep the app in memory for days. When it comes back to the front on a
   screen at rest, it checks `/api/version` (at most once a minute) and reloads into a new build, returning to the same
-  screen. Add new screens to `RESTING` in `App.tsx` only if a reload there loses nothing.
+  screen. Add new screens to `atRest()` in `App.tsx` (and `here.current.resting`) only if a reload there loses nothing.
 - **Waits.** No spinners and no "Saving…": a tap shows its result at once and saves behind it (taps on a quantity go to
   Safeway as one change when the last is done), a slow first read shimmers, and a Safeway job is followed by a request the
   server answers when it's done or after about 20 s. Nothing in the app or the helper runs on a timer or polls: it loads
@@ -273,12 +238,12 @@ passcode by message from its parent, only from a Chrome helper page, never from 
   and `URL=http://localhost:3202/,http://localhost:3203/,http://localhost:3204/` the three setups run at once (about 40 s
   in place of two minutes), as CI does. It has no fixed pauses: each step waits for what it stands for, with a limit;
   the few timed waits left measure something on purpose and say so.
-- **Shipping** a branch: `node scripts/ship.mjs --title "…" --body <file>` (the body ends with the Claude Code line).
-  It pushes the branch (never forced), opens its pull request if there's none, waits for the "check" run on the pushed
-  commit to appear and pass (stops on a failure), merges it with a merge commit, checks out and pulls main
-  (fast-forward only; from a worktree it only fetches), waits for Vercel's production deployment of that commit to be Ready, and runs
-  `scripts/release-helper.mjs` when origin/main's helper version differs from extension/'s (Prod's loaded copy; from a worktree, which has
-  no extension/, it says so and leaves it). Each step prints its time.
+- **Shipping** a feature branch to Dev: `node scripts/ship.mjs --title "…" --body <file>`.
+  It pushes the branch (never forced), opens its pull request into `dev` if there's none, waits for the "check" run on the pushed
+  commit to appear and pass (stops on a failure), merges it with a merge commit into `dev`, checks out and pulls `dev`
+  (fast-forward only; from a worktree it only fetches), waits for Vercel's preview deployment of that commit to be Ready, and runs
+  `scripts/release-helper.mjs dev` when origin/dev's helper version differs from `extension-dev/`'s (Dev's loaded copy; from a worktree, which has
+  no `extension-dev/`, it says so and leaves it). Each step prints its time. Prod only moves via `--promote` below.
 - **Promoting Dev to Prod** (Dec 2): `node scripts/ship.mjs --promote`, run from the main checkout (it needs `.vercel/`
   and `extension/`); `--dry-run` does the checks and prints the pull request it would open, then stops. Dev (the `dev`
   branch, data prefix `simmer-test`) is where changes land first; Prod (`main`) is the household's. In order:
@@ -354,8 +319,8 @@ Safety that runs on events, never on a schedule, and shows nothing on screen (No
   ones deleted entirely; a tab too big for one request is left out (and logged), never the whole backup; the Checkout
   tabs are never copied. Put one back by hand only: `node scripts/restore.mjs <env file>` lists them, `… <time | latest>`
   shows what would change, `--apply` writes every tab and counts up its version in one EVAL.
-- **Checks on GitHub** (`.github/workflows/check.yml`): every pull request and push to main runs types, lint, tests, the
-  build and the browser smoke test against `next start` (sample data, test passcode, no Redis, no secrets). Playwright is
+- **Checks on GitHub** (`.github/workflows/check.yml`): every pull request runs types, lint, tests, a
+  production build, the browser smoke test against `next start`, and the headless extension end-to-end test (`scripts/extension-test.mjs`) against stand-in Safeway pages (sample data, test passcode, no Redis, no secrets). Playwright is
   installed outside the project in CI and found through `NODE_PATH`, as on the Mac, so it isn't a dependency. Quick
   (Nov 23): node_modules is kept between runs by the lock file and Node version (npm ci only when either changes),
   Playwright and its Chromium by Playwright's version (Chromium's system libraries installed only if the runner lacks

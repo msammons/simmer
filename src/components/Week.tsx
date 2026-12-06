@@ -5,7 +5,7 @@ import { searchRecipes } from "@/lib/search";
 import { KIND_NAMES, kindOf, offerWriteIn, plainName, writeIn } from "@/lib/week";
 import { addDays, todayIn } from "@/lib/time";
 import { norm } from "@/lib/words";
-import { BrandBar, ConfirmSheet, Group, Held, MoreMenu, Row, Sheet } from "./ui";
+import { BrandBar, Chip, ConfirmSheet, Group, Held, INPUT_PILL, MoreMenu, Row, Sheet } from "./ui";
 import { Icon } from "./icons";
 
 // The Meals tab is a list of days from today, each with its meals, picked from her recipes (Nov 16, from Robin's run;
@@ -102,7 +102,7 @@ export function MealsScreen({ plan, recipes, onOpen, onRemove, onMove, onAdd, on
         {/* As Recipes' Add recipe row: a grey + and grey words (Sam, Nov 17: the orange was still too bold).
             One Add; the sheet has every kind, with a filter (Sam, Nov 18: no picking the kind first). */}
         <button type="button" aria-label={`Add meal to ${name}`} onClick={() => onAdd(null, day)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-sunk">
-          <Icon name="plus" className="size-5 text-muted" strokeWidth={2.2} /><span className="t-body text-muted">Add meal</span>
+          <Icon name="plus" className="size-5 text-muted" strokeWidth={2} /><span className="t-body text-muted">Add meal</span>
         </button>
       </Group>
     );
@@ -119,7 +119,7 @@ export function MealsScreen({ plan, recipes, onOpen, onRemove, onMove, onAdd, on
           {/* Clear of the top bar when opened here. */}
           <div ref={todayRef} className="scroll-mt-[calc(env(safe-area-inset-top)+4.5rem)]">{day(today)}</div>
           {days.slice(1).map(day)}
-          <button type="button" onClick={() => setLong(!long)} className="w-full py-2 t-sub font-semibold text-accent">{long ? "Show fewer days" : "Show more days"}</button>
+          <button type="button" onClick={() => setLong(!long)} className="min-h-11 w-full py-2.5 t-sub font-semibold text-accent transition active:opacity-60">{long ? "Show fewer days" : "Show more days"}</button>
           {later.length > 0 && <Group header="Later">{later.map((d) => meal(d))}</Group>}
           {undated.length > 0 && <Group header="Not on a day">{undated.map((d) => meal(d))}</Group>}
         </>
@@ -143,7 +143,7 @@ function Nothing({ children }: { children: string }) {
 /**
  * Add one of a kind to this week: her recipes of that kind, A–Z, to pick from (no suggestions: Simmer doesn't pick
  * meals, Nov 10); the search box finds any recipe, which goes in under its own kind. One already planned shows "Planned"
- * and can't go in twice. Typing also offers her words as the meal itself, first (Marcela, Dec 3: "pizza out, chili
+ * and can't go in twice. Typing also offers her words as the meal itself, first (Robin, Dec 3: "pizza out, chili
  * leftovers"): Add “Pizza out” puts it on the day with nothing for the list, and it isn't saved to Recipes (writeIn).
  */
 export function AddMealSheet({ kind, day, plan, recipes, onAdd, onClose }: { kind: Kind | null; day: string; plan: PlanData; recipes: Recipe[]; onAdd: (dish: NewDish) => void; onClose: () => void }) {
@@ -180,12 +180,11 @@ export function AddMealSheet({ kind, day, plan, recipes, onAdd, onClose }: { kin
       <div className="space-y-5 pb-2">
         {/* No autofocus: on a phone the keyboard would cover the list. */}
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a recipe" aria-label="Find a recipe" enterKeyHint="search"
-          className="h-[52px] w-full rounded-full bg-card px-5 text-base outline-none ring-accent focus:ring-2" />
+          className={INPUT_PILL} />
         {/* Every kind as a pill, All first (Sam, Nov 18: pills, all types), wrapping on a narrow phone. */}
         <div role="radiogroup" aria-label="Kind" className="flex flex-wrap gap-2">
           {([["", "All"], ...KIND_ORDER.map((k) => [k, KIND_HEADERS[k]])] as [Kind | "", string][]).map(([k, name]) => (
-            <button key={k || "all"} type="button" role="radio" aria-checked={only === k} onClick={() => setOnly(k)}
-              className={`relative h-9 rounded-full px-4 t-sub font-semibold transition before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] active:scale-95 ${only === k ? "glass-tint text-on-accent" : "bg-sunk text-ink"}`}>{name}</button>
+            <Chip key={k || "all"} role="radio" selected={only === k} onClick={() => setOnly(k)} className="px-4">{name}</Chip>
           ))}
         </div>
         {term || only ? (

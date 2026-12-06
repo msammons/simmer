@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { origin as panelOrigin } from "../../extension-src/panel.js";
 import { BREAD, makeWorld, OTHER_STREET, OUR_STREET, PAGE, ROBIN, SAFEWAY, SAM, SETTINGS, WINDOW } from "./world.mjs";
 import { resetKv } from "../lib/kv";
 import { finishJob, jobStatus, queueJob, resetJobs, takeJob } from "../lib/jobs";
@@ -384,6 +385,60 @@ describe("the background: jobs in order, reports kept, a job lost when Chrome st
     expect(world.local.get("pendingReports")).toEqual([]);
     expect(world.shop.presses["960120"]).toBe(1);
   });
+
+  it("check() awaits in-flight push subscription and persists the 10-minute throttle across worker restarts", async () => {
+    const pushes = [];
+    world.pushSubscribe = async () => {
+      await new Promise((r) => setTimeout(r, 5_000));
+      return { endpoint: "https://push.example/1", toJSON: () => ({ endpoint: "https://push.example/1" }) };
+    };
+    world.simmer = async (op, b) => {
+      if (op === "next") return { job: null, settings: SETTINGS, push: { key: "AAAA", have: false } };
+      if (op === "push") { pushes.push(b); return { ok: true }; }
+      return { ok: true };
+    };
+    const { ms } = await drive(helper.check());
+    expect(ms).toBeGreaterThanOrEqual(5_000);
+    expect(pushes).toHaveLength(1);
+
+    // Worker restarted before 10 minutes: throttle in session storage prevents another subscribe().
+    world.stopHelper();
+    helper = world.start();
+    await drive(helper.check());
+    expect(pushes).toHaveLength(1);
+
+    // Past 10 minutes: allows subscribing again.
+    await wait(600_000);
+    await drive(helper.check());
+    expect(pushes).toHaveLength(2);
+  });
+
+  it("check() re-polls if a wake-up arrives while an in-flight push subscription is still settling", async () => {
+    let nextCalls = 0;
+    world.pushSubscribe = async () => {
+      await new Promise((r) => setTimeout(r, 3_000));
+      return { endpoint: "https://push.example/1", toJSON: () => ({ endpoint: "https://push.example/1" }) };
+    };
+    world.simmer = async (op) => {
+      if (op === "next") { nextCalls++; return { job: null, settings: SETTINGS, push: { key: "AAAA", have: nextCalls > 1 } }; }
+      return { ok: true };
+    };
+    const p = helper.check();
+    await wait(1_000);
+    void helper.check(); // wake-up arrives while subscribe() is mid-flight
+    await drive(p);
+    expect(nextCalls).toBe(2);
+  });
+
+  it("panel origin() accepts Vercel app hosts and rejects bare or non-Vercel hosts", () => {
+    expect(panelOrigin("simmer-test.vercel.app/")).toBe("https://simmer-test.vercel.app");
+    expect(panelOrigin("https://simmer-git-dev-x.vercel.app")).toBe("https://simmer-git-dev-x.vercel.app");
+    expect(panelOrigin(".vercel.app")).toBe("");
+    expect(panelOrigin("vercel.app")).toBe("");
+    expect(panelOrigin("https://evil.com/simmer.vercel.app")).toBe("");
+    expect(panelOrigin("simmer.vercel.app.evil.com")).toBe("");
+    expect(panelOrigin("")).toBe("");
+  });
 });
 
 void SAFEWAY;
@@ -392,7 +447,7 @@ describe("signed in, set to In Store (live, Nov 25)", () => {
   // Robin's account on the Mac: signed in, Safeway set to In Store, and Safeway's note not a customer's. The cart is sent
   // home; the header's button (showing the store) is built a moment after the home page loads. Sam, Nov 25: In Store is
   // switched to Pickup at the household's store by the same presses as Delivery.
-  const STORE = `Safeway ${OUR_STREET} Petaluma, CA 00000`;
+  const STORE = `Safeway ${OUR_STREET} Town, CA 00000`;
   const live = (kind, args = {}) => ({ id: `j${++ids}`, kind, args, page: PAGE, settings: SETTINGS, store: STORE, google: SAM });
   let told;
   beforeEach(() => { told = []; world.simmer = async (op, b) => { if (op === "step") told.push(b); return { ok: true }; }; });
@@ -453,7 +508,7 @@ describe("signed in, set to In Store (live, Nov 25)", () => {
 });
 
 describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be automated\")", () => {
-  const STORE = `Safeway ${OUR_STREET} Petaluma, CA 00000`;
+  const STORE = `Safeway ${OUR_STREET} Town, CA 00000`;
   const withStore = (kind, args = {}) => ({ id: `j${++ids}`, kind, args, page: PAGE, settings: SETTINGS, store: STORE });
   const runS = async (kind, args) => (await drive(helper.runJob(withStore(kind, args), null))).value;
   const noPickupNow = () => { world.note({ userType: "C", preference: "" }); world.shop.cartGone = true; world.shop.box = { selected: "" }; };
@@ -615,7 +670,7 @@ describe("switching Safeway to Pickup (Sam, Nov 23: \"i want this process to be 
     expect(r.result.products.map((p) => [p.id, p.qty, p.unavailable ?? ""])).toEqual([["960001", 1, "This item is out of stock"], ["960090", 2, ""]]);
   });
 
-  it("Remove on an out-of-stock product (Matt, Dec 2): only that row's Remove is pressed, and it's out of the cart", async () => {
+  it("Remove on an out-of-stock product (Sam, Dec 2): only that row's Remove is pressed, and it's out of the cart", async () => {
     world.note({ userType: "C", preference: "Dug" });
     world.shop.cart = { "960001": 1, "960090": 2 };
     world.shop.outOfStock = { "960001": "Out of Stock" };
@@ -691,7 +746,7 @@ describe("progress told to Simmer as it goes (Nov 23, Sam: \"some sort of status
   const stepsOf = (id) => told.filter((t) => t.id === id).map((t) => t.step);
   /** `want` appears in `list` in this order (other steps may come between). */
   const inOrder = (list, want) => { let i = 0; for (const x of list) if (x === want[i]) i++; return i === want.length; };
-  const STORE = `Safeway ${OUR_STREET} Petaluma, CA 00000`;
+  const STORE = `Safeway ${OUR_STREET} Town, CA 00000`;
   const runAs = async (kind, args = {}, more = {}) => { const j = { ...job(kind, args), ...more }; return { id: j.id, ...(await drive(helper.runJob(j, null))) }; };
   const pickupCheckout = () => { world.shop.cart = { "960001": 1 }; world.shop.checkoutButton = true; world.shop.checkoutFor = "pickup"; };
 
@@ -803,7 +858,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.local.get("parked")).toBeFalsy();
   });
 
-  // Dec 2, Matt's cold starts on Dev (16:55 and 16:56 UTC): Sam's account pressed on Google, then the tab sat on Safeway's
+  // Dec 2, Sam's cold starts on Dev (16:55 and 16:56 UTC): Sam's account pressed on Google, then the tab sat on Safeway's
   // sign-in service ("Albertsons B2C IDP - Sign In") in the background past the 30 s wait; the helper couldn't read that
   // host and said "Google asked for more".
   it("the tab sits on Safeway's sign-in service after Google, even in front: waited on, then said as that, with what it shows", async () => {
@@ -820,7 +875,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(r.result.service).not.toContain("sam@example.com");
     expect(r.result.service).not.toContain("code=");
     expect(r.result.service).not.toContain("555");
-    // Shown while it sat there (brought to the front for Google), and Matt's tab put back after.
+    // Shown while it sat there (brought to the front for Google), and Sam's tab put back after.
     expect(r.result.service).toContain("tab visible");
     expect(world.actives).toEqual([7, 3]);
     // Nothing pressed on the sign-in service; waited 30 s and 30 s more on that page.
@@ -859,10 +914,10 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(hosts).toEqual(["https://www.safeway.com/*", "https://accounts.google.com/*", ...PAGE.google.service.map((h) => `https://${h}/*`), "https://*.vercel.app/*"]);
   });
 
-  // Dec 3, Matt's cold start on 26.12.2.2 with the Safeway tab behind: steps cart, wait, signin, google, then 31 s and
+  // Dec 3, Sam's cold start on 26.12.2.2 with the Safeway tab behind: steps cart, wait, signin, google, then 31 s and
   // "Google asked for more" (no "service" step: the tab was on ciam.albertsons.com, which it couldn't read or tell apart);
-  // the job right after went cart → google → cart in 6.5 s. Matt: "if so foreground the tab".
-  it("the sign-in service going on only once it's shown, the Safeway tab behind: brought to the front for Google, signed in, Matt's tab put back", async () => {
+  // the job right after went cart → google → cart in 6.5 s. Sam: "if so foreground the tab".
+  it("the sign-in service going on only once it's shown, the Safeway tab behind: brought to the front for Google, signed in, Sam's tab put back", async () => {
     signedOut();
     world.shop.cart = { "960001": 1 };
     world.shop.google = { service: "stall" };
@@ -873,7 +928,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(r.result.google).toBeUndefined();
     expect(ids_(r)).toEqual(["960001"]);
     expect(presses()).toEqual({ "google button": 1, [`google ${SAM}`]: 1 });
-    // In front once, for Google; Matt's tab back after; the window left alone (it wasn't hidden).
+    // In front once, for Google; Sam's tab back after; the window left alone (it wasn't hidden).
     expect(world.actives).toEqual([7, 3]);
     expect(world.focuses).toBe(0);
     expect(world.inFront).toBe(3);
@@ -881,7 +936,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(ms).toBeLessThan(25_000);
   });
 
-  it("the window covered by another Chrome window: its window brought forward, then Matt's tab and his window given back", async () => {
+  it("the window covered by another Chrome window: its window brought forward, then Sam's tab and his window given back", async () => {
     signedOut();
     world.windowHidden = true; world.focusedWindow = 2;
     world.shop.google = { service: "stall" };
@@ -900,7 +955,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.minimized).toBe(true);
   });
 
-  it("Matt choosing another window while it signs in: his window keeps the focus", async () => {
+  it("Sam choosing another window while it signs in: his window keeps the focus", async () => {
     signedOut();
     world.windowHidden = true; world.focusedWindow = 2;
     world.shop.google = { service: 5000 };
@@ -921,7 +976,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.focuses).toBe(0);
   });
 
-  it("Matt going to another tab while it signs in: his choice stays, nothing put back", async () => {
+  it("Sam going to another tab while it signs in: his choice stays, nothing put back", async () => {
     signedOut();
     world.shop.google = { service: 5000 };
     const p = drive(helper.runJob(withGoogle("cart"), null));
@@ -932,7 +987,7 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.inFront).toBe(4);
   });
 
-  it("Google asking for a password after the press: nothing typed, Matt's tab still put back", async () => {
+  it("Google asking for a password after the press: nothing typed, Sam's tab still put back", async () => {
     signedOut();
     world.shop.google = { signedIn: "nobody@example.com" };
     expect((await runG("cart")).result.google).toBe("password");
@@ -1024,5 +1079,48 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     const r = await runG("checkoutPrepare", { list: true });
     expect(r.result.stopped).not.toBe("ready");
     expect(presses()["google button"]).toBeUndefined();
+  });
+});
+
+describe("checkout MV3 waits and cart reload hardening", () => {
+  it("placeOrder loads /erums/cart only once before proceeding to checkout", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1 };
+    world.shop.checkoutButton = true;
+    world.shop.checkoutFor = "pickup";
+    world.simmer = async (op) => (op === "press" ? { ok: true } : { ok: true });
+    await drive(helper.runJob({
+      id: "j-once",
+      kind: "checkoutPlace",
+      args: { windowId: WINDOW, expect: { cart: "960001x1", total: "$3.49", deadline: Date.now() + 60_000 } },
+      page: PAGE,
+      settings: SETTINGS,
+    }, null));
+    expect(world.shop.loads.filter((l) => l === "/erums/cart")).toHaveLength(1);
+    expect(world.shop.presses.checkout).toBe(1);
+  });
+
+  it("urlChange waits across >15 s in MV3-safe slices with chrome.tabs.get and resolves on delayed navigation", async () => {
+    world.go("/erums/checkout");
+    await wait(200);
+    world.tabGets = 0;
+    const p = drive(helper.urlChange(7, `${SAFEWAY}/erums/checkout`, 30_000));
+    await wait(22_000);
+    world.go("/");
+    const { value, ms } = await p;
+    expect(value).toBe(`${SAFEWAY}/`);
+    expect(ms).toBeGreaterThanOrEqual(22_000);
+    expect(world.tabGets).toBeGreaterThanOrEqual(2);
+  });
+
+  it("urlChange stops promptly without waiting for timeout when the Safeway tab closes", async () => {
+    world.go("/erums/checkout");
+    await wait(200);
+    const p = drive(helper.urlChange(7, `${SAFEWAY}/erums/checkout`, 30_000));
+    await wait(300);
+    world.closeTab();
+    const { value, ms } = await p;
+    expect(value).toBeNull();
+    expect(ms).toBeLessThan(2000);
   });
 });

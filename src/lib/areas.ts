@@ -1,5 +1,5 @@
-// Store areas on Shop (Marcela, Dec 3: "like AnyList": within each store, things grouped by the part of that store
-// they're in; not aisles). Each store has its own fixed list, in the order she walks it (Matt-approved drafts, Dec 3).
+// Store areas on Shop (Robin, Dec 3: "like AnyList": within each store, things grouped by the part of that store
+// they're in; not aisles). Each store has its own fixed list, in the order she walks it (Sam-approved drafts, Dec 3).
 // The List tab's four sections (groceries.ts) are separate and unchanged: an area is only for Shop. Where a thing is
 // remembered by its name in the Ingredients tab, one area per store (groceries.ts), guessed with its store and section,
 // and moved by her from a row's ⋯. Shared by the phone and the server; plain code, with tests.
@@ -57,7 +57,7 @@ function unitText(u: string): string {
 }
 
 /**
- * A Safeway name with its size taken off the end, to show it on the small line instead (Matt, Dec 3: 22 of her 25 saved
+ * A Safeway name with its size taken off the end, to show it on the small line instead (Sam, Dec 3: 22 of her 25 saved
  * names end in " - 16 Oz"): "Philadelphia Original Cream Cheese Spread - 16 Oz" → { name: "Philadelphia Original Cream
  * Cheese Spread", size: "16 oz" }; "- 16-2 Oz" (16 of 2 oz) → "16 × 2 oz". A name without that ending stays whole, size "".
  */

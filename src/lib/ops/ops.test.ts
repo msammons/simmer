@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => { void fn(); } }));
 
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { AppError } from "../errors";
 import { resetKv } from "../kv";
 import { UpstreamError } from "../errors";
@@ -12,8 +15,11 @@ import { checkPasscode, clientIp, DEVICE_COOKIE, LIMIT, LOCKED, resetLockout } f
 import { CAPS, counting, withinCap } from "./caps";
 import { latestErrors, messageOf, recordError, scrub, KEEP_ERRORS } from "./errors";
 import { BACKUP_PREFIX, KEEP_BACKUPS, MAX_TAB_BYTES, snapshot, writeBackup } from "./backup";
-import { api, clean, noteIfSlow, SLOW_MS } from "./route";
-import { backupTimes, readBackup, restoreCommand, run as restore, RESTORE } from "../../../scripts/restore.mjs";
+import { api, clean, noteIfSlow, skipSlow, SLOW_MS } from "./route";
+import { allTabs } from "../store/tabs";
+import { NOT_EXPORTED } from "../export/sheet";
+import { backupTimes, readBackup, restoreCommand, restoreCommands, run as restore, RESTORE } from "../../../scripts/restore.mjs";
+import { fromEnvFile } from "../../../scripts/ops-env.mjs";
 
 const req = (passcode: string, ip = "1.2.3.4", url = "http://x/api/list?secret=1", cookie = "") =>
   new Request(url, { headers: { "x-passcode": passcode, "x-real-ip": ip, ...(cookie && { cookie }) } });
@@ -240,6 +246,7 @@ describe("backups", () => {
   /** The pretend store as scripts/restore.mjs talks to Redis: one command at a time (EVAL run as RESTORE does). */
   const asRedis = (s: ReturnType<typeof pretend>) => async (cmd: string, ...a: (string | number)[]) => {
     if (cmd === "KEYS") return s.keys(String(a[0]));
+    if (cmd === "SCAN") return ["0", await s.keys(String(a[2]))];
     if (cmd === "GET") return s.get(String(a[0]));
     if (cmd === "MGET") return s.mget(...a.map(String));
     if (cmd === "EVAL") {
@@ -322,5 +329,79 @@ describe("backups", () => {
     const s = pretend();
     s.data.set(`${BACKUP_PREFIX}2026-11-19T00:00:00.000Z`, JSON.stringify({ tabs: ["List"], skipped: [] }));
     expect(await readBackup(asRedis(s), BACKUP_PREFIX, "2026-11-19T00:00:00.000Z")).toBeNull();
+  });
+
+  it("restoreCommands splits batches under maxBytes so restores never hit the 1 MB request cap", async () => {
+    const backup = { tabs: { List: [["a".repeat(200)]], Recipes: [["b".repeat(200)]], Pantry: [["c".repeat(200)]] } };
+    const single = restoreCommands("simmer", backup, 100_000);
+    expect(single).toHaveLength(1);
+    const split = restoreCommands("simmer", backup, 450);
+    expect(split.length).toBeGreaterThan(1);
+    expect(split.reduce((n, c) => n + Number(c[2]) / 2, 0)).toBe(3);
+  });
+});
+
+describe("ops-env", () => {
+  it("refuses paths inside the repository without deleting them", () => {
+    const inside = path.resolve("package.json");
+    expect(() => fromEnvFile(inside)).toThrow(/inside the repository/);
+    expect(existsSync(inside)).toBe(true);
+  });
+
+  it("uses the read-only token when requested and deletes the temp env file", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "simmer-ops-test-"));
+    const envFile = path.join(dir, "prod.env");
+    let auth = "";
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      auth = String((init?.headers as Record<string, string> | undefined)?.authorization ?? "");
+      return new Response(JSON.stringify({ result: "pong" }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      writeFileSync(envFile, 'KV_REST_API_URL="https://redis.example"\nKV_REST_API_TOKEN="rw-tok"\nKV_REST_API_READ_ONLY_TOKEN="ro-tok"\n');
+      const { redis, ns } = fromEnvFile(envFile, { readOnly: true });
+      expect(ns).toBe("simmer");
+      expect(existsSync(envFile)).toBe(false);
+      await redis("PING");
+      expect(auth).toBe("Bearer ro-tok");
+    } finally {
+      globalThis.fetch = prevFetch;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("PR 3 security & slow-log suppression", () => {
+  it("NOT_EXPORTED excludes all 5 sensitive tabs via allTabs", async () => {
+    const tabs = new Map<string, string[][]>([
+      ["List", [["item"], ["milk"]]],
+      ["Checkout", [["on"], ["yes"]]],
+      ["Checkout passkeys", [["id"], ["pk"]]],
+      ["Safeway sign-in", [["k"], ["v"]]],
+      ["Pickup store", [["id"], ["123"]]],
+      ["Checkout record", [["total"], ["$10"]]],
+    ]);
+    const fakeStore = {
+      get: async (k: string) => { const t = k.split(":").pop()!; return tabs.has(t) ? JSON.stringify(tabs.get(t)) : null; },
+      set: async () => "OK",
+      mget: async (...ks: string[]) => ks.map((k) => { const t = k.split(":").pop()!; return tabs.has(t) ? JSON.stringify(tabs.get(t)) : null; }),
+      keys: async (p: string) => [...tabs.keys()].map((t) => `${p.replace(/\*$/, "")}${t}`),
+    };
+    expect((await allTabs(fakeStore, NOT_EXPORTED)).map(([t]) => t)).toEqual(["List"]);
+  });
+
+  it("skipSlow suppresses noteIfSlow inside an api() handler", async () => {
+    const spy = vi.spyOn(Date, "now");
+    let t = 1_000;
+    spy.mockImplementation(() => { t += 2_500; return t; });
+    try {
+      const handler = api(async () => { skipSlow(); return Response.json({ ok: true }); });
+      const res = await handler(req("right-one", "1.2.3.4", "http://x/api/list"));
+      expect(res.status).toBe(200);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(await latestErrors()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

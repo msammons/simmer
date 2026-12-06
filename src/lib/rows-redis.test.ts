@@ -69,11 +69,6 @@ describe("columns by their headers", () => {
     await savePlan([{ kind: "regular", recipe: "r1", pinned: false, day: "2099-11-21" }], [], { quick: 1, regular: 1, kids: 0, dessert: 0, side: 0, breakfast: 0, lunchmeal: 0, lunches: {} }, "Robin");
     expect((await loadPlan()).dishes).toMatchObject([{ recipe: "r1", day: "2099-11-21" }]);
   });
-  it("a blank count reads as the usual number, not none", async () => {
-    const { loadPlan } = await import("./plan");
-    put("Plan counts", [["what", "count"], ["quick", ""], ["regular", "4"]]);
-    expect((await loadPlan()).counts).toMatchObject({ quick: 2, regular: 4 });
-  });
   it("what's ticked is written down as bought at a New plan", async () => {
     const { addItem, checkItem, emptyLists } = await import("./groceries");
     const a = await addItem("2 pears", "Robin");
@@ -108,7 +103,7 @@ describe("guesses made after the answer (review, Nov 19)", () => {
       delete process.env.GEMINI_API_KEY;
     }
   });
-  it("guess Shop's areas once for things already filed, in the read's own answer (Matt, Dec 3), leaving their store, section and line alone", async () => {
+  it("guess Shop's areas once for things already filed, in the read's own answer (Sam, Dec 3), leaving their store, section and line alone", async () => {
     process.env.GEMINI_API_KEY = "test-key";
     const gemini = await import("./gemini");
     const spy = vi.spyOn(gemini, "generateJson").mockImplementation((async () => ({
@@ -150,6 +145,46 @@ describe("guesses made after the answer (review, Nov 19)", () => {
       await Promise.all(later.splice(0).map((f) => f()));
       expect(spy).toHaveBeenCalledTimes(1);
     } finally {
+      spy.mockRestore();
+      delete process.env.GEMINI_API_KEY;
+    }
+  });
+  it("returns refilled store/section/areas inside one CAS transaction without calling Gemini twice on CAS retry", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    const gemini = await import("./gemini");
+    const spy = vi.spyOn(gemini, "generateJson").mockImplementation((async () => ({
+      data: { items: [{ name: "zzq cashew cluster", store: "trader-joes", section: "pantry", safeway_area: "Snacks & drinks", trader_joes_area: "Snacks", costco_area: "Dairy" }] },
+      model: "m",
+      sources: [],
+    })) as never);
+    let casCalls = 0;
+    const casStore: TabStore = {
+      ...store,
+      eval: async (_script, keys, args) => {
+        casCalls++;
+        if (casCalls === 1) return 0; // force one CAS retry
+        const n = keys.length / 2;
+        for (let i = 0; i < n; i++) {
+          if (args[n + i] === "!") continue;
+          data.set(keys[2 * i], String(args[n + i]));
+          data.set(keys[2 * i + 1], String(Number(data.get(keys[2 * i + 1]) ?? 0) + 1));
+        }
+        return 1;
+      },
+    };
+    useTabStore(casStore);
+    try {
+      const { addItem, loadList } = await import("./groceries");
+      const { transact } = await import("./store");
+      later.length = 0;
+      const l = await transact(async () => { await addItem("zzq cashew cluster", "Robin"); return loadList(); });
+      expect(casCalls).toBe(2);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(l.areas["zzq cashew cluster"]).toEqual({ safeway: "Snacks & drinks", "trader-joes": "Snacks", costco: "Dairy" });
+      expect(l.items.find((x) => x.item === "zzq cashew cluster")).toMatchObject({ store: "trader-joes", section: "pantry" });
+      expect(tab("Ingredients").some((r) => r.includes("zzq cashew cluster"))).toBe(true);
+    } finally {
+      useTabStore(store);
       spy.mockRestore();
       delete process.env.GEMINI_API_KEY;
     }

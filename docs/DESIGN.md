@@ -21,7 +21,7 @@ of her is a cost.
 | --- | --- | --- |
 | Plan dinners | Meals | A day's dinner in two taps (Add meal, then the recipe). Simmer never picks meals. |
 | Check the house | List | One tap per thing (Have or Need); what a planned dinner needs has its name in the accent colour, with how much; nothing she didn't ask for appears. |
-| Shop in store | Shop | Tick as she goes; one page by store (a filter at the top for one store); ticked things stay struck through or tuck away (Show checked). |
+| Shop in store | Shop | Tick as she goes; one page by store (unpinned store filter flush upper-right); ticked things stay struck through or tuck away (Show checked). |
 | Shop Safeway from the phone | Shop, Check out | Favorites in one tap (Add favorites), Find for the rest, the order placed in a few taps, every protection kept (docs/CHECKOUT.md). |
 | Keep recipes | Recipes | Add from a link, photo, file or typing; fix where an ingredient goes in one tap. |
 | Order from the phone | Settings → Ordering, Check out | Face ID on each phone that orders (a new phone is approved from one that has it), a limit per order, the store and card from Safeway. |
@@ -32,11 +32,8 @@ of her is a cost.
 - **One way to do a thing.** The same kind of action looks and works the same on every screen.
 - **Row actions live behind ⋯** (the phone's own picker), on the right of the row: move, group, remove, make common or
   specialty. The row itself shows only its name and its one main control (Have | Need, a tick, Find/Add, a stepper).
-- **Hide/show is a menu item with a ✓**, in the ⋯ of what it hides, and its words name what it shows (Sam, Nov 17:
-  "Show all" didn't say all of what): **Show all groups** in the list's own ⋯ (above the list, on the
-  right), **Show checked** in Shop's. A group's own ⋯ has no show options (Sam, Nov 19): it only has Rename group and
-  Remove group; opening and closing a group is a tap on its name.
-- **A page's own ⋯ sits above its list, on the right**, the same size as a row's; never beside an add field.
+- **Only `Show all groups` uses a page-level `⋯`** (unpinned upper-right above the list); Shop's **Show checked** lives inside the unpinned upper-right store filter sheet (`All stores ⌄`). A group's own `⋯` has no show options (Sam, Nov 19): it only has Rename group and Remove group; opening and closing a group is a tap on its name.
+- **Primary add & cart actions float above the tab bar.** Every tab shares the slim pinned top bar (`Simmer`, `New plan`, `Settings`); Recipes, List, and Shop keep a bottom-right `44 px`-tall floating glass pill (`FloatingAdd` with centered `+`) matching a `TabBar` column width and aligned directly over the last tab (`Shop`), and Shop places a matching `44 px`-tall floating glass pill (`Check out`, centered cart icon that turns accent orange when ready, muted/ink otherwise) bottom-left aligned over the first tab (`Recipes`), with subtle borderless status text beside it when active.
 - **No explaining text.** No legends, hints or "here's how this works" lines; the control's own words carry it. Words that state the obvious come off ("keeps its things", "(new)").
 - **No chevrons where a tap acts at once** (choices, recipe rows, import choices). A chevron only for a real drill-in
   that a person would otherwise not expect.
@@ -45,7 +42,7 @@ of her is a cost.
   plain heading. A dinner's thing has its name in the accent (highlight) colour and shows how much all the planned
   dinners need under its name (Sam, Nov 18-19); its row is never tinted, and the group's name stays the usual colour, so
   coloured words always mean a dinner's thing.
-- **Selectors appear only when needed** (Specialty/Common and Group show once she types a new name).
+- **Selectors in the List add sheet** (`Specialty` | `Common` toggle and a scrollable `Group` chip strip with `+ New group`) let her classify new items comfortably without crowding the page.
 - **List things are what's bought** (Nov 18): no sizes or cuts ("large onion" is "onion", "diced" and "chopped" go),
   "red wine or balsamic vinegar" picks one, "salt and black pepper" is two things when both are known (never "half and
   half"), and names that mean the same are one line (cumin and ground cumin; kosher salt and salt).
@@ -107,14 +104,12 @@ Changed:
   adds sat in its first dinner's ⋯ until Nov 18, when every day ended with its own Add meal row again, now one row, not
   one per kind.
 - List: **Have and Need as a ✓ and a cart**, same one tap; she needs all three states (have, need, not checked yet).
-- Shop: **Add favorites** (a button, no count; Sam, Nov 24) on the line above the list, just left of Shop's ⋯; Safeway rows show **Safeway's product and how many** under the name (Sam, Nov 17: keep the product); **Mark the Safeway cart bought** and
-  **Show checked** live in Shop's ⋯ above the list, with **Check out** (and its cart picture, no price: Sam, Nov 24) on the left of the same line; the add field has a **plain grey + inside its right end** (Sam, Nov 17: a big filled + beside it was overkill), always
-  at full colour (an empty tap does nothing).
+- Shop: **Add favorites** (a button, no count; Sam, Nov 24) and the store/view filter pill (`All stores ⌄`, plain ink text with no indicator dot or accent tint, holding store choices and **Show checked**) sit unpinned upper-right on the first store heading row flush with the card edges; Safeway rows show **Safeway's product and how many** under the name (Sam, Nov 17: keep the product); **Mark the Safeway cart bought** sits quietly at the bottom of the Safeway section; **Check out** floats bottom-left as a tab-column-aligned `44 px`-tall transparent floating glass icon pill centered over the first `TabBar` icon (cart icon turns accent orange when ready; subtle borderless status text beside it when active), and the matching `+` pill sits bottom-right over the last `TabBar` icon opening **Add to shop**.
 - List groups were toned down on Nov 17 (a 1px faint outline, a lighter tint, the name in medium weight, a grey ⋯; Sam:
   "pretty close… just too bold"); on Nov 19 the outline and header tint stayed and the group's name went back to the usual colour.
 - **Add words:** "Add" and one word for what's added: Add meal, Add recipe, Add item (Sam, Nov 17).
 - **Meals adds with one Add** (Sam, Nov 18): one Add meal row at the end of every day, after its meals; no kind picked first; the add sheet shows every kind under its heading, with a pill for each kind (All first) to filter by. Quick and Regular per day are gone.
-- **List groups** (Sam, Nov 19): the header row is tinted and the group has a faint coloured outline; tapping its name switches between all its items and only what's in the cart or needed by a dinner (the arrow shows which); a group whose items all show anyway starts open and closes to its name alone (every group can close); its ⋯ only renames or removes it. The list's own ⋯ keeps Show all groups.
+- **List groups** (Sam, Nov 19): the header row is tinted and the group has a faint coloured outline; tapping its name switches between all its items and only what's in the cart or needed by a dinner (the arrow shows which); a group whose items all show anyway starts open and closes to its name alone (every group can close); its ⋯ only renames or removes it. The list's unpinned upper-right `⋯` keeps **Show all groups**.
 - **Shop: Find and the cart** (Sam, Nov 18-19): Find is for one item at a time, searching when the item comes up and on Search (not on every letter), results ranked by her own words, each item starting at the top. A change to something already in the Safeway cart is made on Safeway's cart page first, from Shop's rows and from Find alike (a − from the search page found nothing).
 - **Face ID** (Sam, Nov 18): the first phone sets up with the passcode. A phone whose approval was made on another phone (Robin scanning a code with Sam's) is offered "Set up Face ID on this phone" on Check out, so approving needs the other phone only once. Adding a phone needs approval from one that has Face ID: the new phone shows "Waiting for approval" with a code until the other phone approves, the request survives a reload, and a tap too soon says so instead of failing.
 - **Test runs** (Sam, Nov 18): Place order shows only when the helper's checkout fingerprint has passed a test run, and a run counts only for the helper Simmer ships; a search or cart fix to the helper needs no new run.

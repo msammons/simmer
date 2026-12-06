@@ -20,7 +20,7 @@ export type Dish = { id: string; kind: Kind; recipe: string; pinned: boolean; ad
 export const WRITE_IN_MAX = 80;
 
 /**
- * A write-in meal (Marcela, Dec 3: "pizza out, chili leftovers… things that don't need to be a recipe"): her own words,
+ * A write-in meal (Robin, Dec 3: "pizza out, chili leftovers… things that don't need to be a recipe"): her own words,
  * spaces tidied, kept as the meal's `recipe` (as "Dinner with G&G" always was). It isn't a recipe and isn't saved to
  * Recipes; it has no ingredients, so nothing goes on the List or Shop for it. Under its pill's kind, else a dinner with
  * no label. Null when there are no words.

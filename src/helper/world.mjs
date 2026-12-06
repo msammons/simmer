@@ -52,7 +52,7 @@ function helperFn() {
   helperSource ??= ["page.js", "google.js", "safeway.js", "background.js"].map(read).join("\n")
     .replace(/^import .*$/gm, "")
     .replace(/^export (async function|function|const|class|let)\b/gm, "$1");
-  return new Function("chrome", "fetch", "self", `"use strict";\n${helperSource}\nreturn { runJob, check, store, safewayPage };`);
+  return new Function("chrome", "fetch", "self", `"use strict";\n${helperSource}\nreturn { runJob, check, store, safewayPage, urlChange };`);
 }
 /** A function the helper hands executeScript, made again from its source as Chrome does (nothing outside it comes). */
 const copies = new Map();
@@ -79,6 +79,7 @@ const copied = (func) => { const s = func.toString(); if (!copies.has(s)) copies
 export function makeWorld() {
   let gen = 0, tab = null;
   const listeners = new Set();
+  const removed = new Set();
   /** Waiting on the tab: run at each page change (a new page starting, or one finishing loading). */
   const waiters = new Set();
   const changed = () => { for (const w of [...waiters]) w(); };
@@ -88,12 +89,12 @@ export function makeWorld() {
     yogurtAway: true, checkoutButton: false, ordered: false, loads: [], scripts: 0,
   };
   const world = { shop, local, inject: 20, load: 50, simmer: null, life: null };
-  // The Safeway tab's window (Dec 3): Matt's tab in front there (`inFront`, 3; 7 is the Safeway tab), the window hidden
+  // The Safeway tab's window (Dec 3): Sam's tab in front there (`inFront`, 3; 7 is the Safeway tab), the window hidden
   // or not (`windowHidden`: minimized or covered), and every tab the helper brings to the front (`actives`), every
-  // window it focuses (`focuses`). The Safeway tab starts behind, as on Matt's cold starts.
+  // window it focuses (`focuses`). The Safeway tab starts behind, as on Sam's cold starts.
   Object.assign(world, { inFront: 3, windowHidden: false, actives: [], focuses: 0, focusedWindow: 1, minimized: false });
   world.front = () => Boolean(tab) && world.inFront === tab.id && !world.windowHidden;
-  /** Matt bringing a tab to the front himself. */
+  /** Sam bringing a tab to the front himself. */
   world.activate = (id) => { world.inFront = id; };
 
   const fire = (info) => { for (const l of [...listeners]) l(tab.id, info, { ...tab }); };
@@ -136,13 +137,14 @@ export function makeWorld() {
     const call = (fn) => (...a) => (dead() ? never : fn(...a));
     const event = () => { const own = new Set(); return { addListener: (f) => { if (!dead()) own.add(f); }, removeListener: (f) => own.delete(f), own }; };
     const onUpdated = { addListener: (f) => { if (dead()) return; const w = (...a) => (dead() ? listeners.delete(w) : f(...a)); w.of = f; listeners.add(w); }, removeListener: (f) => { for (const w of listeners) if (w.of === f) listeners.delete(w); } };
+    const onRemoved = { addListener: (f) => { if (!dead()) removed.add(f); }, removeListener: (f) => { removed.delete(f); } };
     return {
       tabs: {
         query: call(async ({ url, active }) => {
           if (active) return [world.inFront === tab?.id ? { ...tab, active: true, windowId: 1 } : { id: world.inFront, url: "https://simmer-dev-morales.vercel.app/", status: "complete", active: true, windowId: 1 }];
           return tab && (!url || tab.url.startsWith(url.replace(/\*$/, ""))) ? [{ ...tab }] : [];
         }),
-        get: call(async (id) => { if (!tab || id !== tab.id) throw new Error("No tab with id"); return { ...tab, active: world.inFront === tab.id, windowId: 1 }; }),
+        get: call(async (id) => { world.tabGets = (world.tabGets ?? 0) + 1; if (!tab || id !== tab.id) throw new Error("No tab with id"); return { ...tab, active: world.inFront === tab.id, windowId: 1 }; }),
         // A tab opened blank finishes loading about:blank a moment later, after the helper may have sent it on (Chrome
         // tells that load too: it isn't the page asked for).
         create: call(async ({ url }) => { world.creates = (world.creates ?? 0) + 1; tab = { id: 7, url: "about:blank", status: "complete" }; if (url !== "about:blank") navigate(url); else setTimeout(() => { for (const l of [...listeners]) l(7, { status: "complete" }, { id: 7, url: "about:blank", status: "complete" }); }, 5); return { ...tab }; }),
@@ -153,6 +155,7 @@ export function makeWorld() {
           return id === tab?.id ? { ...tab } : { id };
         }),
         onUpdated,
+        onRemoved,
       },
       // The Safeway tab's window is 1; `world.focusedWindow` the Chrome window with the focus (2 another, null none: another
       // app); `world.minimized` whether window 1 is. Focusing 1 shows it; minimizing hides it again.
@@ -203,16 +206,26 @@ export function makeWorld() {
   world.start = () => {
     const life = { dead: false };
     world.life = life;
-    const self = { addEventListener: () => {}, registration: { pushManager: { getSubscription: async () => null } } };
+    const self = {
+      addEventListener: () => {},
+      registration: {
+        pushManager: {
+          getSubscription: async () => null,
+          subscribe: async (opts) => (world.pushSubscribe
+            ? world.pushSubscribe(opts)
+            : { endpoint: "https://push.example/1", options: opts, toJSON: () => ({ endpoint: "https://push.example/1" }) }),
+        },
+      },
+    };
     world.helper = helperFn()(chromeFor(life), fetchFor(life), self);
     return world.helper;
   };
   /** Chrome stopping the background: everything it was doing stops answering, and only what's kept on the computer stays. */
-  world.stopHelper = () => { if (world.life) world.life.dead = true; for (const w of [...listeners]) listeners.delete(w); };
+  world.stopHelper = () => { if (world.life) world.life.dead = true; for (const w of [...listeners]) listeners.delete(w); removed.clear(); };
   world.open = (url = `${SAFEWAY}/`) => { tab = { id: 7, url: "about:blank", status: "complete" }; navigate(url); };
   world.go = (url) => navigate(url.startsWith("/") ? SAFEWAY + url : url);
   /** No Safeway tab open (a cold start: Chrome just opened, or the tab closed): the next job opens its own. */
-  world.closeTab = () => { gen++; tab = null; };
+  world.closeTab = () => { gen++; const id = tab?.id; tab = null; if (id != null) for (const f of [...removed]) f(id); };
   world.tab = () => ({ ...tab });
   world.path = () => new URL(tab.url).pathname;
   world.onSignIn = () => world.path() === "/account/sign-in.html";
@@ -408,12 +421,12 @@ const pickupCheckout = (shop) => ({
     <div class="date-tile date-is-active" role="button" aria-label="select slots for TUESDAY Nov, 24 Tue Nov 24">Tue 24</div>
     <div><label><input type="radio" name="slot" id="${WINDOW}"> 10:00 AM - 11:00 AM</label><span> price Free</span></div>
   </div><button id="go" disabled>Continue</button></section>
-  <p>Estimated total $3.49</p><button id="place">Place Order</button></main>`,
-  run: () => {
+  ${shop.checkoutExtra ?? "<p>Estimated total $3.49</p>"}<button id="place">Place Order</button></main>`,
+  run: (t) => {
     doc.getElementById(WINDOW).addEventListener("click", () => { press(shop, "time"); doc.getElementById("go").disabled = false; });
     const go = doc.getElementById("go");
     go.addEventListener("click", () => { press(shop, "pickupContinue"); doc.getElementById("slots").innerHTML = "<p>Tue, Nov 24, 10:00 AM - 11:00 AM</p><button>Pickup date &amp; time Edit</button>"; go.remove(); });
-    doc.getElementById("place").addEventListener("click", () => press(shop, "place"));
+    doc.getElementById("place").addEventListener("click", () => { press(shop, "place"); shop.onPlace?.(t); });
   },
 });
 
@@ -458,7 +471,7 @@ function serve(u) {
   // `shop.forgets` (a cold start, Nov 23–25): signed in again, Safeway has forgotten Pickup, so its note says a signed-in
   // customer with no choice and the cart still sends the tab home until Pickup is chosen.
   if (p.startsWith("/bin/")) return { html: "<p>Signing in…</p>", run: (t) => { if (u.searchParams.get("code") === "ok") { shop.signedIn = true; shop.sessionGone = false; shop.cartGone = Boolean(shop.forgets); if (shop.forgets) { current.note({ userType: "C", preference: "" }); if (shop.box) Object.assign(shop.box, { selected: "", mode: "" }); } } t.after(200, () => t.go("/")); } };
-  // `quietSignIn` (Dec 2, Matt's cold start on Dev): signed out of Safeway's pages, but its sign-in service still knows
+  // `quietSignIn` (Dec 2, Sam's cold start on Dev): signed out of Safeway's pages, but its sign-in service still knows
   // him, so Safeway's sign-in address signs him in by itself and its server answers with the home page.
   if (p === "/account/sign-in.html" && shop.quietSignIn) { shop.quietSignIn = false; shop.signedIn = true; shop.sessionGone = false; return { redirect: "/" }; }
   // `signInAtOnce` (live, Nov 25): signed in, Safeway's server answers its sign-in address with its home page.
@@ -493,7 +506,7 @@ function signInPage(shop) {
   };
 }
 /**
- * Safeway's sign-in service: on the way to Google, a hop. On the way back (`shop.google.service`, Dec 2, Matt's cold
+ * Safeway's sign-in service: on the way to Google, a hop. On the way back (`shop.google.service`, Dec 2, Sam's cold
  * starts on Dev), its own sign-in page ("Albertsons B2C IDP - Sign In") before Safeway: "stall", it goes on only once
  * the page is shown (the tab in front of a window that isn't hidden, Dec 3); "never", it never goes on; a number, it
  * goes on after that many ms, shown or not.
@@ -549,10 +562,10 @@ function withBox(shop, page) {
   const stores = b.stores ?? [OUR_STREET, OTHER_STREET];
   const inStore = b.mode === "InStore";
   const chosen = (st) => st === b.selected && !inStore;
-  const card = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Petaluma, CA 00000</p>${inStore ? "<p>DriveUp &amp; Go</p><p>1.2 mi</p>" : ""}</div><div class="caption">${chosen(st)
+  const card = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Town, CA 00000</p>${inStore ? "<p>DriveUp &amp; Go</p><p>1.2 mi</p>" : ""}</div><div class="caption">${chosen(st)
     ? '<a href="#" role="button" aria-disabled="true" class="card-store-btn-disabled">Selected</a>'
     : `<a href="#" role="button" class="card-store-btn" data-street="${st}">Select</a>`}</div></div>`;
-  const storeCard = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Petaluma, CA 00000</p></div><div class="caption"><a href="#" role="button" class="card-store-btn" data-instore="${st}">${st === b.selected ? "Selected" : "Select"}</a></div></div>`;
+  const storeCard = (st) => `<div class="card-store row"><div class="caption"><p>${st}</p><p>Town, CA 00000</p></div><div class="caption"><a href="#" role="button" class="card-store-btn" data-instore="${st}">${st === b.selected ? "Selected" : "Select"}</a></div></div>`;
   const header = inStore
     ? [true, false].map((wide) => `<button id="openFulfillmentModalButton" ${wide ? "" : 'style="display:none"'}><div id="fulFillMentAddressNav" role="button"><span class="s_nav_fulfillment_address-text" aria-label="Instore at ${b.selected}">${b.selected}</span></div></button>`).join("")
     : `<button id="openFulfillmentModalButton">${b.mode === "Delivery" ? "Delivery to 00000" : "Pickup at somewhere"}</button>`;

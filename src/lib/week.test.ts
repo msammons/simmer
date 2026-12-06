@@ -90,7 +90,7 @@ describe("a deleted recipe's name on an old meal (Nov 24)", () => {
   });
 });
 
-describe("write-in meals (Marcela, Dec 3)", () => {
+describe("write-in meals (Robin, Dec 3)", () => {
   it("are her own words, tidied, under the pill's kind or as a dinner", () => {
     expect(writeIn("  Pizza   out ", null, "2026-12-04")).toEqual({ kind: "regular", recipe: "Pizza out", pinned: true, day: "2026-12-04" });
     expect(writeIn("Chili leftovers", "side", "2026-12-04")?.kind).toBe("side");

@@ -7,7 +7,7 @@
 //
 // In its own file rather than checkout.ts because it needs Face ID (passkeys.ts, which itself records through
 // checkout.ts) and the helper's jobs; checkout.ts keeps the rules, and every figure here goes through them.
-import { NS } from "./store";
+import { atomically, NS } from "./store";
 import { recordTrip } from "./plan";
 import { print as CHECKOUT_PRINT } from "./checkout-print.json";
 import { randomBytes } from "node:crypto";
@@ -16,7 +16,7 @@ import {
   type Approval, type CheckoutSettings, type Final,
 } from "./checkout";
 import { AppError } from "./errors";
-import { HELPER_VERSION, cartChanging, helperStatus, queueJob, safewayNoPickup, safewaySignedOut, waitForJob, type Job } from "./jobs";
+import { HELPER_VERSION, cartChanging, hasCheckoutPlaceJob, helperStatus, queueJob, safewayNoPickup, safewaySignedOut, waitForJob, type Job } from "./jobs";
 import { PAGE } from "./safeway-helper.mjs";
 import { doneShopping } from "./groceries";
 import { clearCart, loadCart, type CartLine } from "./safeway";
@@ -312,13 +312,15 @@ export async function approve(req: Request, faceId: unknown, preparedId: string)
   await kv().set(APPROVAL_KEY + a.id, JSON.stringify(a), { ex: secs(APPROVAL_MS) });
   await record("test approval", { ok: true, ...a });
   // The first approval remembers the store and card it was made with (Face ID just approved them, shown on the sheet).
-  // Read again first, so a change made meanwhile (the limit, off) isn't written over, and only what's still blank is filled.
-  if (!s.store || !s.card) {
-    const now2 = await loadSettings();
-    if (!now2.store || !now2.card) await saveSettings(expected(now2, a), { by: "first approval", approvalId: a.id });
-  }
+  // Serialized with changeSettings so a concurrent settings update isn't overwritten, filling only what's still blank.
+  if (!s.store || !s.card) await rememberStoreCard(a);
   return { ok: true, approvalId: a.id, totalCents: a.totalCents, window: a.windowWords };
 }
+
+const rememberStoreCard = atomically(async (a: Approved) => {
+  const now2 = await loadSettings();
+  if (!now2.store || !now2.card) await saveSettings(expected(now2, a), { by: "first approval", approvalId: a.id });
+});
 
 // ---- the test run
 
@@ -445,12 +447,26 @@ export async function placeOrder(approvalId: string, shown: Shown, ms = WAIT_MS)
   if (why.length) return refuse(why);
   if (a.itemsCents == null) return refuse(["Safeway's figures couldn't be read. Try again."]);
   const expect = expectFor(a);
+  // Keep what was approved before locking GOING_KEY or queueing so any outcome or report can always be worked out (Nov 19).
+  await kv().set(ORDER_KEY + a.id, JSON.stringify({ ...a, used: true }), { ex: 24 * 3600 });
   // Marked going before the helper is asked (outside review): if anything is lost after this, no second order can start
   // until the last one is reported or half an hour has passed.
-  if ((await kv().set(GOING_KEY, a.id, { ex: secs(GOING_MS), nx: true })) !== "OK") return refuse(["An order is already on its way. Check Safeway."]);
-  // What was approved is kept before the helper is asked, so its report can always be worked out (Nov 19).
-  await kv().set(ORDER_KEY + a.id, JSON.stringify({ ...a, used: true }), { ex: 24 * 3600 });
-  const job = await queueAndWake("checkoutPlace", { approvalId: a.id, windowId: a.windowId, expect });
+  if ((await kv().set(GOING_KEY, a.id, { ex: secs(GOING_MS), nx: true })) !== "OK") {
+    await kv().del(ORDER_KEY + a.id).catch(() => {});
+    return refuse(["An order is already on its way. Check Safeway."]);
+  }
+  let job: Job;
+  try {
+    job = await queueAndWake("checkoutPlace", { approvalId: a.id, windowId: a.windowId, expect });
+  } catch (e) {
+    // Only release GOING_KEY if confirmed absent from OPEN, recent INDEX, and OUTCOME_KEY; fail closed on any uncertainty.
+    const queued = await Promise.all([
+      hasCheckoutPlaceJob(a.id),
+      kv().get(OUTCOME_KEY + a.id).then(Boolean),
+    ]).then(([hasJob, hasOutcome]) => hasJob || hasOutcome, () => true);
+    if (!queued) await swap(GOING_KEY, a.id, "", 60).catch(() => {});
+    throw e;
+  }
   await record("order started", { approvalId: a.id, jobId: job.id, windowId: a.windowId, faceId: a.faceId, expect });
   return followOrder(job.id, ms);
 }

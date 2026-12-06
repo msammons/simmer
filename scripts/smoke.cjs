@@ -137,7 +137,7 @@ const began = Date.now();
       await trigger.tap();
       const dlg = page.getByRole("dialog", { name: label });
       await dlg.waitFor();
-      const items = await dlg.locator("section button").evaluateAll((bs) => bs.map((b) => ({ label: b.textContent.trim(), disabled: b.disabled })));
+      const items = await dlg.locator("section button").evaluateAll((bs) => bs.map((b) => ({ label: b.textContent.trim(), disabled: b.disabled, checked: b.getAttribute("aria-pressed") === "true" })));
       await dlg.getByRole("button", { name: "Cancel", exact: true }).tap();
       await gone(dlg);
       return items;
@@ -262,7 +262,7 @@ const began = Date.now();
       if (!cooked) ok("meals: a meal's recipe opens (skipped: no meal with a recipe)", true);
       else {
         ok("meals: a meal's recipe opens, and says it's on the plan", await page.getByText("On the plan.", { exact: false }).isVisible());
-        ok("meals: tab bar hides on pushed recipe screen", (await page.getByRole("navigation", { name: "Main" }).count()) === 0);
+        ok("meals: tab bar stays visible on pushed recipe screen", await page.getByRole("navigation", { name: "Main" }).isVisible());
         await page.locator("header").getByRole("button", { name: "Back to Meals" }).tap();
         ok("meals: back goes to Meals", await seen(page.getByRole("heading", { name: "Meals" }), 3000));
       }
@@ -309,7 +309,7 @@ const began = Date.now();
       await page.setViewportSize({ width: 320, height: 640 }); await frames();
       ok("add a meal: fits 320 wide", (await addSheet.evaluate((el) => el.scrollWidth - el.clientWidth)) <= 0);
       await box.fill("Dinner at Grandma's");
-      // No match: her words are offered as the meal itself (Marcela, Dec 3), and nothing makes a recipe.
+      // No match: her words are offered as the meal itself (Robin, Dec 3), and nothing makes a recipe.
       ok("add a meal: no match offers her words as the meal, and no new recipe", await seen(addSheet.getByRole("button", { name: "Add “Dinner at Grandma's”" }), 2000) && (await addSheet.getByText(/^No recipe called/).count()) === 0 && (await addSheet.getByRole("button", { name: /New recipe|Add a recipe/ }).count()) === 0);
       await page.setViewportSize({ width, height }); await frames();
       await addSheet.getByRole("button", { name: "Close" }).last().tap(); await gone(addSheet);
@@ -461,14 +461,23 @@ const began = Date.now();
       ok("settings: no phone to approve or set up after approving", (await settings.getByRole("button", { name: /^(Approve a new device|Waiting for approval|Set up Face ID now)/ }).count()) === 0);
       // How Feedback opens, first (Sam, Nov 24); the look last, as one Theme row with the phone's own list.
       ok("settings: starts with how to send feedback", (await settings.locator("p").first().innerText()).trim() === "Hold the Settings button on any screen to send feedback.");
-      const themePick = settings.getByLabel("Theme");
-      ok("settings: one Theme row, the themes in order, the look last before the release", (await page.getByRole("radio").count()) === 0
-        && (await themePick.locator("option").allInnerTexts()).join() === "Simmer,Apricot,Blue,Indigo,Pink,Orange,Teal,Green"
-        && await settings.evaluate((el) => { const looks = [...el.querySelectorAll("section")].filter((x) => x.querySelector("select[aria-label=Theme]")); const all = [...el.querySelectorAll("section")]; return looks.length === 1 && all.at(-1) === looks[0]; }));
-      await themePick.selectOption("apricot");
+      const themeRow = settings.getByRole("button", { name: /^Theme/ });
+      ok("settings: one Theme row, the look last before the release", (await page.getByRole("radio").count()) === 0
+        && await settings.evaluate((el) => { const looks = [...el.querySelectorAll("section")].filter((x) => [...x.querySelectorAll("button")].some((b) => /^Theme/.test(b.textContent ?? ""))); const all = [...el.querySelectorAll("section")]; return looks.length === 1 && all.at(-1) === looks[0]; }));
+      await themeRow.tap();
+      const themeSheet = page.getByRole("dialog", { name: "Theme" });
+      await resting(themeSheet);
+      const themeRadios = themeSheet.getByRole("radio");
+      ok("settings: Theme sheet lists the themes in order with Simmer checked", (await themeRadios.allInnerTexts()).join() === "Simmer,Apricot,Blue,Indigo,Pink,Orange,Teal,Green"
+        && (await themeRadios.first().getAttribute("aria-checked")) === "true");
+      await page.keyboard.press("Escape"); await gone(themeSheet);
+      ok("settings: Escape on stacked Theme sheet leaves Settings open", (await themeSheet.count()) === 0 && await settings.isVisible());
+      await themeRow.tap(); await resting(themeSheet);
+      await themeSheet.getByRole("radio", { name: "Apricot" }).tap(); await gone(themeSheet);
       ok("settings: theme switches within 150 ms", await within150(async () => (await page.evaluate(() => document.documentElement.dataset.theme)) === "apricot")
-        && /Theme\s*Apricot/.test(await themePick.evaluate((el) => el.previousElementSibling.textContent)));
-      await themePick.selectOption("simmer");
+        && /Theme\s*Apricot/.test(await themeRow.innerText()));
+      await themeRow.tap(); await resting(themeSheet);
+      await themeSheet.getByRole("radio", { name: "Simmer" }).tap(); await gone(themeSheet);
       ok("settings: none of the old things are back (Add recipe)", (await settings.getByRole("button", { name: /^Add recipe/ }).count()) === 0);
       await page.keyboard.press("Escape"); await gone(settings);
 
@@ -479,13 +488,27 @@ const began = Date.now();
       const clear = async (n) => { const a = await answerOf(n); if (a !== "check") { await (a === "have" ? haveOf(n) : needOf(n)).tap(); await idle(); } };
       // Stock (Nov 11): every row answered with one switch, Have | Need (never both); the lit side tapped again clears it.
       // Need puts it on its store's list. A dinner's things are highlighted in their own sections.
-      await tabBar.getByRole("button", { name: "List" }).tap(); await page.getByLabel("Add item to the list").waitFor(); await idle();
+      const stockAddBtn = () => page.locator("[data-floating-bar]").getByRole("button", { name: "Add item to the list" });
+      await tabBar.getByRole("button", { name: "List" }).tap(); await stockAddBtn().waitFor(); await idle();
       await lookForBusy("Stock");
       {
-        const add = await page.getByLabel("Add item to the list").boundingBox(), menu = await page.getByLabel("More for the list").boundingBox();
-        ok("stock: the list's ⋯ sits above the list on the right, not beside Add", Boolean(add && menu) && menu.y > add.y + add.height - 2 && menu.x > 300);
+        const bar = await page.locator("[data-floating-bar]").boundingBox(), nav = await tabBar.boundingBox();
+        const capsule = await tabBar.locator("> div").boundingBox();
+        const lastTab = await tabBar.locator("button svg").last().boundingBox();
+        const add = await stockAddBtn().boundingBox(), addSvg = await stockAddBtn().locator("svg").boundingBox();
+        const menu = await page.getByLabel("More for the list").boundingBox();
+        const header = await page.locator(".fixed.max-w-md").first().boundingBox();
+        const cx = (b) => b.x + b.width / 2;
+        ok("stock: no top-bar add; unpinned ⋯ sits upper-right above the list; floating bar Add item aligns over last tab",
+          (await page.locator(".fixed.max-w-md input").count()) === 0
+          && (await page.locator("[data-floating-bar] button").count()) === 1
+          && Boolean(bar && nav && capsule && lastTab && add && addSvg && menu && header)
+          && menu.y > header.y + header.height - 2 && menu.x > 300
+          && bar.y + bar.height <= nav.y + 1
+          && Math.round(add.height) === 44
+          && Math.abs((add.x + add.width) - (capsule.x + capsule.width - 4)) <= 1.5
+          && Math.abs(cx(addSvg) - cx(lastTab)) <= 1.5);
       }
-      ok("stock: has a plain add field at the top", await page.getByLabel("Add item to the list").isVisible() && (await page.getByRole("button", { name: "Add item" }).count()) === 0);
       // None of the old things are back on Stock: the legend, the For this plan group, Every week.
       {
         const old = [];
@@ -530,50 +553,52 @@ const began = Date.now();
       await removeAsk.getByRole("button", { name: "Cancel" }).tap(); await gone(removeAsk);
       ok("stock: Cancel keeps it in Stock", (await removeAsk.count()) === 0 && (await needOf("Eggs").count()) === 1);
       // Something new shows at once, as a stand-in row the server's answer replaces (Nov 11: always responsive).
+      const addListDlg = page.getByRole("dialog", { name: "Add item" });
+      const openAddList = async () => { await stockAddBtn().tap(); await resting(addListDlg); };
+      const listInput = () => addListDlg.getByLabel("Add item to the list");
       await slow("**/api/list");
-      // Stock's own field (Nov 16, Sam): a name, and it's in as Need; new things are specialty.
-      await page.getByLabel("Add item to the list").fill("frozen waffles"); await page.keyboard.press("Enter");
+      // Floating + opens the Add sheet: Enter/Done closes keyboard without adding; Add adds, closes sheet, and lights item.
+      await openAddList();
+      await listInput().fill("frozen waffles"); await page.keyboard.press("Enter");
       await page.waitForTimeout(300); // on purpose: nothing may show for 300 ms (an add shows within 150 ms)
-      ok("stock: the keyboard's Done doesn't add; only Add does", (await page.getByRole("group", { name: /Have or need frozen waffles/i }).count()) === 0 && (await page.getByLabel("Add item to the list").inputValue()) === "frozen waffles");
-      await page.getByRole("button", { name: "Add", exact: true }).first().tap();
-      ok("stock: something added is brought into view and lit where it landed", (await page.locator("[data-fresh]").count()) === 1);
-      ok("stock: something added shows within 150 ms, marked Need", await within150(async () => (await page.getByRole("group", { name: /Have or need frozen waffles/i }).first().isVisible()) && (await answerOf("frozen waffles")) === "need"));
+      ok("stock: the keyboard's Done doesn't add; only Add does", (await addListDlg.isVisible()) && (await page.getByRole("group", { name: /Have or need frozen waffles/i }).count()) === 0 && (await listInput().inputValue()) === "frozen waffles");
+      await addListDlg.getByRole("button", { name: "Add", exact: true }).tap();
+      ok("stock: Add closes the sheet immediately and brings the item into view, lit", await within150(async () => (await addListDlg.count()) === 0 && (await page.getByRole("group", { name: /Have or need frozen waffles/i }).first().isVisible()) && (await answerOf("frozen waffles")) === "need")
+        && (await page.locator("[data-fresh]").count()) === 1);
       await idle(); await page.unroute("**/api/list");
       ok("stock: and is still there once it's saved, still Need", (await page.getByRole("group", { name: /Have or need frozen waffles/i }).count()) === 1 && (await answerOf("frozen waffles")) === "need");
       await needOf("frozen waffles").tap(); await idle();
       ok("stock: a specialty thing no longer needed leaves Stock", (await page.getByRole("group", { name: /Have or need frozen waffles/i }).count()) === 0);
-      // Something kept shows as she types in the field; tapping it marks it Need.
-      await page.getByLabel("Add item to the list").tap();
-      await page.waitForTimeout(200); // on purpose: nothing new may show for 200 ms after a tap in the field
-      ok("stock: Specialty and Group wait until she types something new", (await page.getByLabel("How often").count()) === 0 && (await page.getByLabel("Group", { exact: true }).count()) === 0);
-      await page.getByLabel("Add item to the list").fill("smoke oat bars");
-      ok("stock: a new name shows one small row, Specialty and No group", (await page.getByLabel("How often").inputValue()) === "specialty" && (await page.getByLabel("Group", { exact: true }).inputValue()) === "");
-      await page.getByLabel("Add item to the list").fill("mil");
+      // Something kept shows as she types in the sheet; tapping it closes the sheet and marks it Need.
+      await openAddList();
+      await listInput().fill("mil");
       await page.waitForTimeout(200); // on purpose: no suggestion for Milk may show for 200 ms
-      ok("stock: typing doesn't suggest what's already showing on the list", (await page.getByRole("button", { name: /^Milk\s*Need$/ }).count()) === 0);
-      await page.getByLabel("Add item to the list").fill("waffles");
-      await page.getByRole("button", { name: /^Frozen waffles/ }).tap(); await idle();
-      ok("stock: something kept, picked as she types, comes back as Need", (await answerOf("frozen waffles")) === "need");
-      // Groups, picked or made as she adds (Nov 16): Common, and a new group for the first, the same group for the second.
-      const stockField = page.getByLabel("Add item to the list");
-      await stockField.fill("smoke cheddar");
-      await page.getByLabel("How often").selectOption("common");
-      await page.getByLabel("Group", { exact: true }).selectOption({ label: "New group…" });
-      await page.getByLabel("New group").fill("Smoke cheese");
-      await page.getByLabel("New group").press("Enter");
-      const groupPick = page.getByLabel("Group", { exact: true });
-      ok("stock: a new group's name, once done, shows in the Group pill, and she can change her mind", await until(async () => (await groupPick.inputValue()) === "Smoke cheese", 2000)
-        && (await groupPick.selectOption("").then(() => groupPick.inputValue())) === "" && (await groupPick.selectOption("Smoke cheese").then(() => groupPick.inputValue())) === "Smoke cheese");
-      await page.getByRole("button", { name: "Add", exact: true }).first().tap(); await idle();
+      ok("stock: typing doesn't suggest what's already showing on the list", (await addListDlg.getByRole("button", { name: /^Milk\s*Need$/ }).count()) === 0);
+      await listInput().fill("waffles");
+      await addListDlg.getByRole("button", { name: /^Frozen waffles/ }).tap(); await gone(addListDlg); await idle();
+      ok("stock: something kept, picked as she types, closes the sheet and comes back as Need", (await answerOf("frozen waffles")) === "need");
+      // Groups, picked or made as she adds: Common segmented toggle, and a new group chip for the first, the same chip for the second.
+      await openAddList();
+      await listInput().fill("smoke cheddar");
+      await addListDlg.getByRole("radiogroup", { name: "How often" }).getByRole("radio", { name: "Common" }).tap();
+      const groupChips = addListDlg.getByRole("radiogroup", { name: "Group" });
+      await groupChips.getByRole("button", { name: "+ New group" }).tap();
+      await addListDlg.getByLabel("New group").fill("Smoke cheese");
+      await addListDlg.getByLabel("New group").press("Enter");
+      ok("stock: a new group's name, once done, shows as a selected chip, and she can change her mind", await until(async () => (await groupChips.getByRole("radio", { name: "Smoke cheese" }).getAttribute("aria-checked")) === "true", 2000)
+        && (await groupChips.getByRole("radio", { name: "No group" }).tap().then(() => groupChips.getByRole("radio", { name: "No group" }).getAttribute("aria-checked"))) === "true"
+        && (await groupChips.getByRole("radio", { name: "Smoke cheese" }).tap().then(() => groupChips.getByRole("radio", { name: "Smoke cheese" }).getAttribute("aria-checked"))) === "true");
+      await addListDlg.getByRole("button", { name: "Add", exact: true }).tap(); await gone(addListDlg); await idle();
       const groupMenu = () => page.getByLabel("More for the Smoke cheese group");
       const startsOpen = async () => (await page.getByRole("button", { name: "Smoke cheese", exact: true }).getAttribute("aria-expanded")) === "true";
       if (process.env.SHOT) { await page.locator('[data-group="Smoke cheese"]').scrollIntoViewIfNeeded(); await frames(); await page.screenshot({ path: `${process.env.SHOT}/${tag}-group.png` }); }
       ok("stock: a group's header row is tinted", !/rgba\(0, 0, 0, 0\)|transparent/.test(await page.locator('[data-group="Smoke cheese"]').evaluate((g) => getComputedStyle(g.firstElementChild).backgroundColor)));
       ok("stock: a group shows from its first thing, open while everything in it is Need", (await page.locator('[data-group="Smoke cheese"]').count()) === 1 && (await page.getByRole("button", { name: "Smoke cheese", exact: true }).count()) === 1 && (await startsOpen()));
-      await stockField.fill("smoke swiss");
       await pickMore(page.getByLabel("More for smoke cheddar"), "Move to Household"); await idle();
-      await page.getByLabel("Group", { exact: true }).selectOption({ label: "Smoke cheese" });
-      await page.getByRole("button", { name: "Add", exact: true }).first().tap(); await idle();
+      await openAddList();
+      await listInput().fill("smoke swiss");
+      await groupChips.getByRole("radio", { name: "Smoke cheese" }).tap();
+      await addListDlg.getByRole("button", { name: "Add", exact: true }).tap(); await gone(addListDlg); await idle();
       // And from ⋯ for something already kept.
       ok("stock: a new thing put in a group lands in the group's section", (await page.locator("section").filter({ has: page.getByRole("heading", { name: "Household", exact: true }) }).getByRole("group", { name: "Have or need smoke swiss" }).count()) === 1);
       ok("stock: ⋯ can still put a kept thing in a group", (await readMore(page.getByLabel("More for smoke swiss"))).some((o) => /group/i.test(o.label)));
@@ -596,12 +621,17 @@ const began = Date.now();
       await cheese.tap();
       ok("stock: and again shows all its items", await until(async () => (await cheese.getAttribute("aria-expanded")) === "true" && (await answerOf("smoke swiss")) === "have", 2000));
       await cheese.tap(); await until(async () => (await cheese.getAttribute("aria-expanded")) === "false", 2000);
-      // The list's own ⋯ by Add: Show all shows every kept thing and opens every group; checked while on.
+      // The list's own unpinned ⋯ (upper right): Show all groups shows every kept thing and opens every group; checked while on.
       const listMenu = page.getByLabel("More for the list");
-      await pickMore(listMenu, /Show all groups$/);
-      ok("stock: the list's ⋯ Show all groups opens every group, checked", (await readMore(listMenu))[0]?.label === "✓ Show all groups" && (await cheese.getAttribute("aria-expanded")) === "true");
-      await pickMore(listMenu, /Show all groups$/);
-      ok("stock: and off again, unchecked", (await readMore(listMenu))[0]?.label === "Show all groups" && (await cheese.getAttribute("aria-expanded")) === "false");
+      await listMenu.tap();
+      const listDlg = page.getByRole("dialog", { name: "More for the list" });
+      await listDlg.waitFor();
+      ok("stock: action sheets have Cancel only, no top-right Close", (await listDlg.getByRole("button", { name: "Close" }).count()) === 0 && await listDlg.getByRole("button", { name: "Cancel", exact: true }).isVisible());
+      await listDlg.getByRole("button", { name: "Show all groups", exact: true }).tap();
+      await gone(listDlg);
+      ok("stock: the list's ⋯ Show all groups opens every group, checked", await (async () => { const it = (await readMore(listMenu))[0]; return it?.label === "Show all groups" && it?.checked === true && (await cheese.getAttribute("aria-expanded")) === "true"; })());
+      await pickMore(listMenu, "Show all groups");
+      ok("stock: and off again, unchecked", await (async () => { const it = (await readMore(listMenu))[0]; return it?.label === "Show all groups" && it?.checked === false && (await cheese.getAttribute("aria-expanded")) === "false"; })());
       await cheese.tap(); await until(async () => (await cheese.getAttribute("aria-expanded")) === "true", 2000);
       // A group renamed, then removed (Nov 16, Sam: "remove or rename a category"): its things go with it, and stay.
       await pickMore(page.getByLabel("More for the Smoke cheese group"), "Rename group");
@@ -617,12 +647,13 @@ const began = Date.now();
       await page.getByRole("dialog", { name: "Remove Smoke swiss from the list?" }).getByRole("button", { name: "Remove from the list" }).tap(); await idle();
       ok("stock: with its group removed, a thing is on its own", (await page.getByRole("button", { name: "Smoke cheese", exact: true }).count()) === 0 && (await page.getByRole("group", { name: "Have or need smoke cheddar" }).count()) === 1);
       // A group with no things left stays until Remove group (Sam, Nov 24): Show all groups shows it, its header alone,
-      // and Add's group picker lists it.
-      await stockField.fill("smoke brie");
-      await page.getByLabel("Group", { exact: true }).selectOption({ label: "New group…" });
-      await page.getByLabel("New group").fill("Smoke empty"); await page.getByLabel("New group").press("Enter");
-      await until(async () => (await page.getByLabel("Group", { exact: true }).inputValue()) === "Smoke empty", 2000);
-      await page.getByRole("button", { name: "Add", exact: true }).first().tap(); await idle();
+      // and Add's group chips list it.
+      await openAddList();
+      await listInput().fill("smoke brie");
+      await groupChips.getByRole("button", { name: "+ New group" }).tap();
+      await addListDlg.getByLabel("New group").fill("Smoke empty"); await addListDlg.getByLabel("New group").press("Enter");
+      await until(async () => (await groupChips.getByRole("radio", { name: "Smoke empty" }).getAttribute("aria-checked")) === "true", 2000);
+      await addListDlg.getByRole("button", { name: "Add", exact: true }).tap(); await gone(addListDlg); await idle();
       await pickMore(page.getByLabel("More for smoke brie"), "Remove from the list");
       await page.getByRole("dialog", { name: "Remove Smoke brie from the list?" }).getByRole("button", { name: "Remove from the list" }).tap(); await idle();
       const emptyGroup = page.locator('[data-group="Smoke empty"]');
@@ -630,77 +661,120 @@ const began = Date.now();
       await pickMore(listMenu, /Show all groups$/);
       ok("stock: Show all groups shows an emptied group, its header alone", await until(async () => (await emptyGroup.count()) === 1 && (await emptyGroup.locator("[role=group]").count()) === 0, 2000));
       if (process.env.SHOT) { await emptyGroup.scrollIntoViewIfNeeded(); await frames(); await page.screenshot({ path: `${process.env.SHOT}/${tag}-empty-group.png` }); }
-      await stockField.fill("smoke camembert");
-      const pickerHas = async (name) => (await page.getByLabel("Group", { exact: true }).locator("option").allInnerTexts()).includes(name);
-      ok("stock: Add's group picker lists the emptied group", await until(() => pickerHas("Smoke empty"), 2000));
-      await stockField.fill("");
+      await openAddList();
+      ok("stock: Add's group picker lists the emptied group", await seen(groupChips.getByRole("radio", { name: "Smoke empty" }), 2000));
+      await addListDlg.getByRole("button", { name: "Close" }).tap(); await gone(addListDlg);
       await pickMore(page.getByLabel("More for the Smoke empty group"), "Remove group");
       await page.getByRole("dialog", { name: "Remove the Smoke empty group?" }).getByRole("button", { name: "Remove group" }).tap(); await idle();
-      await stockField.fill("smoke camembert");
-      ok("stock: Remove group takes an empty group off the list and out of the picker", (await emptyGroup.count()) === 0 && !(await pickerHas("Smoke empty")));
-      await stockField.fill("");
+      await openAddList();
+      ok("stock: Remove group takes an empty group off the list and out of the picker", (await emptyGroup.count()) === 0 && (await groupChips.getByRole("radio", { name: "Smoke empty" }).count()) === 0);
+      await addListDlg.getByRole("button", { name: "Close" }).tap(); await gone(addListDlg);
       await pickMore(listMenu, /Show all groups$/);
       await page.screenshot({ path: `${dir}/5-stock-behaviour.png`, fullPage: true });
 
-      // Shop (Nov 12): one page grouped by store, with a store filter at the top. What's out in Stock is on the list. Safeway's side is
-      // stood in for (its cart, the usual products, and the helper doing cart changes a moment later).
+      // Shop (Nov 12): one page grouped by store, with floating store filter, Check out, and + above the tab bar.
       await postList({ op: "add", text: "Coffee", by: "Sam", store: "costco" });
       await postList({ op: "add", text: "Salad dressing", by: "Sam", store: "trader-joes" });
       await earlyFake.stop();
       const fake = await fakeSafeway({ helperSlow: true });
-      await tabBar.getByRole("button", { name: "Shop" }).tap(); await page.getByLabel("Add item", { exact: true }).waitFor(); await idle();
+      const shopAddBtn = () => page.locator("[data-floating-bar]").getByRole("button", { name: "Add item", exact: true });
+      const storeFilterBtn = () => page.locator("[data-store-filter]");
+      await tabBar.getByRole("button", { name: "Shop" }).tap(); await shopAddBtn().waitFor(); await idle();
       await lookForBusy("Shop");
       const tick = (n) => page.getByRole("checkbox", { name: new RegExp(`^${n}`) }).first();
       /** The whole row a list item's check is on (its name and small line sit beside the check, Dec 1). */
       const rowOf = (n) => page.locator("[data-shop-row]").filter({ has: tick(n) }).first();
-      ok("shop: the tab is named Shop, lit, with the add field", (await page.getByRole("heading", { name: "Shop" }).count()) === 1 && (await tabBar.getByRole("button", { name: "Shop" }).getAttribute("aria-current")) === "page" && (await page.getByLabel("Add item").isVisible()));
+      ok("shop: the tab is named Shop, lit, with no top-bar add or store switch and no page ⋯", (await page.getByRole("heading", { name: "Shop" }).count()) === 1
+        && (await tabBar.getByRole("button", { name: "Shop" }).getAttribute("aria-current")) === "page"
+        && (await page.getByLabel("More for Shop").count()) === 0 && (await page.locator(".fixed.max-w-md input, .fixed.max-w-md [role=radiogroup]").count()) === 0);
       ok("shop: grouped by store, Safeway first, then Trader Joe's, Costco", (await page.locator("main section h2").allInnerTexts()).join() === "Safeway,Trader Joe's,Costco", (await page.locator("main section h2").allInnerTexts()).join());
       ok("shop: what's out in Stock is on the list", await seen(tick("Milk")));
       ok("shop: every list row has a checkbox (only a cart thing added on Safeway has none)", (await page.locator("[data-shop-row]").count()) === (await page.locator("[data-shop-row] [role=checkbox]").count()) + 1);
       const swGroup = page.locator("main section").filter({ has: page.getByRole("heading", { name: "Safeway", exact: true }) });
-      // One line above the list (Nov 14): Show checked, and a Check out button (no price beside it, Sam, Nov 24); Add favorites sits left of the ⋯ (Sam, Nov 24).
       const checkOut = page.getByRole("button", { name: "Check out" });
-      const shopMenu = page.getByLabel("More for Shop");
+      const filterDlg = page.getByRole("dialog", { name: "Filter Shop" });
+      const openFilter = async () => { await storeFilterBtn().tap(); await resting(filterDlg); };
+      const showCheckedOption = async () => {
+        await openFilter();
+        const checked = (await filterDlg.getByRole("checkbox", { name: /^Show checked/ }).getAttribute("aria-checked")) === "true";
+        await filterDlg.getByRole("button", { name: "Close" }).tap(); await gone(filterDlg);
+        return checked;
+      };
+      ok("shop: two-line Check out left, borderless status, two-line Add item right; Add favorites & flush-edge Safeway/Filter upper-right",
+        !/\$\d/.test(await page.locator("[data-floating-bar]").innerText())
+        && await checkOut.isVisible()
+        && (await storeFilterBtn().evaluate((el) => !el.closest("[data-floating-bar]")))
+        && (await swGroup.getByRole("button", { name: "Add favorites" }).count()) === 1
+        && (await swGroup.locator("[data-store-filter]").count()) === 1
+        && (await page.getByText(/in the cart/).count()) === 0);
       {
-        const add = await page.getByLabel("Add item", { exact: true }).boundingBox(), menu = await shopMenu.boundingBox(), co = await page.getByRole("button", { name: "Check out" }).boundingBox();
-        ok("shop: Shop's ⋯ sits above the list, after Check out", Boolean(add && menu && co) && menu.y > add.y + add.height - 2 && menu.x > co.x);
-        ok("shop: Check out sits on the left, away from the ⋯ (Nov 17)", Boolean(add && menu && co) && co.x - add.x < 24 && menu.x - (co.x + co.width) > 80);
-      }
-      const showCheckedText = async () => (await readMore(shopMenu)).find((o) => o.label.endsWith("Show checked"))?.label ?? "";
-      const topLine = page.locator("[data-cart-status]").locator("xpath=ancestor::div[1]");
-      ok("shop: Show checked in the ⋯ by Add; Check out above the list with no price beside it; Add favorites on that line, a button with no number, nothing beside Safeway's heading", (await page.getByRole("checkbox", { name: "Show checked" }).count()) === 0 && (await showCheckedText()).endsWith("Show checked") && !/\$\d/.test(await topLine.innerText()) && await checkOut.isVisible()
-        && (await swGroup.locator("h2 + *").count()) === 0 && (await page.getByRole("button", { name: "Add favorites" }).count()) === 1 && (await page.getByText(/in the cart/).count()) === 0);
-      {
-        // Add favorites (Sam, Nov 24): a real button, button-sized, with the row +'s own fill and text colour.
+        // Add favorites (Sam, Nov 24): inline on Safeway's heading row, accent color, button-sized.
         const fav = page.getByRole("button", { name: "Add favorites" }), plus = page.getByRole("button", { name: /^Add .* to the cart$/ }).first();
-        const look = (l) => l.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color, c.backdropFilter].join("|"); });
+        const textColor = (l) => l.evaluate((el) => getComputedStyle(el).color);
         const box = await fav.boundingBox();
-        ok("shop: Add favorites is a button with the row +'s fill and text, button-sized", (await fav.count()) === 1 && (await look(fav)) === (await look(plus)) && Boolean(box) && box.height >= 32, `${await look(fav).catch(() => "")} vs ${await look(plus).catch(() => "")}`);
-        // On the line above the list, just left of Shop's ⋯, centred with it and Check out; at 390 and 375 wide everything
-        // fits whole, Check out with its cart picture, with the longest status words beside it (the words give way, never a button).
-        const lineFits = async () => {
+        ok("shop: Add favorites is a button with the row +'s accent color, button-sized", (await fav.count()) === 1 && (await textColor(fav)) === (await textColor(plus)) && Boolean(box) && box.height >= 32, `${await textColor(fav).catch(() => "")} vs ${await textColor(plus).catch(() => "")}`);
+        // Header row (Safeway flush left + Add favorites + store filter flush right) and mirrored floating pills
+        // (two-line Check/out left, subtle borderless status text, two-line Add/item right) fit cleanly at 390 and 375 wide.
+        const barFits = async () => {
           await page.evaluate(() => { const st = document.querySelector("[data-cart-status]"); st.dataset.was = st.textContent; st.textContent = "Reading your Safeway cart and checking every price…"; });
           await frames();
           const r = await page.evaluate(() => {
-            const box = (el) => el.getBoundingClientRect(), btns = [...document.querySelectorAll("button")];
-            const fav = box(btns.find((x) => x.textContent === "Add favorites")), co = box(btns.find((x) => x.textContent.endsWith("Check out")));
-            const menu = box(document.querySelector("[aria-label='More for Shop']")), st = document.querySelector("[data-cart-status]");
-            const coEl = btns.find((x) => x.textContent.endsWith("Check out")), pic = coEl.querySelector("svg"), picBox = pic && box(pic);
+            const box = (el) => el.getBoundingClientRect();
+            const navEl = document.querySelector("nav[aria-label='Main']");
+            const nav = box(navEl);
+            const capsule = box(navEl.querySelector(":scope > div"));
+            const bar = box(document.querySelector("[data-floating-bar]"));
+            const flt = box(document.querySelector("[data-store-filter]"));
+            const h2 = box(document.querySelector("[data-shop-store='safeway'] h2"));
+            const card = box(document.querySelector("[data-shop-store='safeway'] [data-shop-area] .sm-rule-full"));
+            const favEl = document.querySelector("[data-shop-store='safeway'] button");
+            const fav = favEl && favEl.textContent === "Add favorites" ? box(favEl) : null;
+            const coEl = document.querySelector("[data-floating-bar] button[aria-label^='Check out']");
+            const co = box(coEl);
+            const addEl = document.querySelector("[data-floating-bar] [aria-label='Add item']");
+            const add = box(addEl);
+            const st = document.querySelector("[data-cart-status]"), stb = box(st);
+            const coPic = coEl.querySelector("svg");
+            const addPic = addEl.querySelector("svg");
+            const tabBtns = [...document.querySelectorAll("nav[aria-label='Main'] button")];
+            const firstTab = box(tabBtns[0]), lastTab = box(tabBtns[tabBtns.length - 1]);
+            const firstTabPic = box(tabBtns[0]?.querySelector("svg"));
+            const lastTabPic = box(tabBtns[tabBtns.length - 1]?.querySelector("svg"));
             const mid = (b) => b.top + b.height / 2;
-            const ok = Boolean(picBox && picBox.width >= 16 && picBox.left >= co.left) && coEl.scrollWidth <= coEl.clientWidth + 0.5 && co.right <= box(st).left + 0.5 && fav.right <= menu.left + 0.5 && menu.left - fav.right <= 12 && Math.abs(mid(fav) - mid(menu)) <= 1.5 && Math.abs(mid(fav) - mid(co)) <= 1.5
-              && co.right <= fav.left - 4 && box(st).right <= fav.left + 0.5 && fav.height <= 40 && co.height <= 40 && document.documentElement.scrollWidth <= innerWidth;
+            const cx = (b) => b.left + b.width / 2;
+            const headerOk = Math.abs(h2.left - card.left) <= 1 && Math.abs(flt.right - card.right) <= 1
+              && h2.right <= (fav ? fav.left : flt.left) + 0.5
+              && (!fav || (fav.right <= flt.left + 0.5 && Math.abs(mid(fav) - mid(flt)) <= 1.5));
+            const iconPillOk = Math.round(co.height) === 44 && Math.round(add.height) === 44
+              && Math.abs(co.width - firstTab.width) <= 1.5 && Math.abs(add.width - lastTab.width) <= 1.5
+              && coEl.textContent.trim() === "" && addEl.textContent.trim() === ""
+              && Boolean(coPic && addPic) && box(coPic).width >= 22 && box(addPic).width >= 22
+              && Math.abs(cx(box(coPic)) - cx(co)) <= 1.5 && Math.abs(mid(box(coPic)) - mid(co)) <= 1.5
+              && Math.abs(cx(box(addPic)) - cx(add)) <= 1.5 && Math.abs(mid(box(addPic)) - mid(add)) <= 1.5
+              && Math.abs(cx(box(coPic)) - cx(firstTabPic)) <= 1.5
+              && Math.abs(cx(box(addPic)) - cx(lastTabPic)) <= 1.5;
+            const nestedOk = Math.abs(co.left - (capsule.left + 4)) <= 1.5 && Math.abs(add.right - (capsule.right - 4)) <= 1.5;
+            const noPillBg = getComputedStyle(st).backgroundColor === "rgba(0, 0, 0, 0)";
+            const ok = headerOk && iconPillOk && nestedOk && noPillBg
+              && co.right <= stb.left + 0.5 && stb.right <= add.left + 0.5
+              && Math.abs(mid(co) - mid(stb)) <= 1.5 && Math.abs(mid(co) - mid(add)) <= 1.5
+              && bar.bottom <= nav.top + 1
+              && document.documentElement.scrollWidth <= innerWidth;
             st.textContent = st.dataset.was;
-            return ok || JSON.stringify({ co: [co.left, co.right, mid(co)], pic: picBox ? [picBox.left, picBox.width] : null, fav: [fav.left, fav.right, mid(fav), fav.height], menu: [menu.left, mid(menu)], sw: document.documentElement.scrollWidth, w: innerWidth });
+            return ok || JSON.stringify({ headerOk, iconPillOk, nestedOk, noPillBg, capsule, h2, card, fav, flt, co, add, firstTab, lastTab, stb, navTop: nav.top, sw: document.documentElement.scrollWidth, w: innerWidth });
           });
           return r;
         };
-        const fits390 = await lineFits();
-        ok("shop: Add favorites sits just left of the ⋯, centred with it and Check out (its cart picture shown), the line whole at 390 wide", fits390 === true, fits390);
+        const fits390 = await barFits();
+        ok("shop: flush header & centered tab-aligned icon pills (Check out left, borderless status, Add item right) fit at 390", fits390 === true, fits390);
+        // Also check with longest store label ("Safeway") at 375 wide.
+        await openFilter(); await filterDlg.getByRole("radio", { name: /^Safeway/ }).tap(); await gone(filterDlg);
         const vp = page.viewportSize();
         await page.setViewportSize({ width: 375, height: 667 }); await frames();
-        const fits375 = await lineFits();
-        ok("shop: and at 375 wide", fits375 === true, fits375);
+        const fits375 = await barFits();
+        ok("shop: Safeway header + tab-aligned icon pills and borderless status fit whole at 375 wide", fits375 === true, fits375);
         await page.setViewportSize(vp); await frames();
+        await openFilter(); await filterDlg.getByRole("radio", { name: /^All/ }).tap(); await gone(filterDlg);
       }
       // Check out (Nov 14): the order only; set-up is in Settings, and until it's done Check out says so in one line.
       {
@@ -930,16 +1004,16 @@ const began = Date.now();
       // Layout E (Dec 3): Safeway's product is the name, its size on the small line with how many.
       ok("shop: a Safeway row shows its Safeway product as the name, and its size and how many under it", await seen(rowOf("Milk").locator("[data-row-name]").getByText("Lucerne 2% Reduced Fat Milk", { exact: true }))
         && await rowOf("Milk").locator("[data-row-sub]").getByText(/^1 gallon · (.* · )?Need 1 gallon$/).isVisible());
-      // A product's details (Marcela, Nov 29): from the row's ⋯, the whole name and the picture in a sheet; the row stays as it was.
+      // A product's details (Robin, Nov 29): from the row's ⋯, the whole name and the picture in a sheet; the row stays as it was.
       {
         await pickMore(page.getByRole("button", { name: "More for Milk" }), "Product details");
         const pd = page.getByRole("dialog", { name: "Product details" });
         ok("shop: ⋯ Product details opens a sheet with the product's whole name and its picture", await seen(pd.getByRole("heading", { name: "Lucerne 2% Reduced Fat Milk - 1 Gallon" }))
           && await pd.locator("[data-product-picture]").isVisible());
-        ok("shop: the details stay in the app, with no link out to Safeway and no notes about zooming (Matt, Dec 1)", (await pd.getByRole("link").count()) === 0 && (await pd.getByText(/zoom|See it on/i).count()) === 0);
-        ok("shop: nothing more shows until More details is tapped (Matt, Dec 1)", await pd.getByRole("button", { name: "More details" }).isVisible() && (await pd.getByRole("group", { name: "More pictures" }).count()) === 0);
+        ok("shop: the details stay in the app, with no link out to Safeway and no notes about zooming (Sam, Dec 1)", (await pd.getByRole("link").count()) === 0 && (await pd.getByText(/zoom|See it on/i).count()) === 0);
+        ok("shop: nothing more shows until More details is tapped (Sam, Dec 1)", await pd.getByRole("button", { name: "More details" }).isVisible() && (await pd.getByRole("group", { name: "More pictures" }).count()) === 0);
         await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
-        // Tapping the name opens them too, and only the check ticks (Matt, Dec 1).
+        // Tapping the name opens them too, and only the check ticks (Sam, Dec 1).
         const was = await tick("Milk").getAttribute("aria-checked");
         await page.getByRole("button", { name: /^Milk\b.*\. Details$/ }).tap();
         ok("shop: tapping a Safeway row's name opens its details within 150 ms and doesn't tick it", await within150(() => pd.isVisible()) && (await tick("Milk").getAttribute("aria-checked")) === was);
@@ -948,10 +1022,10 @@ const began = Date.now();
         await rowOf("Milk").locator("[data-row-photo]").tap();
         ok("shop: tapping a Safeway row's picture opens its details and doesn't tick it", await within150(() => pd.isVisible()) && (await tick("Milk").getAttribute("aria-checked")) === was);
         await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
-        ok("app: the page itself never zooms (Matt, Dec 1: scrolling only; the product picture zooms by itself)", (await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "pan-x pan-y");
+        ok("app: the page itself never zooms (Sam, Dec 1: scrolling only; the product picture zooms by itself)", (await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "pan-x pan-y");
         ok("shop: a row without a Safeway product has no details to open", (await tick("Coffee").count()) === 1 && (await page.getByRole("button", { name: /^Coffee\. Details$/ }).count()) === 0);
       }
-      // Change area (Matt, Dec 3): one ⋯ choice opening a short sheet of the store's areas, the one it's in checked; a pick
+      // Change area (Sam, Dec 3): one ⋯ choice opening a short sheet of the store's areas, the one it's in checked; a pick
       // moves the row at once.
       {
         const more = page.getByRole("button", { name: "More for Coffee" });
@@ -970,13 +1044,13 @@ const began = Date.now();
         await idle();
         await pickMore(more, "Change area"); await as.getByRole("radio", { name: was }).tap(); await gone(as); await idle();
       }
-      // Each area its own card, its name above it, outside it (Matt, Dec 3: "cell groups should be separated by section").
+      // Each area its own card, its name above it, outside it (Sam, Dec 3: "cell groups should be separated by section").
       ok("shop: each area is its own card, its name above the card, outside it", await swGroup.locator("[data-shop-area]").evaluateAll((as) => as.length >= 2 && as.every((a) => {
         const [h, card] = a.children;
         return a.children.length === 2 && h.tagName === "H3" && card.querySelectorAll("[data-shop-row]").length > 0 && !card.querySelector("h3") && h.getBoundingClientRect().bottom <= card.getBoundingClientRect().top;
       })));
       ok("shop: a cart thing added on Safeway ends the Safeway group, with its price", (await swGroup.locator("[data-shop-row]").last().innerText()).includes("Sparkling Water"));
-      ok("shop: no Done shopping; Show checked starts on (Nov 14)", (await page.getByRole("button", { name: "Done shopping" }).count()) === 0 && (await showCheckedText()) === "✓ Show checked");
+      ok("shop: no Done shopping; Show checked starts on (Nov 14)", (await page.getByRole("button", { name: "Done shopping" }).count()) === 0 && (await showCheckedOption()) === true);
       // Add puts the usual in the cart: − n + at once, the helper's answer behind it.
       await page.getByRole("button", { name: "Add Milk to the cart" }).tap();
       ok("shop: Add shows − 1 + within 150 ms", await within150(async () => (await page.getByLabel("1 in the cart").count()) >= 2 && (await page.getByRole("button", { name: "One more Milk" }).isVisible())));
@@ -1005,12 +1079,12 @@ const began = Date.now();
           const last = await fs.getByText("Safeway Found Thing 12 - 16 Oz").boundingBox(), b = await bar.boundingBox();
           ok("find: scrolled to the end, the bar is still there and the last product sits above it", await inView() && last.y + last.height <= b.y + 1, JSON.stringify([last, b]));
           ok("find: no copy of Next or Skip at the top any more", (await fs.getByRole("button", { name: /^(Skip|Next)/ }).count()) === 1);
-          // A product's picture and name open its details over Find (Marcela, Nov 29); closing them leaves Find as it was.
+          // A product's picture and name open its details over Find (Robin, Nov 29); closing them leaves Find as it was.
           await fs.getByRole("button", { name: "Safeway Found Thing 12 - 16 Oz. Details" }).tap();
           const pd = page.getByRole("dialog", { name: "Product details" });
           ok("find: a product's picture and name open its details, the whole name shown", await within150(() => pd.getByRole("heading", { name: "Safeway Found Thing 12 - 16 Oz" }).isVisible()));
-          await pd.getByRole("button", { name: "Close" }).tap(); await gone(pd);
-          ok("find: closing the details leaves Find open", await fs.isVisible());
+          await page.keyboard.press("Escape"); await gone(pd);
+          ok("find: Escape closes details and leaves Find open", (await pd.count()) === 0 && await fs.isVisible());
           await bar.getByRole("button", { name: "Skip" }).tap();
           ok("find: the next item starts at the top", await until(async () => (await list.evaluate((el) => el.scrollTop)) === 0, 2000));
           await page.keyboard.press("Escape"); await gone(fs);
@@ -1020,28 +1094,35 @@ const began = Date.now();
       await tick("Milk").tap();
       ok("shop: a tick shows within 150 ms, struck through", await within150(async () => (await tick("Milk").getAttribute("aria-checked")) === "true" && (await rowOf("Milk").locator(".line-through").count()) === 1));
       ok("shop: with Show got on, a ticked row stays", (await tick("Milk").count()) === 1);
-      // Added by hand: on the list at once, as a stand-in row until the server's list comes back.
-      await page.getByLabel("Add item").fill("smoke basil"); await page.keyboard.press("Enter");
-      ok("shop: something added shows within 150 ms", await within150(() => page.getByRole("checkbox", { name: /smoke basil/i }).first().isVisible()));
+      // Added by hand via floating + sheet: closes immediately and shows on the list at once.
+      const shopAddDlg = page.getByRole("dialog", { name: "Add item" });
+      await shopAddBtn().tap(); await resting(shopAddDlg);
+      await shopAddDlg.getByLabel("Add item").fill("smoke basil"); await page.keyboard.press("Enter");
+      await page.waitForTimeout(300); // on purpose: Done closes the keyboard without adding, matching List
+      ok("shop: Enter/Done doesn't add; only Add does", (await shopAddDlg.isVisible()) && (await page.getByRole("checkbox", { name: /smoke basil/i }).count()) === 0 && (await shopAddDlg.getByLabel("Add item").inputValue()) === "smoke basil");
+      await shopAddDlg.getByRole("button", { name: "Add", exact: true }).tap();
+      ok("shop: something added closes sheet and shows within 150 ms", await within150(async () => (await shopAddDlg.count()) === 0 && (await page.getByRole("checkbox", { name: /smoke basil/i }).first().isVisible())));
       await idle(); await page.unroute("**/api/list");
       ok("shop: and is there once, once it's saved", (await page.getByRole("checkbox", { name: /smoke basil/i }).count()) === 1);
       // Everything on Shop shows on the List too (Sam, Nov 24: sugar was on Shop, not on the List), Need lit, answerable there.
       await tabBar.getByRole("button", { name: "List" }).tap(); await idle();
       ok("list: something added on Shop shows on the List too, Need lit", (await page.getByRole("button", { name: /^Need: smoke basil$/i }).getAttribute("aria-pressed").catch(() => null)) === "true");
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
-      // Ordered? asks first; Cancel leaves the list alone.
-      await pickMore(page.getByLabel("More for Shop"), "Mark the Safeway cart bought");
+      // Mark the Safeway cart bought at the bottom of the Safeway section asks first; Cancel leaves the list alone.
+      await swGroup.getByRole("button", { name: "Mark the Safeway cart bought" }).tap();
       const ordered = page.getByRole("dialog", { name: "Mark the cart bought?" });
-      ok("shop: Ordered? asks first", await seen(ordered, 2000));
+      ok("shop: Mark cart bought asks first", await seen(ordered, 2000));
       await ordered.getByRole("button", { name: "Cancel" }).tap(); await gone(ordered);
-      // The store filter (Nov 12): All shows every store; a store shows only its rows, and Done shopping goes by it.
+      // The store filter sheet: All shows every store; a store shows only its rows and hides Check out when non-Safeway.
       {
-        await page.getByRole("radio", { name: "Trader Joe's" }).tap();
+        await openFilter();
+        await filterDlg.getByRole("radio", { name: /^Trader Joe's/ }).tap(); await gone(filterDlg);
         const only = await within150(async () => (await page.locator("main section h2").allInnerTexts()).join() === "Trader Joe's");
-        ok("shop: the filter shows one store's rows, within 150 ms", only, (await page.locator("main section h2").allInnerTexts()).join());
+        ok("shop: the filter shows one store's rows within 150 ms and hides Check out for non-Safeway", only && (await checkOut.count()) === 0, (await page.locator("main section h2").allInnerTexts()).join());
         ok("shop: the same rows, checkbox and all", (await page.getByRole("checkbox", { name: /^Salad dressing/ }).count()) === 1 && (await page.getByRole("checkbox", { name: /^Milk/ }).count()) === 0);
-        await page.getByRole("radio", { name: "All" }).tap();
-        ok("shop: All shows every store again", await until(async () => (await page.locator("main section h2").allInnerTexts()).join() === "Safeway,Trader Joe's,Costco", 2000));
+        await openFilter();
+        await filterDlg.getByRole("radio", { name: /^All/ }).tap(); await gone(filterDlg);
+        ok("shop: All shows every store again and restores Check out", await until(async () => (await page.locator("main section h2").allInnerTexts()).join() === "Safeway,Trader Joe's,Costco" && (await checkOut.count()) === 1, 2000));
       }
       // None of the old things are back on Shop: the Safeway groups, Clear, a
       // "connected" status (no timer keeps one fresh, Nov 11).
@@ -1052,17 +1133,19 @@ const began = Date.now();
         if (await page.getByText(/Can't reach Safeway right now|isn't connected/).count()) old.push("a guess whether the helper's there");
         ok("shop: none of the old things are back", !old.length, old.join(", "));
       }
-      // Show got (Nov 14, in place of Done shopping): only the toggle decides. Off hides what's ticked; on brings it back.
+      // Show checked (in the Filter sheet): only the toggle decides. Off hides what's ticked; on brings it back.
       await tick("Milk").tap(); await idle(); // untick Milk
       await tick("Eggs").tap(); await idle();
       await tick("Coffee").tap(); await idle();
-      ok("shop: ticked rows stay, struck through, with Show got on", (await tick("Eggs").getAttribute("aria-checked")) === "true" && (await tick("Coffee").count()) === 1);
-      await pickMore(shopMenu, /Show checked$/);
+      ok("shop: ticked rows stay, struck through, with Show checked on", (await tick("Eggs").getAttribute("aria-checked")) === "true" && (await tick("Coffee").count()) === 1);
+      await openFilter();
+      await filterDlg.getByRole("checkbox", { name: /^Show checked/ }).tap(); await gone(filterDlg);
       ok("shop: Show checked off hides them within 150 ms", await within150(async () => (await page.getByRole("checkbox", { name: /^(Eggs|Coffee)/ }).count()) === 0) && (await tick("Milk").count()) === 1);
       await tabBar.getByRole("button", { name: "List" }).tap(); await idle();
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
-      ok("shop: and it stays off on coming back", (await showCheckedText()) === "Show checked" && (await page.getByRole("checkbox", { name: /^(Eggs|Coffee)/ }).count()) === 0);
-      await pickMore(shopMenu, /Show checked$/);
+      ok("shop: and it stays off on coming back", !(await showCheckedOption()) && (await page.getByRole("checkbox", { name: /^(Eggs|Coffee)/ }).count()) === 0);
+      await openFilter();
+      await filterDlg.getByRole("checkbox", { name: /^Show checked/ }).tap(); await gone(filterDlg);
       ok("shop: Show brings them back within 150 ms", await within150(async () => (await tick("Eggs").getAttribute("aria-checked")) === "true" && (await tick("Coffee").count()) === 1));
       // A thing in the cart taken off the list on the List (Sam, Nov 24 night: "isn't removing from list enough signal?"):
       // its cart line comes out too, with no question, so Shop has no loose line. Milk is put back on the list after.
@@ -1115,27 +1198,30 @@ const began = Date.now();
       const awayFake = await fakeSafeway({ away: true });
       await tabBar.getByRole("button", { name: "List" }).tap(); await idle();
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
-      ok("shop: with Safeway out of reach, its rows are a plain checklist", (await page.getByRole("button", { name: /^(Add .* to the cart|Find .* at Safeway|One more .*)$/ }).count()) === 0 && (await swGroup.locator("h2 + *").count()) === 0 && (await tick("Milk").count()) === 1);
-      // Not answering (Sam, Nov 23): greyed but pressable, no price. The button always reads Check out (Sam, Nov 24); "Not
-      // connected" is the small status line beside it, in place, no taller than the button.
+      ok("shop: with Safeway out of reach, its rows are a plain checklist", (await page.getByRole("button", { name: /^(Add .* to the cart|Find .* at Safeway|One more .*)$/ }).count()) === 0
+        && (await swGroup.getByRole("button", { name: "Add favorites" }).count()) === 0 && (await tick("Milk").count()) === 1);
+      // Not answering (Sam, Nov 23): greyed Check out pill left, subtle borderless Not connected text immediately right of it.
       const cartStatus = page.locator("[data-cart-status]");
       const awayButton = page.getByRole("button", { name: /^Check out\. Safeway not connected/ });
-      ok("shop: with Safeway out of reach, the button still reads Check out, greyed but pressable, and the status line says Not connected", (await awayButton.count()) === 1 && (await awayButton.innerText()).trim() === "Check out"
+      ok("shop: with Safeway out of reach, Check out pill is greyed/pressable left and subtle status text says Not connected beside it",
+        (await awayButton.count()) === 1 && (await awayButton.locator("svg").count()) === 1
         && !(await awayButton.isDisabled()) && (await cartStatus.innerText()).trim() === "Not connected"
-        && (await cartStatus.boundingBox()).height <= (await awayButton.boundingBox()).height);
+        && (await awayButton.boundingBox()).x + (await awayButton.boundingBox()).width <= (await cartStatus.boundingBox()).x + 1
+        && (await cartStatus.evaluate((el) => getComputedStyle(el).backgroundColor)) === "rgba(0, 0, 0, 0)");
       await page.screenshot({ path: `${dir}/5c-shop-away.png`, fullPage: true });
       // Answering again: tapping Not connected looks again, and Check out comes back.
       awayFake.back();
       await awayButton.tap(); await idle();
-      ok("shop: tapping it looks again and Check out comes back, the status line empty", await until(async () => (await awayButton.count()) === 0 && (await page.getByRole("button", { name: "Check out", exact: true }).count()) === 1 && (await cartStatus.innerText()).trim() === "", 3000));
+      ok("shop: tapping it looks again and Check out comes back, the status pill empty", await until(async () => (await awayButton.count()) === 0 && (await page.getByRole("button", { name: "Check out", exact: true }).count()) === 1 && (await cartStatus.innerText()).trim() === "", 3000));
       await awayFake.stop();
-      // Safeway signed out on the computer (Nov 16): the cart is greyed, says so, and shows nothing that's in it.
+      // Safeway signed out on the computer (Nov 16): the cart circle is greyed, Signed out tooltip beside it, and shows nothing in cart.
       const outFake = await fakeSafeway({ signedOut: true });
       await tabBar.getByRole("button", { name: "List" }).tap(); await idle();
       await tabBar.getByRole("button", { name: "Shop" }).tap(); await idle();
       const signedOutButton = page.getByRole("button", { name: /^Check out\. Signed out/ });
-      ok("shop: with Safeway signed out, the cart is greyed and empty, Check out's words unchanged and Signed out in the status line", (await signedOutButton.count()) === 1
-        && (await signedOutButton.innerText()).trim() === "Check out" && (await cartStatus.innerText()).trim() === "Signed out"
+      ok("shop: with Safeway signed out, cart circle is greyed and Signed out tooltip sits beside it",
+        (await signedOutButton.count()) === 1 && (await signedOutButton.locator("svg").count()) === 1
+        && (await cartStatus.innerText()).trim() === "Signed out"
         && (await page.getByRole("button", { name: "Check out", exact: true }).count()) === 0
         && (await page.getByText(/Sparkling Water/).count()) === 0
         && (await page.getByRole("button", { name: /^(Add .* to the cart|Find .* at Safeway)$/ }).count()) === 0
@@ -1164,7 +1250,7 @@ const began = Date.now();
         if (await page.getByRole("button", { name: /^Add .+ to the list$/ }).count()) old.push("add-to-list buttons on rows");
         ok("recipes: none of the old things are back", !old.length, old.join(", "));
       }
-      ok("recipes: Add recipe stays at the top while the list scrolls", await page.getByRole("button", { name: "Add recipe" }).first().evaluate((el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === "fixed" || p === "sticky") return true; } return false; }));
+      ok("recipes: Add recipe stays floating above the tab bar while the list scrolls", await page.locator("[data-floating-bar]").getByRole("button", { name: "Add recipe" }).evaluate((el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === "fixed" || p === "sticky") return true; } return false; }));
       // Rows only open the recipe; a recipe has no Add to the list (Nov 14): groceries come only through the plan.
       const chiliRow = page.getByRole("button", { name: /^Turkey chili/ }).first();
       for (const all of await page.getByRole("button", { name: /^All \d+/ }).all()) { if (await chiliRow.isVisible()) break; await all.tap(); await frames(); }
@@ -1266,7 +1352,7 @@ const began = Date.now();
       }), String(await fb.evaluate((el) => Math.round(el.getBoundingClientRect().height))));
       await page.keyboard.press("Escape"); await gone(fb);
     }
-    await tabs.getByRole("button", { name: "List" }).tap(); await page.getByLabel("Add item to the list").waitFor(); await idle();
+    await tabs.getByRole("button", { name: "List" }).tap(); await page.locator("[data-floating-bar]").getByRole("button", { name: "Add item to the list" }).waitFor(); await idle();
     await settingsHere("Stock");
     {
       // A planned dinner's thing (Sam, Nov 18): what the dinners need under its name, no asterisk, no tint. A dinner is
@@ -1274,7 +1360,7 @@ const began = Date.now();
       await page.evaluate((day) => fetch("/api/plan", { method: "POST", headers: { "content-type": "application/json", "x-passcode": JSON.parse(localStorage.getItem("sm.passcode") ?? "\"\"") }, body: JSON.stringify({ op: "plan", dishes: [{ kind: "regular", recipe: "turkey-chili-1", pinned: true, day }], lunches: [], counts: null, by: "Sam" }) }).then((r) => r.text()),
         new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }));
       await page.reload(); await seen(page.getByRole("heading", { name: "Meals" }), 8000);
-      await tabs.getByRole("button", { name: "List" }).tap(); await page.getByLabel("Add item to the list").waitFor(); await idle();
+      await tabs.getByRole("button", { name: "List" }).tap(); await page.locator("[data-floating-bar]").getByRole("button", { name: "Add item to the list" }).waitFor(); await idle();
       const meal = page.locator("[data-meal]").filter({ has: page.getByRole("group", { name: /^Have or need / }) });
       const amounts = await meal.evaluateAll((ms) => ms.map((m) => m.querySelector("span > span + span")?.textContent?.trim() ?? ""));
       ok(`${tag}: a dinner's thing shows its amount, without an asterisk`, amounts.some(Boolean) && (await meal.first().getByText("*", { exact: true }).count()) === 0
@@ -1299,21 +1385,36 @@ const began = Date.now();
       ["Organic unsweetened vanilla almond beverage, the big shelf-stable cartons for the week", "trader-joes"], ["Kirkland Signature extra virgin olive oil two liter twin pack for the pantry", "costco"]]) await postList({ op: "add", text, by: "Sam", store });
     await page.reload(); await seen(page.getByRole("heading", { name: "Meals" }), 8000); // what was just loaded would otherwise be kept
     const layoutFake = await fakeSafeway();
-    await tabs.getByRole("button", { name: "Shop" }).tap(); await page.getByLabel("Add item", { exact: true }).waitFor(); await idle();
+    await tabs.getByRole("button", { name: "Shop" }).tap(); await page.locator("[data-floating-bar]").getByRole("button", { name: "Add item", exact: true }).waitFor(); await idle();
     await settingsHere("Shop");
     {
       const rows = page.locator("[data-shop-row]");
-      // Layout E (Matt, Dec 3): rows grow with their name, up to two lines; Safeway rows have a picture's space (a picture
-      // once there's a product), the other stores none, and the names in a store start at one edge.
+      // Unified layout: rows grow with their name up to two lines, Safeway product rows show a trailing photo,
+      // Trader Joe's and Costco have none, every item name across all stores starts on one left rail, and check,
+      // trailing photo, and ⋯ sit centered on the row.
       ok(`${tag}: Safeway rows with a product have a picture; Trader Joe's and Costco rows have no picture space`,
         (await page.locator("main section").filter({ has: page.getByRole("heading", { name: "Safeway", exact: true }) }).locator("[data-row-photo]").count()) >= 2
         && (await page.locator("main section").filter({ has: page.getByRole("heading", { name: /^(Trader Joe's|Costco)$/ }) }).locator("[data-shop-row] img, [data-shop-row] [data-row-photo]").count()) === 0);
-      // The check and the picture (or its empty space) sit on the row's middle, whatever the name's line count (Matt, Dec 3).
-      ok(`${tag}: each row's check and picture are centred on the row`, await rows.evaluateAll((rs) => rs.every((r) => {
+      ok(`${tag}: each row's check, picture, and menu are centred on the row`, await rows.evaluateAll((rs) => rs.every((r) => {
         const b = r.getBoundingClientRect(), mid = b.top + b.height / 2;
-        return [r.querySelector("[data-row-tick] > span"), r.querySelector("[data-row-photo], [data-row-photo-space]")].every((el) => { if (!el) return true; const e = el.getBoundingClientRect(); return Math.abs(e.top + e.height / 2 - mid) <= 1; });
+        return [r.querySelector("[data-row-tick] > span"), r.querySelector("[data-row-media]") ?? r.querySelector("[data-row-photo]"), r.querySelector("button[aria-label^='More for ']")].every((el) => {
+          if (!el) return true;
+          const e = el.getBoundingClientRect();
+          return Math.abs(e.top + e.height / 2 - mid) <= 1.5;
+        });
       })));
-      ok(`${tag}: names in each store line up`, await page.locator("main section").evaluateAll((ss) => ss.every((s) => new Set([...s.querySelectorAll("[data-row-name]")].map((n) => Math.round(n.getBoundingClientRect().left))).size <= 1)));
+      ok(`${tag}: names across all stores line up`, await rows.evaluateAll((rs) => new Set(rs.map((r) => Math.round(r.querySelector("[data-row-name]").getBoundingClientRect().left))).size <= 1));
+      ok(`${tag}: Safeway thumbnails stay aligned across row controls`, await page.evaluate(() => {
+        const xs = [...document.querySelectorAll("[data-row-photo]")].map((p) => { const b = p.getBoundingClientRect(); return b.left + b.width / 2; });
+        return xs.length <= 1 || Math.max(...xs) - Math.min(...xs) <= 1;
+      }));
+      // A single-line item without subtitle, photo, or control stays compact instead of reserving empty bottom-row space.
+      ok(`${tag}: plain single-line Shop rows stay compact`, await rows.evaluateAll((rs) => rs.every((r) => {
+        const plain = !r.querySelector("[data-row-sub]") && !r.querySelector("[data-row-photo]") && !r.querySelector("[data-row-name]")?.closest("button") && r.querySelectorAll("button").length <= 2;
+        const name = r.querySelector("[data-row-name]");
+        const single = name && name.getBoundingClientRect().height <= parseFloat(getComputedStyle(name).lineHeight) + 2;
+        return !(plain && single) || r.getBoundingClientRect().height <= 64;
+      })));
       // A long name is cut short, never pushing the control or ⋯ off the row.
       ok(`${tag}: long names truncate and every row's controls stay on it`, await rows.evaluateAll((rs) => rs.every((r) => { const b = r.getBoundingClientRect(); return r.scrollWidth <= r.clientWidth && [...r.querySelectorAll("button")].every((c) => c.getBoundingClientRect().right <= b.right + 0.5); })));
       // Every row's words fit inside it (Nov 24: a long Safeway-site cart name hid its price): the name on at most two lines,
@@ -1326,8 +1427,15 @@ const began = Date.now();
       const loose = rows.filter({ hasText: "Sparkling Water" });
       ok(`${tag}: a long-named cart thing from Safeway's site shows its price`, (await loose.count()) === 1 && await loose.getByText(/\$5\.99/).isVisible());
       ok(`${tag}: a long-named Safeway row keeps its control`, await page.getByRole("button", { name: /^(Add|Find) Extra large organic/ }).isVisible());
-      const co = await page.getByRole("button", { name: "Check out" }).boundingBox();
-      ok(`${tag}: Check out sits above the list`, Boolean(co) && co.y < (await rows.first().boundingBox()).y, JSON.stringify(co));
+      const coBtn = page.getByRole("button", { name: "Check out" });
+      const addBtn = page.locator("[data-floating-bar]").getByRole("button", { name: "Add item" });
+      const co = await coBtn.boundingBox(), coSvg = await coBtn.locator("svg").boundingBox();
+      const add = await addBtn.boundingBox(), addSvg = await addBtn.locator("svg").boundingBox();
+      const firstTab = await tabs.locator("button svg").first().boundingBox();
+      const lastTab = await tabs.locator("button svg").last().boundingBox();
+      const nav = await tabs.boundingBox();
+      const cx = (b) => b.x + b.width / 2;
+      ok(`${tag}: tab-aligned Check out sits bottom-left and Add item bottom-right above TabBar`, Boolean(co && coSvg && add && addSvg && firstTab && lastTab && nav) && Math.round(co.height) === 44 && Math.round(add.height) === 44 && Math.abs(co.width - add.width) <= 1.5 && Math.abs(cx(coSvg) - cx(firstTab)) <= 1.5 && Math.abs(cx(addSvg) - cx(lastTab)) <= 1.5 && co.x < add.x && co.y + co.height <= nav.y + 1, JSON.stringify({ co, add, firstTab, lastTab, nav }));
     }
     await page.screenshot({ path: `${dir}/5a-shop-${tag}.png`, fullPage: true });
     await page.evaluate(() => { const el = document.getElementById("scroller"); if (el) el.scrollTop = el.scrollHeight; }); await frames();
@@ -1341,7 +1449,7 @@ const began = Date.now();
       const tacos = page.getByRole("button", { name: /^Tacos/ }).first();
       for (const all of await page.getByRole("button", { name: /^All \d+/ }).all()) { if (await tacos.isVisible()) break; await all.tap(); await frames(); }
       await tacos.tap(); await page.getByRole("heading", { name: "Tacos" }).waitFor(); await idle();
-      await settingsHere("a recipe", { tabBar: false });
+      await settingsHere("a recipe");
       await page.screenshot({ path: `${dir}/6-recipe-${tag}.png`, fullPage: true });
       await page.locator("header").getByRole("button", { name: "Back to Recipes" }).tap();
     }
@@ -1354,9 +1462,12 @@ const began = Date.now();
         ok(`shop: ?open=${open} opens Shop`, await seen(page.getByRole("heading", { name: "Shop" }), 8000));
       }
       // The passcode changes while the app is open, with a sheet up: back to the passcode screen, nothing left open.
-      await tabs.getByRole("button", { name: "Shop" }).tap(); await page.getByLabel("Add item", { exact: true }).waitFor();
+      await tabs.getByRole("button", { name: "Shop" }).tap(); await page.locator("[data-floating-bar]").getByRole("button", { name: "Add item", exact: true }).waitFor();
       await page.evaluate(() => localStorage.setItem("sm.passcode", JSON.stringify("changed")));
-      await page.getByLabel("Add item").fill("paper towels"); await page.keyboard.press("Enter");
+      await page.locator("[data-floating-bar]").getByRole("button", { name: "Add item", exact: true }).tap();
+      const passAddDlg = page.getByRole("dialog", { name: "Add item" });
+      await passAddDlg.waitFor();
+      await passAddDlg.getByLabel("Add item").fill("paper towels"); await passAddDlg.getByRole("button", { name: "Add", exact: true }).tap();
       ok("passcode: a turned-down passcode asks again", await seen(page.getByLabel("Household passcode"), 8000));
       ok("passcode: and closes what was open (only the wrong-passcode alert shows)", (await page.getByRole("dialog").count()) === (await page.getByRole("dialog", { name: "That passcode didn't work" }).count()));
       await page.screenshot({ path: `${dir}/7-signed-out.png` });

@@ -4,6 +4,7 @@ import { ActivityScreen, PhoneNote, usePanelActivity } from "./Activity";
 import { type RecipeSection, api, applyTheme, AuthError, framed, LockedError, passcodeFromPanel, SIGNED_OUT, store, tellPanelSignedOut, type Draft, type Frozen, type Ingredient, type Item, type Kind, type Kitchen, type ListChange, type ListState, type Section, type Store, type NewDish, type PlanChange, type PlanData, type Recipe, type Theme } from "@/lib/client";
 import { onProblem, stores, useList, usePlan, useRecipes, useStore } from "@/lib/app-data";
 import { PasscodeScreen } from "./PasscodeScreen";
+import { clearProductCache } from "./Product";
 import { SafewayHost, useSafewayCart } from "./Safeway";
 import { ShopScreen, type ShopActions } from "./Shop";
 import { StockScreen, type StockActions } from "./Stock";
@@ -114,12 +115,14 @@ export default function App() {
   const signOut = useCallback(() => {
     store.setPasscode(null);
     tellPanelSignedOut();
+    clearProductCache();
+    void import("./Ordering").then((m) => m.clearOrderingCache()).catch(() => {});
     loaded.current = false;
     setPassError("Wrong passcode.");
     setSettings(false); setSheet(null); setAddingOne(null); setPickingDay(null); setStartingPlan(false); setRetry(null); setProblem(null);
     setPhase("passcode");
   }, []);
-  // No zooming the whole app with two fingers (Matt, Dec 1: Marcela pinched it and the page stayed zoomed). iPhone ignores
+  // No zooming the whole app with two fingers (Sam, Dec 1: Robin pinched it and the page stayed zoomed). iPhone ignores
   // the page's "don't zoom" setting, so its pinch is stopped where it starts; the product picture zooms on its own
   // (Product.tsx). Double-tap zoom is off in globals.css.
   useEffect(() => {
@@ -255,7 +258,7 @@ export default function App() {
       if (c.op === "clear") return { ...p, dishes: [], old: [...old, ...p.dishes.map((d) => ({ ...d, day: d.day || todayIn() }))] };
       // Switched back on: on its day, or today if that has passed, as the server moves it.
       if (c.op === "on") { const d = old.find((x) => x.id === c.id), today = todayIn(); return d ? { ...p, old: old.filter((x) => x.id !== c.id), dishes: [...p.dishes, { ...d, added: today, day: d.day && d.day > today ? d.day : today }] } : p; }
-      if (c.op === "made" || c.op === "remove") return { ...p, dishes: p.dishes.filter((d) => d.id !== c.id), lunches: p.lunches.filter((l) => l.id !== c.id) };
+      if (c.op === "made" || c.op === "remove") return { ...p, dishes: p.dishes.filter((d) => d.id !== c.id) };
       if (c.op === "change" && "day" in c) return { ...p, dishes: p.dishes.map((d) => (d.id === c.id ? { ...d, day: c.day } : d)) };
       return p;
     });
@@ -411,7 +414,7 @@ export default function App() {
     setStack((st) => [...(st[st.length - 1].kind === "recipe" ? st.slice(0, -1) : st), { kind: "recipe", id }]);
   }
   const below = stack[stack.length - 2];
-  // Named for the screen below, as in every Morales app: "Back to Meals", "Back to Tacos".
+  // Named for the screen below, as in every studio app: "Back to Meals", "Back to Tacos".
   const backLabel = `Back to ${!below ? TAB_NAMES[root] : below.kind === "recipe" ? recipeOf(below.id)?.name ?? TAB_NAMES[root] : TAB_NAMES[below.kind]}`;
   // In the helper's panel: the computer's work for the phone (components/Activity.tsx).
   const panel = usePanelActivity(phase === "app" && framed());
@@ -421,7 +424,7 @@ export default function App() {
   return (
     <SafewayHost active={phase === "app"}>
     <div id="scroller" className="h-full overflow-y-auto overscroll-y-contain">
-    <main className={`mx-auto min-h-[calc(100%+1px)] w-full max-w-md px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] ${top.kind === "recipe" ? "pb-[calc(env(safe-area-inset-bottom)+2.5rem)]" : "pb-[calc(env(safe-area-inset-bottom)+7rem)]"}`}>
+    <main className="mx-auto min-h-[calc(100%+1px)] w-full max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+10.5rem)] pt-[calc(env(safe-area-inset-top)+0.5rem)]">
       {phase === "boot" && <Splash />}
       {phase === "passcode" && (
         <PasscodeScreen error={passError} onClearError={() => setPassError(null)} onDone={async (code) => {
@@ -471,7 +474,7 @@ export default function App() {
         <SettingsSheet theme={theme} onTheme={(t) => { setTheme(t); store.setTheme(t); }} onClose={() => setSettings(false)} />
       )}
       </Contained>
-      {phase === "app" && top.kind !== "recipe" && (
+      {phase === "app" && (
         <TabBar tabs={TABS} active={root} onTab={onTab} />
       )}
       {/* The long press on Settings (Nov 24): Feedback, over whatever is open. */}
@@ -501,7 +504,7 @@ function NewPlanSheet({ dinners, onConfirm, onCancel }: { dinners: number; onCon
   const more = left.length - names.length;
   const said = [
     dinners ? (dinners === 1 ? "The dinner stays on Meals, dimmed." : `The ${dinners} dinners stay on Meals, dimmed.`) : "",
-    "What's ticked comes off the list; the Safeway cart stays.",
+    "What's ticked comes off Shop; the Safeway cart stays.",
     left.length ? `${left.length === 1 ? "1 thing wasn't" : `${left.length} things weren't`} bought: ${names.join(", ")}${more ? `, and ${more} more` : ""}.` : "",
   ].filter(Boolean).join(" ");
   return (

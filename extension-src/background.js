@@ -16,7 +16,7 @@ self.addEventListener("push", (e) => { e.waitUntil(check()); });
 chrome.runtime.onMessage.addListener((m) => { if (m?.type === "simmer:check") check(); });
 
 /** The window the panel's open in (jobs use a Safeway tab there, never brought forward), or null. */
-const panelWindow = async () => (await chrome.storage.session.get("panelWindow")).panelWindow ?? null;
+const panelWindow = async () => (await chrome.storage.session.get("panelWindow").catch(() => ({})))?.panelWindow ?? null;
 
 let checkPromise = null, recheck = false, subscribing = 0;
 let pace = { pause: 1500 };
@@ -62,10 +62,11 @@ async function helperId() {
 function check() {
   if (checkPromise) { recheck = true; return checkPromise; }
   checkPromise = (async () => {
+    const subs = [];
     try {
       do {
         recheck = false;
-        if (!(await store.get("address", "")) || !(await store.get("passcode", ""))) return;
+        if (!(await store.get("address", "")) || !(await store.get("passcode", ""))) continue;
         await sendReports();
         for (;;) {
           // `pending`: the jobs whose reports are kept to send again; any other job this helper took is no longer being done.
@@ -84,7 +85,7 @@ function check() {
           }
           // Subscribe when Simmer has none made with its key, or when this Chrome's isn't the one Simmer has: Chrome drops an
           // extension's subscription when it reloads (Nov 12: after the update to 26.11.12.1, the phone couldn't wake it).
-          if (r?.push?.key && (!r.push.have || (await self.registration.pushManager.getSubscription().catch(() => null))?.endpoint !== r.push.at)) void subscribe(r.push.key);
+          if (r?.push?.key && (!r.push.have || (await self.registration.pushManager.getSubscription().catch(() => null))?.endpoint !== r.push.at)) subs.push(subscribe(r.push.key));
           if (!job) break; // nothing left: stop until the next push, Chrome starting, or the panel opening
           pace = { ...pace, ...job.settings };
           job.got = Date.now(); // when it arrived, on this computer's clock (placing counts Simmer's time left from it)
@@ -94,11 +95,15 @@ function check() {
           // A person's pace between searches and cart changes; checkout's steps wait on Safeway's page themselves (Nov 19).
           if (!String(job.kind).startsWith("checkout")) await sleep(pace.pause);
         }
+        // Wait for any push registration started in this round before checking `recheck` so a wake-up arriving while it
+        // settles isn't lost between loop exit and clearing `checkPromise`.
+        await Promise.allSettled(subs.splice(0));
       } while (recheck);
     } catch (e) {
       if (!(e instanceof WrongPasscode)) console.error("Safeway jobs", e);
     } finally {
       checkPromise = null;
+      if (subs.length) await Promise.allSettled(subs);
     }
   })();
   return checkPromise;
@@ -107,11 +112,14 @@ function check() {
 /**
  * Gives Simmer a way to wake this helper: a push subscription made with Simmer's public key (silent pushes need no
  * notification from Chrome 121; the "notifications" permission is still required for push in an extension). A
- * subscription made with another key is replaced. Tried at most every ten minutes.
+ * subscription made with another key is replaced. Tried at most every ten minutes (kept across worker restarts).
  */
 async function subscribe(key) {
-  if (Date.now() - subscribing < 600_000) return;
+  const saved = await chrome.storage.session.get("subscribingAt").catch(() => ({}));
+  const last = Math.max(subscribing, Number(saved?.subscribingAt || 0));
+  if (Date.now() - last < 600_000) return;
   subscribing = Date.now();
+  await chrome.storage.session.set({ subscribingAt: subscribing }).catch(() => {});
   try {
     const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(key.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
     const pm = self.registration.pushManager;
@@ -119,11 +127,11 @@ async function subscribe(key) {
     const same = (k) => k && new Uint8Array(k).length === raw.length && new Uint8Array(k).every((x, i) => x === raw[i]);
     if (sub && !same(sub.options?.applicationServerKey)) { await sub.unsubscribe().catch(() => {}); sub = null; }
     sub ??= await pm.subscribe({ userVisibleOnly: false, applicationServerKey: raw });
-    await simmer("POST", { op: "push", key, subscription: sub.toJSON() }, "/api/safeway/jobs");
+    await simmer("POST", { op: "push", key, subscription: sub.toJSON() }, "/api/safeway/jobs", API_MS);
   } catch (e) {
     console.error("Simmer can't wake this helper", e);
     // Said to Simmer too (Nov 12), so it shows in Simmer's logs: without it, jobs from the phone wait for the panel.
-    await simmer("POST", { op: "note", what: `can't subscribe for wake-ups: ${String(e?.message ?? e)}` }, "/api/safeway/jobs").catch(() => {});
+    await simmer("POST", { op: "note", what: `can't subscribe for wake-ups: ${String(e?.message ?? e)}` }, "/api/safeway/jobs", API_MS).catch(() => {});
   }
 }
 

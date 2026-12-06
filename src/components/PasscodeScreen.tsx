@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@/lib/client";
-import { Alert, Brand, Button } from "./ui";
+import { Alert, Brand, Button, INPUT_PILL } from "./ui";
 
-// The one passcode screen of every Morales app: the button waits for a passcode, and a wrong one is the shared alert.
+// The one passcode screen of every studio app: the button waits for a passcode, and a wrong one is the shared alert.
 export function PasscodeScreen({ error, onClearError, onDone }: { error: string | null; onClearError: () => void; onDone: (code: string) => Promise<void> }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +37,7 @@ export function PasscodeScreen({ error, onClearError, onDone }: { error: string 
           onChange={(e) => setCode(e.target.value)}
           placeholder="Household passcode"
           aria-label="Household passcode"
-          className="h-[52px] w-full rounded-full bg-card px-5 text-center text-base outline-none ring-accent focus:ring-2"
+          className={`${INPUT_PILL} text-center`}
         />
         <Button type="submit" disabled={!code.trim() || busy} className="w-full">Get started</Button>
         <p className="text-center t-foot text-muted">You only need to do this once.</p>

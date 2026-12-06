@@ -17,7 +17,7 @@ import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequest
 import { api, approveWithFaceId, AuthError, errorText, faceIdAnswer, faceIdWhere, setUpFaceId, WHERE, type CheckoutSettings, type Choices } from "@/lib/client";
 import { needsFaceId } from "@/lib/checkout-rules";
 import { stepWords } from "@/lib/steps";
-import { Alert, Button, ConfirmSheet, Group, Held, Row } from "./ui";
+import { Alert, Button, ConfirmSheet, Group, Held, INPUT, Row } from "./ui";
 
 const OFF: CheckoutSettings = { on: false, limitCents: 0, store: "", card: "" };
 export const dollars = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
@@ -35,7 +35,6 @@ const readMine = (): MyAdd | null => {
   try { const m = JSON.parse(localStorage.getItem(MINE) ?? "null") as MyAdd | null; return m?.token && Date.now() - m.at < ADD_MS ? m : null; } catch { return null; }
 };
 let myAdd: MyAdd | null = null;
-const FIELD = "w-full rounded-2xl bg-card px-4 py-3 text-base outline-none ring-accent focus:ring-2";
 type Problem = { title: string; message: string };
 const NO_FACE_ID: Problem = { title: "Set up Face ID first", message: "Face ID on a device is needed to change that. Set it up first." };
 
@@ -328,13 +327,15 @@ export function useOrdering() {
 }
 
 /** Settings → Ordering (Nov 13): the on/off switch and Face ID; the limit, store and card are set in Shop → Check out. */
-export function OrderingSettings() {
+export function OrderingSettings({ onEditingChange }: { onEditingChange?: (editing: boolean) => void }) {
   const o = useOrdering();
+  const isEditing = Boolean(o.editor);
+  useEffect(() => { onEditingChange?.(isEditing); }, [isEditing, onEditingChange]);
   return (
     <>
       {/* Sam, Nov 14: the set-once things live here (Face ID, limit, store, card, on/off); Check out is the order itself.
           A field opens in place of the group. */}
-      {o.editor ?? (
+      {!o.loaded ? <Held groups={[5]} label="Loading ordering settings" /> : o.editor ?? (
         <Group header="Ordering" inset>
           {o.faceIdRows}
           {o.limitRow}
@@ -362,6 +363,15 @@ const LOOK_FRESH = 2 * 60_000;
 /** The helper's step in that look (Nov 23), told to whichever field is showing it. */
 let lookStep: string | undefined;
 const lookWatchers = new Set<(step: string | undefined) => void>();
+
+/** Clears module and localStorage Face ID / checkout look caches on sign-out. */
+export function clearOrderingCache() {
+  myAdd = null;
+  try { localStorage.removeItem(MINE); } catch { /* private browsing */ }
+  looked = null;
+  lookedAt = 0;
+  lookStep = undefined;
+}
 function lookAtSafeway(): Promise<Choices> {
   if (looked && Date.now() - lookedAt > LOOK_FRESH) looked = null;
   if (!looked) {
@@ -398,7 +408,7 @@ function LimitField({ value, onSave }: { value: CheckoutSettings; onSave: (v: Ch
   return (
     <Group header={FIELDS.limit} footer="Nothing over this goes through.">
       <div className="space-y-3 p-3">
-        <input className={FIELD} inputMode="decimal" autoComplete="off" value={text} autoFocus onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))} aria-label="Limit per order in dollars" />
+        <input className={INPUT} inputMode="decimal" autoComplete="off" value={text} autoFocus onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))} aria-label="Limit per order in dollars" />
         <Button className="w-full" disabled={!ok} onClick={() => onSave({ ...value, limitCents: cents ?? 0 })}>Save</Button>
       </div>
     </Group>
@@ -430,7 +440,7 @@ function PickField({ field, value, onFound, onSave }: { field: "store" | "card";
     : "Orders use the card Safeway has. To use another, change it on Safeway, then come back.";
   if (problem) return (
     <>
-      <Group header={FIELDS[field]} footer={footer}>
+      <Group header={FIELDS[field]} footer={footer} listRole={current ? "radiogroup" : undefined} listLabel={current ? FIELDS[field] : undefined}>
         {current ? <Row title={shown(current)} subtitle="Saved before" role="radio" checked accessory="check" /> : <Row title="Safeway couldn't be read" subtitle={problem} />}
         <Row title="Try again" onClick={retry} />
       </Group>
@@ -439,11 +449,11 @@ function PickField({ field, value, onFound, onSave }: { field: "store" | "card";
   );
   if (!found) return <Held groups={[2]} label="Reading Safeway's checkout" words={stepWords(step, "Reading Safeway's checkout…")} />;
   return (
-    <Group header={FIELDS[field]} footer={footer}>
+    <Group header={FIELDS[field]} footer={footer} listRole={choices.length ? "radiogroup" : undefined} listLabel={choices.length ? FIELDS[field] : undefined}>
       {choices.length ? choices.map((c) => (
         <Row key={c} title={shown(c)} subtitle={c === fromSafeway ? "What Safeway shows" : "Saved before"} role="radio" checked={c === current} accessory={c === current ? "check" : undefined}
           onClick={() => { if (c !== current) onSave(field === "store" ? { ...value, store: c } : { ...value, card: c }); }} />
-      )) : <Row title={field === "store" ? "Safeway didn't show a pickup store" : "Safeway didn't show a card"} subtitle="Check Safeway is signed in on the computer, with something in the cart." />}
+      )) : <Row title={field === "store" ? "Safeway didn't show a pickup store" : "Safeway didn't show a card"} subtitle="Check that Safeway is signed in, with something in the cart." />}
     </Group>
   );
 }

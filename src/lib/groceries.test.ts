@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadCart, resetSafeway, savePick, setCartLine } from "./safeway";
-import { addItem, addItems, addUp, takeAway, takeOffFor, addStaple, checkItem, dropHighlightsNotFor, doneShopping, file, loadList, moveStaple, norm, parseEntry, removeItems, removeKept, removeStaple, renameGroup, setStaple } from "./groceries";
+import { addItem, addItems, addUp, takeAway, takeOffFor, addStaple, checkItem, dropHighlightsNotFor, doneShopping, file, finishShop, loadList, moveStaple, norm, parseEntry, removeItems, removeKept, removeStaple, renameGroup, setStaple } from "./groceries";
 
 describe("the grocery list", () => {
   it("reads what's typed", () => {
@@ -470,7 +470,7 @@ describe("Put in a group (review, Nov 24)", () => {
   });
 });
 
-// Shop's areas for things put in the cart on Safeway's own site (Matt, Dec 4: "Yes, guess them"; they sat under Other).
+// Shop's areas for things put in the cart on Safeway's own site (Sam, Dec 4: "Yes, guess them"; they sat under Other).
 describe("areas for cart things not on the list", () => {
   it("guesses a loose cart line's Safeway area by its product name, in the list's answer, and remembers it", async () => {
     process.env.GEMINI_API_KEY = "test-key";
@@ -492,5 +492,22 @@ describe("areas for cart things not on the list", () => {
       spy.mockRestore();
       delete process.env.GEMINI_API_KEY;
     }
+  });
+});
+
+describe("pick matching on the server (PR 3)", () => {
+  it("finishShop and doneShopping preserve and clear rows matched via remembered Safeway productId", async () => {
+    resetSafeway();
+    await savePick({ item: "pick-match milk", id: "555001", name: "Organic Whole Milk" });
+    const row = await addItem("pick-match milk", "Sam", "", { store: "safeway" });
+    const other = await addItem("pick-match other", "Sam", "", { store: "safeway" });
+    // Cart line has stale itemId and different product wording, matching only via savePick productId.
+    const cart = [{ itemId: "stale-id", item: "Organic Whole Milk Half Gallon", productId: "555001" }];
+    await finishShop(cart, false);
+    const afterFinish = (await loadList()).items;
+    expect(afterFinish.map((x) => x.id)).toEqual([row.id]);
+    await doneShopping("safeway", cart);
+    expect((await loadList()).items.some((x) => x.id === row.id || x.id === other.id)).toBe(false);
+    resetSafeway();
   });
 });

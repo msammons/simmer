@@ -10,7 +10,7 @@ export type Product = { id: string; name: string; price: string; image: string; 
 export type FindItem = { id: string; item: string; quantity: string; usual: string; picked: { id: string; name: string; image?: string } | null; query: string; want: number };
 
 /**
- * The picks left once a product Safeway is out of is removed (Matt, Dec 2: "it should automatically reset so i have to
+ * The picks left once a product Safeway is out of is removed (Sam, Dec 2: "it should automatically reset so i have to
  * find again"): every item that had that product, and the row's own item, lose their remembered product, so the row
  * shows Find and nothing puts the product back in the cart.
  */
@@ -120,7 +120,7 @@ export function askOf(was: Ask | undefined, now: Ask): Ask {
 }
 
 /**
- * An add the helper couldn't do because Safeway didn't show the product (Matt, Dec 2: a remembered almond milk Safeway
+ * An add the helper couldn't do because Safeway didn't show the product (Sam, Dec 2: a remembered almond milk Safeway
  * was out of didn't come up on its search, and three + taps failed with only "Try again"): searched for from a list
  * item's row, Find or Add favorites (not on the cart page, where it's listed), the product is gone from Safeway for now.
  * Its row forgets it and shows Find, and the alert says so by name.

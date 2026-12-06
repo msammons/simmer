@@ -111,9 +111,10 @@ job's status, and nothing in checkout waits on them or decides by them. The phon
    A test run that passes doesn't ask for the time again (Sam, Nov 24: "don't need to pick another time on a test"):
    the sheet gets ready again at once with the same time and bags, the same getting ready as a tap, so a new reading
    with its own id (the approval the test run used is gone, and nothing from it is reused), and lands on Place order ·
-   $X. That reading is approved like any other: Face ID approves exactly it, within its 2 minutes, with the cart
+   $X while showing `"Test run passed"` and what it would have placed above Place order or the closed-ordering note
+   (Sam, Dec 5). That reading is approved like any other: Face ID approves exactly it, within its 2 minutes, with the cart
    unchanged, and every check before the press is made again. If Safeway no longer offers that time by then (or the
-   time is no longer one Simmer just offered), the times are read again and an alert says so. Whatever stops a reading,
+   time is no longer one Simmer just offered), the times are read again and an alert titled `"Test run passed"` says so. Whatever stops a reading,
    a test run or placing is said with the controls its words name (review, Nov 24): Pick another time (the times read
    afresh) and, unless the time or day itself has gone, Try again (the same time and bags read again, a new reading
    to approve). "Not sure the order went through" offers neither. A test run that passed never shows Pick another

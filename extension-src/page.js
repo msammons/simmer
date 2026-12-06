@@ -40,7 +40,13 @@
  */
 export async function safewayPage(action, arg, P) {
   const re = (pattern) => new RegExp(pattern, "i");
-  const label = (el) => `${el.getAttribute("aria-label") ?? ""} ${el.innerText ?? el.textContent ?? ""}`.replace(/\s+/g, " ").trim();
+  const label = (el) => {
+    const a = (el.getAttribute("aria-label") ?? "").replace(/\s+/g, " ").trim();
+    const t = (el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (!a) return t;
+    if (!t) return a;
+    return a.toLowerCase() === t.toLowerCase() ? t : `${a} ${t}`;
+  };
   const wordsOf = (el) => (el ? (el.innerText ?? el.textContent ?? "") : "").replace(/\s+/g, " ").trim();
   const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
   // Safeway's one bags switch, "Bring your own bag" (Nov 16), for setting it and for Place Order's check.
@@ -714,7 +720,7 @@ export async function safewayPage(action, arg, P) {
       }
       return settle((x) => !x || (x.inCart ? x.qty || 1 : 0) !== before);
     };
-    // Out of stock in the cart (Matt, Dec 2: "remove only"): such a row has no − / +, only Safeway's own Remove ("Remove
+    // Out of stock in the cart (Sam, Dec 2: "remove only"): such a row has no − / +, only Safeway's own Remove ("Remove
     // unavailable item <name> from cart", read on the Dev cart page Dec 2). Taking it out presses that, once, and only
     // when it's the row's one such button, says this product's name, and sits inside the cart's own list; anything else
     // presses nothing. Taking the cart's last thing out can ask "Are you sure?", answered yes as for −.

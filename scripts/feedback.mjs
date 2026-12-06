@@ -18,11 +18,16 @@ export function describe(e) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { redis, ns } = fromEnvFile(process.argv[2]);
-  const n = Math.max(1, Math.min(500, Number(process.argv[3]) || 10));
-  const rows = await redis("LRANGE", `${ns}:feedback`, 0, n - 1);
-  if (!rows?.length) console.log("No feedback yet.");
-  for (const raw of rows ?? []) {
-    try { console.log(describe(JSON.parse(raw)) + "\n"); } catch { console.log(raw + "\n"); }
+  try {
+    const { redis, ns } = fromEnvFile(process.argv[2], { readOnly: true });
+    const n = Math.max(1, Math.min(500, Number(process.argv[3]) || 10));
+    const rows = await redis("LRANGE", `${ns}:feedback`, 0, n - 1);
+    if (!rows?.length) console.log("No feedback yet.");
+    for (const raw of rows ?? []) {
+      try { console.log(describe(JSON.parse(raw)) + "\n"); } catch { console.log(raw + "\n"); }
+    }
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
   }
 }

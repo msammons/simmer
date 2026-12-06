@@ -17,27 +17,42 @@ try { createRequire(path.resolve("package.json")).resolve("playwright"); } catch
   const guess = path.join(os.homedir(), "Projects/mazer/node_modules");
   if (!env.NODE_PATH && existsSync(path.join(guess, "playwright"))) env.NODE_PATH = guess;
 }
-const sh = (cmd, args, extra = {}, quiet = false) => new Promise((ok) => {
+const sh = (cmd, args, extra = {}, quiet = false, onSpawn) => new Promise((ok) => {
   const p = spawn(cmd, args, { env: { ...env, ...extra }, stdio: quiet ? ["ignore", "ignore", "inherit"] : "inherit" });
+  onSpawn?.(p);
   p.on("exit", (code) => ok(code ?? 1));
 });
 const secs = (t) => `${((Date.now() - t) / 1000).toFixed(1)} s`;
 const times = [];
+let buildChild = null;
+const stopBuild = () => { try { buildChild?.kill(); } catch { /* already gone */ } buildChild = null; };
+process.on("SIGINT", () => { stopBuild(); process.exit(130); });
+process.on("SIGTERM", () => { stopBuild(); process.exit(143); });
 const stage = async (name, run) => {
   const t = Date.now();
   console.log(`\n== ${name}`);
   const code = await run();
   times.push(`${name}: ${secs(t)}${code ? " (failed)" : ""}`);
-  if (code) { console.log(`\n${times.join("\n")}\n\n${name} failed.`); process.exit(1); }
+  if (code) { stopBuild(); console.log(`\n${times.join("\n")}\n\n${name} failed.`); process.exit(1); }
+};
+
+const ISOLATED_ENV = {
+  HOUSEHOLD_PASSCODE: "test123",
+  KV_REST_API_URL: "",
+  KV_REST_API_TOKEN: "",
+  UPSTASH_REDIS_REST_URL: "",
+  UPSTASH_REDIS_REST_TOKEN: "",
+  GOOGLE_SERVICE_ACCOUNT_JSON: "",
+  GEMINI_API_KEY: "",
 };
 
 // Simmer's build starts now, behind the first two stages (the end-to-end run uses it).
 const tBuild = Date.now();
 const build = process.env.SKIP_BUILD ? Promise.resolve(0)
-  : sh("npx", ["next", "build"], { HOUSEHOLD_PASSCODE: "test123", GOOGLE_SERVICE_ACCOUNT_JSON: "", GEMINI_API_KEY: "" }, true).then((c) => { times.push(`build (alongside): ${secs(tBuild)}${c ? " (failed)" : ""}`); return c; });
+  : sh("npm", ["run", "build"], ISOLATED_ENV, true, (p) => { buildChild = p; }).then((c) => { buildChild = null; times.push(`build (alongside): ${secs(tBuild)}${c ? " (failed)" : ""}`); return c; });
 
-await stage("fast checks (src/helper)", () => sh("npx", ["vitest", "run", "src/helper"]));
+await stage("fast checks (src/helper, checkout-print, steps)", () => sh("npx", ["vitest", "run", "src/helper", "src/lib/checkout-print.test.ts", "src/lib/steps.test.ts"]));
 await stage("real pages", () => sh("node", ["scripts/real-pages-test.mjs"]));
 await stage("waiting for the build", () => build);
-await stage("end to end", () => sh("node", ["scripts/extension-test.mjs"], { SKIP_BUILD: "1" }));
+await stage("end to end", () => sh("node", ["scripts/extension-test.mjs"], { ...ISOLATED_ENV, SKIP_BUILD: "1" }));
 console.log(`\n${times.join("\n")}\ntotal: ${secs(tBuild)}\n\nAll passed.`);

@@ -13,7 +13,6 @@ import { NS, transact, useTabStore, writeTab, type TabStore } from "../store";
 import { loadList, LIST_READS } from "../groceries";
 import { KITCHEN_READS, loadKitchen, loadPlan, PLAN_READS } from "../plan";
 import { loadRecipes, RECIPES_READS } from "../recipes";
-import { PROFILE_TAB } from "../data";
 import { matches } from "./fresh";
 import * as list from "@/app/api/list/route";
 import * as plan from "@/app/api/plan/route";
@@ -145,10 +144,6 @@ describe("what each read is made from", () => {
     expect(await tabsRead(loadList)).toEqual(new Set(LIST_READS));
     expect(await tabsRead(loadRecipes)).toEqual(new Set(RECIPES_READS));
     expect(await tabsRead(loadKitchen)).toEqual(new Set(KITCHEN_READS));
-    // Outside a transaction the household is kept for a minute (data.ts), so Profile may or may not be read here; the
-    // routes read it inside one, where it always comes from the rows read.
-    const p = await tabsRead(loadPlan);
-    p.add(PROFILE_TAB);
-    expect(p).toEqual(new Set(PLAN_READS));
+    expect(await tabsRead(loadPlan)).toEqual(new Set(PLAN_READS));
   });
 });

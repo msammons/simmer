@@ -16,10 +16,11 @@ import { useContext, useEffect, useRef, useState } from "react";
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { api, errorText, faceIdAnswer, type OrderResult, type ReadyView, type RunResult, type TimesView } from "@/lib/client";
 import { money } from "@/lib/shop";
-import { afterReadAgain, afterTestRun, dayAfterGone, readyButtons, stopButtons, timesRanOut } from "@/lib/checkout-sheet";
+import { afterReadAgain, afterTestRun, dayAfterGone, readyButtons, stopButtons, testRunPassed, timesRanOut } from "@/lib/checkout-sheet";
 import { waitWords, type CheckoutWait } from "@/lib/steps";
 import { usePrepared, useOrdering } from "./Ordering";
-import { Alert, Button, ConfirmSheet, Group, Held, Row, Segmented, Sheet, StartPlan } from "./ui";
+import { Icon } from "./icons";
+import { Alert, Button, Chip, ConfirmSheet, Group, Held, Row, Segmented, Sheet, StartPlan } from "./ui";
 
 /** Bags for this order (Nov 16, Sam: "user chooses bags"): picked with the time; the last choice comes back next time. */
 type Bags = "own" | "store";
@@ -29,9 +30,21 @@ const lastBags = (): Bags => { try { return localStorage.getItem(BAGS_KEY) === "
 const bagsWords = (own: boolean | null | undefined) => (own === true ? "Bring my own" : own === false ? "Safeway's bags" : "Couldn't be read");
 
 /** `times`: the reading is of the pickup times, not Safeway's checkout with a time (the words say which). */
-type Run = { stage: "idle" } | { stage: "reading"; times?: boolean } | { stage: "times"; times: TimesView; loading?: string; picked?: boolean } | { stage: "ready"; view: ReadyView; tested?: boolean } | { stage: "running"; view: ReadyView } | { stage: "done"; view: ReadyView; result: RunResult }
+type Run = { stage: "idle" } | { stage: "reading"; times?: boolean; tested?: { title: string; detail: string } } | { stage: "times"; times: TimesView; loading?: string; picked?: boolean } | { stage: "ready"; view: ReadyView; tested?: { title: string; detail: string } } | { stage: "running"; view: ReadyView } | { stage: "done"; view: ReadyView; result: RunResult }
   | { stage: "ordering"; view: ReadyView } | { stage: "ordered"; view: ReadyView; result: OrderResult };
 const cents = (c: number | null) => (c === null ? "Couldn't be read" : `$${(c / 100).toFixed(2)}`);
+
+function TestRunNotice({ notice }: { notice: { title: string; detail: string } }) {
+  return (
+    <div role="status" className="space-y-0.5 px-4">
+      <p className="flex items-center gap-1.5 t-body font-semibold text-ink">
+        <Icon name="check" className="size-[18px]" strokeWidth={2.4} />
+        <span>{notice.title}</span>
+      </p>
+      {notice.detail && <p className="t-sub text-muted">{notice.detail}</p>}
+    </div>
+  );
+}
 
 export function CheckoutSheet({ count, total, estimate, onClose }: { count: number; total: number; estimate: boolean; onClose: () => void }) {
   const o = useOrdering();
@@ -66,7 +79,8 @@ function TestRun({ onClose }: { onClose: () => void }) {
   const startPlan = useContext(StartPlan);
   const [run, setRun] = useState<Run>({ stage: "reading" });
   useNote("state", "Check out", `step: ${run.stage}${run.stage === "times" && run.loading ? `, ${run.loading}` : ""}`);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ title: string; message: string } | null>(null);
+  const showProblem = (message: string, title = "That didn't go through") => setProblem({ title, message });
   const check = usePrepared<PublicKeyCredentialRequestOptionsJSON>();
   const stop = useRef<AbortController | null>(null);
   const busy = useRef(false);
@@ -93,7 +107,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
   const done = (ac: AbortController) => { if (stop.current === ac) busy.current = false; };
 
   /** Ready to approve: Face ID's check is fetched now, so it shows straight from the tap (Safari). */
-  function showReady(view: ReadyView, tested = false) {
+  function showReady(view: ReadyView, tested?: { title: string; detail: string }) {
     // The one Bags control always agrees with the reading showing (review, Nov 24: a second Bags row could disagree).
     if (typeof view.bagsOwn === "boolean") setBagsState(view.bagsOwn ? "own" : "store");
     setRun({ stage: "ready", view, tested });
@@ -119,7 +133,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
     } catch (e) {
       if (ac.signal.aborted) return;
       setRun(back ? { stage: "times", times: back } : { stage: "idle" });
-      setProblem(errorText(e));
+      showProblem(errorText(e));
     } finally {
       done(ac);
     }
@@ -144,7 +158,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
     let fresh: { day: string | undefined } | null = null; // the times to read again: the time went, or the list ran out
     try {
       const v = await readWith(windowId, own, ac.signal);
-      if (afterReadAgain(v) === "times") { fresh = { day: dayAfterGone(v, offered.current?.day) }; setProblem(v.stops[0] ?? "That pickup time isn't offered any more. Pick another time."); }
+      if (afterReadAgain(v) === "times") { fresh = { day: dayAfterGone(v, offered.current?.day) }; showProblem(v.stops[0] ?? "That pickup time isn't offered any more. Pick another time."); }
       else showReady(v);
     } catch (e) {
       if (ac.signal.aborted) return;
@@ -152,7 +166,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
       // The times shown ran out (kept 10 minutes): read afresh, never the old ones, where every tap would be refused.
       if (timesRanOut(why)) fresh = { day: offered.current?.day };
       else setRun(offered.current ? { stage: "times", times: offered.current, picked: true } : { stage: "idle" });
-      setProblem(why);
+      showProblem(why);
     } finally {
       done(ac);
     }
@@ -187,25 +201,26 @@ function TestRun({ onClose }: { onClose: () => void }) {
       let r = await api.checkoutTestRun({ approvalId: a.approvalId }, ac.signal);
       while ("waiting" in r) { stepTo(r.step); r = await api.checkoutTestRun({ jobId: r.waiting, since: r.stepAt ?? "" }, ac.signal); }
       if (afterTestRun(r) === "show" || !pickedId.current) { setRun({ stage: "done", view, result: r }); return; }
+      const passed = testRunPassed(r) ?? undefined;
       again = true;
-      setRun({ stage: "reading" });
+      setRun({ stage: "reading", tested: passed });
       follow("read");
       const own = typeof view.bagsOwn === "boolean" ? view.bagsOwn : pickedOwn.current;
       const v = await readWith(pickedId.current, own, ac.signal);
-      if (afterReadAgain(v) === "times") { fresh = { day: dayAfterGone(v, offered.current?.day) }; setProblem(v.stops[0] ?? "That pickup time isn't offered any more. Pick another time."); }
-      else showReady(v, true);
+      if (afterReadAgain(v) === "times") { fresh = { day: dayAfterGone(v, offered.current?.day) }; showProblem(v.stops[0] ?? "That pickup time isn't offered any more. Pick another time.", "Test run passed"); }
+      else showReady(v, passed);
     } catch (e) {
       if (ac.signal.aborted) return;
       if (again) {
         // The test run passed but reading Safeway again didn't go through. The times shown ran out: read afresh, saying
         // so. Anything else: said under the figures tested, with Try again and Pick another time (review, Nov 24).
         const why = errorText(e);
-        if (timesRanOut(why)) { fresh = { day: offered.current?.day }; setProblem(why); }
+        if (timesRanOut(why)) { fresh = { day: offered.current?.day }; showProblem(why, "Test run passed"); }
         else setRun({ stage: "done", view, result: { ok: false, reasons: ["The test run passed, but Safeway couldn't be read again.", why] } });
       } else {
         // Before the approval (Face ID cancelled, say), the figures still stand; after it, they've been used.
         if (approved) setRun({ stage: "idle" }); else showReady(view);
-        setProblem(errorText(e));
+        showProblem(errorText(e));
       }
     } finally {
       done(ac);
@@ -249,7 +264,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
       if (ac.signal.aborted) return;
       if (approved) setRun({ stage: "ordered", view, result: { ok: false, unsure: true, reasons: ["Not sure the order went through. Check Safeway before trying again."] } });
       else showReady(view);
-      setProblem(errorText(e));
+      showProblem(errorText(e));
     } finally {
       done(ac);
     }
@@ -277,13 +292,21 @@ function TestRun({ onClose }: { onClose: () => void }) {
       {/* Bags (Nov 16): one control, with the time; with a reading showing it shows the reading's bags (review, Nov 24). */}
       {((run.stage === "times" && !run.loading) || run.stage === "ready") && (
         <div className="space-y-2">
-          <p className="px-4 t-sub font-semibold text-muted">Bags</p>
+          <p className="px-4 t-foot font-semibold text-muted">Bags</p>
           <Segmented label="Bags" value={bags} options={BAGS} onChange={changeBags} />
         </div>
       )}
-      {run.stage === "reading" ? (run.times
-        ? <Held groups={[5]} label="Reading pickup times" words={words} />
-        : <Held groups={[5]} label="Reading Safeway's checkout" words={words} />) : run.stage === "times" ? <TimesList view={run.times} picked={Boolean(run.picked)} loading={run.loading} words={words}
+      {run.stage === "reading" ? (
+        <>
+          {run.tested && (
+            <p role="status" className="flex items-center gap-1.5 px-4 t-sub font-semibold text-ink">
+              <Icon name="check" className="size-4" strokeWidth={2.4} />
+              <span>{run.tested.title}</span>
+            </p>
+          )}
+          {run.times ? <Held groups={[5]} label="Reading pickup times" words={words} /> : <Held groups={[5]} label="Reading Safeway's checkout" words={words} />}
+        </>
+      ) : run.stage === "times" ? <TimesList view={run.times} picked={Boolean(run.picked)} loading={run.loading} words={words}
         onDay={(d) => (d === offered.current?.day ? setRun({ stage: "times", times: offered.current, picked: true }) : getTimes(d))} onPick={pick} /> : (
       <Group header="Order" inset>
         {view ? (
@@ -293,8 +316,8 @@ function TestRun({ onClose }: { onClose: () => void }) {
             {/* With the Bags control above (a reading showing), its row would say it twice. */}
             {run.stage !== "ready" && <Row icon="bag" title="Bags" value={bagsWords(view.bagsOwn)} />}
             <Row icon="card" title="Card" value={view.card ? `•••• ${view.card}` : "Couldn't be read"} />
-            <Row icon="bag" title="Items" value={view.items === null ? "Couldn't be read" : String(view.items)} />
-            {view.feesCents ? <Row icon="bag" title="Taxes and fees" value={cents(view.feesCents)} /> : null}
+            <Row icon="list" title="Items" value={view.items === null ? "Couldn't be read" : String(view.items)} />
+            {view.feesCents ? <Row icon="receipt" title="Taxes and fees" value={cents(view.feesCents)} /> : null}
             <Row icon="cart" title="Total" value={cents(view.totalCents)} />
           </>
         ) : <Row icon="refresh" title="Try again" onClick={() => getTimes()} />}
@@ -307,6 +330,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
           {view.stops.map((s) => <p key={s} className="t-sub text-alert">{s}</p>)}
         </div>
       )}
+      {run.stage === "ready" && run.tested && <TestRunNotice notice={run.tested} />}
       {/* Place order when the server allows it; Test run only while one is required (Sam, Nov 24). */}
       {run.stage === "ready" && buttons?.place && (
         <Button className="w-full" disabled={!buttons.enabled} onClick={() => setConfirming(true)}>Place order · {cents(run.view.totalCents)}</Button>
@@ -332,11 +356,14 @@ function TestRun({ onClose }: { onClose: () => void }) {
           onConfirm={() => placeIt(run.view)} onCancel={() => setConfirming(false)} />
       )}
       {run.stage === "running" && <Held groups={[1]} label="Test run going" words={words} />}
-      {run.stage === "done" && (
-        <div className="space-y-1 px-4">
-          {run.result.ok ? <p className="t-body font-semibold">{run.result.would}</p> : run.result.reasons.map((r) => <p key={r} className="t-sub text-alert">{r}</p>)}
-        </div>
-      )}
+      {run.stage === "done" && (() => {
+        const notice = testRunPassed(run.result);
+        return notice ? <TestRunNotice notice={notice} /> : (
+          <div className="space-y-1 px-4">
+            {!run.result.ok && run.result.reasons.map((r) => <p key={r} className="t-sub text-alert">{r}</p>)}
+          </div>
+        );
+      })()}
       {/* A reading that's fine: Pick another time, except after a test run passed (Sam, Nov 24: it lands on Place order
           alone). Anything stopped: the controls its words name (stopButtons). */}
       {after ? (
@@ -345,7 +372,7 @@ function TestRun({ onClose }: { onClose: () => void }) {
           {after.pickTime && <Button variant="plain" className="w-full" onClick={() => timesAgain(true)}>Pick another time</Button>}
         </>
       ) : run.stage === "ready" && !run.tested && <Button variant="plain" className="w-full" onClick={() => timesAgain(false)}>Pick another time</Button>}
-      <Alert private open={Boolean(problem)} title="That didn't go through" message={problem ?? ""} onClose={() => setProblem(null)} />
+      <Alert private open={Boolean(problem)} title={problem?.title ?? "That didn't go through"} message={problem?.message ?? ""} onClose={() => setProblem(null)} />
     </>
   );
 }
@@ -361,8 +388,7 @@ function TimesList({ view, picked, loading, words, onDay, onPick }: { view: Time
       <Group header="Pickup day">
         <div role="radiogroup" aria-label="Pickup day" className="flex gap-2 overflow-x-auto p-3">
           {view.days.map((d) => (
-            <button key={d.key} role="radio" aria-checked={d.key === chosen} onClick={() => onDay(d.key)}
-              className={`shrink-0 rounded-full px-3.5 py-2 t-sub font-semibold whitespace-nowrap ${d.key === chosen ? "bg-accent text-on-accent" : "glass text-accent"}`}>{d.label}</button>
+            <Chip key={d.key} role="radio" selected={d.key === chosen} onClick={() => onDay(d.key)}>{d.label}</Chip>
           ))}
         </div>
       </Group>

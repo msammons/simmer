@@ -4,13 +4,13 @@
 /** Simmer's own looks (Simmer, tomato, is the default and matches the icon), then plain iOS accent colors. swatch is CSS for the picker. */
 export const THEMES = [
   { id: "simmer", label: "Simmer", swatch: "linear-gradient(160deg, #EE6A45, #D9512F 55%, #B5381F)" },
-  { id: "apricot", label: "Apricot", swatch: "linear-gradient(160deg, #F6B25C, #E8803F 55%, #C9532C)" },
-  { id: "blue", label: "Blue", swatch: "#007AFF" },
-  { id: "indigo", label: "Indigo", swatch: "#5856D6" },
-  { id: "pink", label: "Pink", swatch: "#FF2D55" },
-  { id: "orange", label: "Orange", swatch: "#FF9500" },
-  { id: "teal", label: "Teal", swatch: "#30B0C7" },
-  { id: "green", label: "Green", swatch: "#34C759" },
+  { id: "apricot", label: "Apricot", swatch: "linear-gradient(160deg, #F6B25C, #E8803F 55%, #B8491F)" },
+  { id: "blue", label: "Blue", swatch: "#0062CC" },
+  { id: "indigo", label: "Indigo", swatch: "#4A48C4" },
+  { id: "pink", label: "Pink", swatch: "#CC1E45" },
+  { id: "orange", label: "Orange", swatch: "#AD5700" },
+  { id: "teal", label: "Teal", swatch: "#0E748A" },
+  { id: "green", label: "Green", swatch: "#1F7A36" },
 ] as const;
 export type Theme = (typeof THEMES)[number]["id"];
 

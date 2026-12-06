@@ -1,14 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { addItem, addItems, addStaple, checkItem, loadList, removeItem } from "./groceries";
 import { addFrozen, changePlanned, removeRecipeFromPlan, clearPlanned, setCount, loadFreezer, loadPlan, markMade, removePlanned, savePlan, switchOn, tidyStock } from "./plan";
+import { readTab } from "./store";
 import { addDays, todayIn } from "./time";
-import type { LunchOption } from "./week";
-
-/** That many lunches for one boy, from his first option for each part (Simmer no longer plans lunches; Nov 14). */
-const lunchesFor = (kid: string, count: number, options: LunchOption[]) => Array.from({ length: count }, () => {
-  const part = (p: string) => options.find((o) => o.kid === kid && o.part === p)?.item ?? "";
-  return { kid, main: part("main"), fruit: part("fruit"), side: part("side"), treat: part("treat"), snack: part("snack") };
-});
 
 const counts = { quick: 1, regular: 1, kids: 0, dessert: 0, side: 0, breakfast: 0, lunchmeal: 0, lunches: { Theo: 2, Leo: 0 } };
 
@@ -22,24 +16,18 @@ describe("planning by number", () => {
     await setCount(r.id, "quick", 0, "Sam");
   });
 
-  it("saves what's planned, puts everything it needs on the list at once, and remembers the numbers", async () => {
+  it("saves what's planned and puts everything it needs on the list at once", async () => {
     const first = await loadPlan();
     expect(first.dishes).toEqual([]);
-    expect(first.counts).toMatchObject({ quick: 2, regular: 3, lunches: { Theo: 5, Leo: 5 } }); // a usual week, the first time
-    expect(first.lunchOptions.length).toBeGreaterThan(5);
-    const lunches = lunchesFor("Theo", 2, first.lunchOptions);
-    const saved = await savePlan([{ kind: "regular", recipe: "turkey-chili-1", pinned: true }, { kind: "quick", recipe: "Dinner with G&G", pinned: true }], lunches, counts, "Robin");
+    const saved = await savePlan([{ kind: "regular", recipe: "turkey-chili-1", pinned: true }, { kind: "quick", recipe: "Dinner with G&G", pinned: true }], [], counts, "Robin");
     expect(saved.added).toBeGreaterThan(5);
     const { items } = await loadList();
     const turkey = items.find((i) => i.item === "ground turkey")!;
     expect(turkey).toMatchObject({ section: "fresh", check: true, for: "turkey chili" }); // waits on Stock, fresh too (Nov 14)
     expect(items.find((i) => i.item === "chili powder")).toMatchObject({ section: "pantry", check: true });
-    expect(items.some((i) => i.item === "refried beans" && i.for === "lunches")).toBe(true);
 
     const p = await loadPlan();
     expect(p.dishes.map((d) => [d.kind, d.recipe, d.pinned])).toEqual([["regular", "turkey-chili-1", true], ["quick", "Dinner with G&G", true]]);
-    expect(p.lunches.filter((l) => l.kid === "Theo")).toHaveLength(2);
-    expect(p.counts).toMatchObject(counts); // last time's numbers
     // Looking again adds nothing; nothing waits to be added later.
     const before = (await loadList()).items.length;
     await loadPlan();
@@ -51,29 +39,26 @@ describe("planning by number", () => {
     await savePlan([{ kind: "quick", recipe: "tacos-1", pinned: false }], [], null, "Sam");
     const after = await loadPlan();
     expect(after.dishes.map((d) => d.recipe)).toEqual([...before.dishes.map((d) => d.recipe), "tacos-1"]);
-    expect(after.lunches).toEqual(before.lunches);
   });
 
-  it("made comes off, is remembered for picking, and leaves the list alone", async () => {
+  it("made comes off, is logged in Made, and leaves the list alone", async () => {
     const { dishes } = await loadPlan();
     const chili = dishes.find((d) => d.recipe === "turkey-chili-1")!;
     const list = (await loadList()).items.length;
     await markMade(chili.id);
     const p = await loadPlan();
     expect(p.dishes.some((d) => d.id === chili.id)).toBe(false);
-    expect(p.lastMade["turkey-chili-1"]).toBe(todayIn());
+    expect(await readTab("Made")).toContainEqual([todayIn(), "turkey-chili-1"]);
     expect((await loadList()).items.length).toBe(list);
   });
 
-  it("packed lunches come off; removed dinners too", async () => {
+  it("removed dinners come off without logging in Made", async () => {
     const p = await loadPlan();
-    await markMade(p.lunches[0].id);
     const tacos = p.dishes.find((d) => d.recipe === "tacos-1")!;
     await removePlanned(tacos.id);
     const q = await loadPlan();
-    expect(q.lunches).toHaveLength(p.lunches.length - 1);
     expect(q.dishes.some((d) => d.id === tacos.id)).toBe(false);
-    expect(q.lastMade["tacos-1"]).toBeUndefined(); // removed isn't made
+    expect((await readTab("Made")).some((r) => r[1] === "tacos-1")).toBe(false);
   });
 
   it("a dinner taken off takes what only it needed off the list (Nov 10)", async () => {
@@ -115,16 +100,14 @@ describe("planning by number", () => {
     expect((await loadFreezer()).find((f) => f.item === "salmon")?.amount).toBe("1");
   });
 
-  it("planning the next shop closes this week: its dinners count as made the day they were planned, lunches go", async () => {
-    await savePlan([], lunchesFor("Leo", 1, (await loadPlan()).lunchOptions), null, "Sam");
+  it("planning the next shop closes this week: its dinners count as made the day they were planned", async () => {
     const before = await loadPlan();
     expect(before.dishes.length).toBeGreaterThan(0);
-    expect(before.lunches.length).toBeGreaterThan(0);
     await savePlan([{ kind: "regular", recipe: "turkey-chili-1", pinned: false }], [], counts, "Sam");
     const after = await loadPlan();
     expect(after.dishes.map((d) => d.recipe)).toEqual(["turkey-chili-1"]);
-    expect(after.lunches).toEqual([]);
-    for (const d of before.dishes) expect(after.lastMade[d.recipe]).toBe(todayIn());
+    const madeRows = await readTab("Made");
+    for (const d of before.dishes) expect(madeRows).toContainEqual([todayIn(), d.recipe]);
   });
 });
 
@@ -135,7 +118,7 @@ describe("a new plan (Nov 10)", () => {
     const { removed } = await clearPlanned();
     const p = await loadPlan();
     expect(p.dishes).toEqual([]);
-    expect(p.lastMade["turkey-chili-1"]).toBe(todayIn());
+    expect(await readTab("Made")).toContainEqual([todayIn(), "turkey-chili-1"]);
     expect(removed).toBeGreaterThan(0);
     expect((await loadList()).items).toEqual([]);
   });
@@ -239,7 +222,7 @@ describe("old meal plans kept (Nov 24)", () => {
     const p = await loadPlan();
     expect(p.dishes.some((d) => d.id === id)).toBe(false);
     expect(p.old.find((d) => d.id === id)).toMatchObject({ recipe: "turkey-chili-1", day: later });
-    expect(p.lastMade["turkey-chili-1"]).toBe(todayIn()); // its day is still to come: made today
+    expect(await readTab("Made")).toContainEqual([todayIn(), "turkey-chili-1"]); // its day is still to come: made today
   });
 
   it("Keep leaves what wasn't bought on the list; ticked things and Stock's waiting things go; Clear takes the rest", async () => {
@@ -329,12 +312,12 @@ describe("Remove from the list keeps only the dinner's amount", () => {
   });
 });
 
-describe("write-in meals (Marcela, Dec 3)", () => {
+describe("write-in meals (Robin, Dec 3)", () => {
   it("go on a day with nothing for the list, come off, and are kept with old meals", async () => {
     await clearPlanned();
     await clearPlanned(false);
     const day = addDays(todayIn(), 2);
-    const saved = await savePlan([{ kind: "regular", recipe: "Pizza out", pinned: true, day }, { kind: "regular", recipe: "Chili leftovers", pinned: true, day }], [], null, "Marcela");
+    const saved = await savePlan([{ kind: "regular", recipe: "Pizza out", pinned: true, day }, { kind: "regular", recipe: "Chili leftovers", pinned: true, day }], [], null, "Robin");
     expect(saved.added).toBe(0);
     expect((await loadList()).items).toEqual([]);
     const { loadRecipes } = await import("./recipes");
@@ -343,7 +326,7 @@ describe("write-in meals (Marcela, Dec 3)", () => {
     expect(p.dishes.filter((d) => d.day === day).map((d) => d.recipe)).toEqual(["Pizza out", "Chili leftovers"]);
     const pizza = p.dishes.find((d) => d.recipe === "Pizza out")!;
     expect(await removePlanned(pizza.id)).toEqual({ removed: 0 });
-    await changePlanned(p.dishes.find((d) => d.recipe === "Chili leftovers")!.id, { day: addDays(day, 1) }, "Marcela");
+    await changePlanned(p.dishes.find((d) => d.recipe === "Chili leftovers")!.id, { day: addDays(day, 1) }, "Robin");
     await clearPlanned(true);
     p = await loadPlan();
     expect(p.dishes).toEqual([]);
@@ -351,7 +334,7 @@ describe("write-in meals (Marcela, Dec 3)", () => {
     expect(p.old.some((d) => d.recipe === "Pizza out")).toBe(false);
     expect((await loadList()).items).toEqual([]);
     const back = p.old.find((d) => d.recipe === "Chili leftovers")!;
-    expect(await switchOn(back.id, "Marcela")).toEqual({ added: 0 });
+    expect(await switchOn(back.id, "Robin")).toEqual({ added: 0 });
     await tidyStock();
     await clearPlanned();
   });

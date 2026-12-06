@@ -2,7 +2,6 @@
 // Sheet is only this copy's target (the data has lived in Redis since Nov 11): it's written through a service account
 // (no SDK), and never read.
 import { createSign } from "node:crypto";
-import { checkoutRecordRows } from "../checkout";
 import { allTabs } from "../store";
 
 type ServiceAccount = { client_email: string; private_key: string };
@@ -59,15 +58,17 @@ async function sheetsFetch(url: string, init: RequestInit = {}): Promise<Respons
 /** A tab's name as an A1 range ('Safeway jobs'!A1). */
 const a1 = (title: string, cell = "") => `'${title.replace(/'/g, "''")}'${cell && `!${cell}`}`;
 
+/** Tabs containing passkeys, sign-in state, pickup preferences, or checkout history that must never leave Redis for Sheets. */
+export const NOT_EXPORTED = new Set(["Checkout", "Checkout passkeys", "Safeway sign-in", "Pickup store", "Checkout record"]);
+
 /**
- * Every tab, as the app keeps it, written over the Sheet's (a missing one is created). Four requests however many tabs
- * (Nov 19: it was three per tab): which tabs the Sheet has, the missing ones added, all cleared, all written. Answers
- * how many tabs were copied.
+ * Every non-sensitive tab, as the app keeps it, written over the Sheet's (a missing one is created). Four requests
+ * however many tabs (Nov 19: it was three per tab): which tabs the Sheet has, the missing ones added, all cleared, all
+ * written. Answers how many tabs were copied.
  */
 export async function exportToSheet(): Promise<number> {
   if (!googleConfigured()) throw new Error("There's no Google Sheet to copy to.");
-  // The checkout record is a list of its own now (Nov 19), sent as its old tab.
-  const tabs = [...(await allTabs()).filter(([t]) => t !== "Checkout record"), ["Checkout record", await checkoutRecordRows()] as [string, string[][]]];
+  const tabs = await allTabs(NOT_EXPORTED);
   if (!tabs.length) return 0;
   const auth = { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" };
   const sheet = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId()}`;

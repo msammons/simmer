@@ -1,4 +1,4 @@
-// A Safeway product's details (Marcela, Nov 29: "I would like to see the entire name of the product and ... click on
+// A Safeway product's details (Robin, Nov 29: "I would like to see the entire name of the product and ... click on
 // the image and see it big so I can read the info. Like what flavor of yogurt"). Search and cart results only carry a
 // product's id, name, price and one small picture; the rest is on Safeway's public product page, which the server reads
 // (lib/product-load.ts, no sign-in needed) and this file turns into plain data. Pure, so the phone can use the picture
@@ -113,7 +113,7 @@ function nutritionOf(panels: unknown): Nutrition | null {
 }
 
 /** Safeway's own heading for a part, or a plainer one ("productAttributes" is a code, not a heading). */
-// The maker's address and phone are left out (Matt, Dec 1: "too much disclaimer text").
+// The maker's address and phone are left out (Sam, Dec 1: "too much disclaimer text").
 const HEADINGS: Record<string, string> = { productattributes: "", "product details": "Product details", "manufacturer/distributor": "" };
 const heading = (h: string) => { const k = h.toLowerCase(); return k in HEADINGS ? HEADINGS[k] : /^[a-z]+[A-Z]/.test(h) ? "" : h; };
 

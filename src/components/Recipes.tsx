@@ -4,10 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type RecipeSection, api, errorText, fileToSend, type Draft, type Frozen, type Effort, type Ingredient, type Recipe } from "@/lib/client";
 import { freezerMatch } from "@/lib/week";
 import { norm } from "@/lib/words";
-import { Check } from "./Shop";
-import { Icon } from "./icons";
-import { Alert, BrandBar, Button, ConfirmSheet, EmptyState, Group, Held, IconButton, MoreMenu, Row, Segmented, Sheet, TopBar, useSwipe } from "./ui";
+import { Alert, BrandBar, Button, Check, ConfirmSheet, EmptyState, FloatingAdd, FloatingBar, Group, Held, IconButton, INPUT, MoreMenu, Row, Segmented, Sheet, TopBar, useSwipe } from "./ui";
 
+import { Icon } from "./icons";
 const EFFORT: Record<Effort, string> = { quick: "Quick", regular: "Regular" };
 const FOR = { everyone: "Everyone", kids: "Kids' dinner", adults: "Grown-ups" } as const;
 
@@ -33,7 +32,7 @@ function Some({ header, items, onOpen }: { header: string; items: Recipe[] } & O
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   return (
-    <Group header={header} aside={items.length > 6 ? <button type="button" className="t-foot font-semibold text-accent" onClick={() => setAll(!all)}>{all ? "Fewer" : `All ${items.length}`}</button> : undefined}>
+    <Group header={header} aside={items.length > 6 ? <button type="button" className="relative -my-1 -mr-2 inline-flex items-center px-2 py-1 t-foot font-semibold text-accent before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']" onClick={() => setAll(!all)}>{all ? "Fewer" : `All ${items.length}`}</button> : undefined}>
       {(all ? items : items.slice(0, 6)).map((r) => <RecipeRow key={r.id} r={r} onOpen={onOpen} />)}
     </Group>
   );
@@ -62,13 +61,7 @@ export function RecipesScreen({ recipes, onOpen, onAdd, freezer = NO_FREEZER }: 
   }, [recipes, freezer]);
   return (
     <div className="space-y-6">
-      {/* Add recipe pinned in the top bar, the same pill as Add on Shop and List (Sam, Nov 19). */}
-      <BrandBar below={recipes?.length ? (
-        <button type="button" onClick={onAdd} className="relative flex h-[52px] w-full items-center rounded-full bg-card pl-5 pr-14 text-left active:bg-sunk">
-          <span className="t-body text-muted">Add recipe</span>
-          <span aria-hidden className="absolute right-1 top-1 inline-flex size-11 items-center justify-center rounded-full text-muted"><Icon name="plus" className="size-6" strokeWidth={2.2} /></span>
-        </button>
-      ) : undefined} />
+      <BrandBar />
       <h1 className="sr-only">Recipes</h1>
       {!recipes ? <Held groups={[1, 5, 4]} /> : !recipes.length ? (
         <EmptyState icon="book" title="No recipes yet" action={<Button onClick={onAdd} icon="plus">Add recipe</Button>} />
@@ -81,6 +74,11 @@ export function RecipesScreen({ recipes, onOpen, onAdd, freezer = NO_FREEZER }: 
           <Some header="Kids' dinners" items={lists.kids} onOpen={onOpen} />
         </>
       )}
+      {recipes?.length ? (
+        <FloatingBar>
+          <FloatingAdd label="Add recipe" onClick={onAdd} className="ml-auto" />
+        </FloatingBar>
+      ) : null}
     </div>
   );
 }
@@ -175,8 +173,6 @@ export function RecipeScreen({ r, onBack, backLabel, onEdit, planned, onAddToWee
 
 // ---- adding and editing
 
-const FIELD = "w-full rounded-2xl bg-card px-4 py-3 text-base outline-none ring-accent focus:ring-2";
-
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block space-y-1.5"><span className="t-foot px-4 font-semibold text-muted">{label}</span>{children}</label>;
 }
@@ -189,18 +185,18 @@ function Editor({ d, onChange }: { d: Draft; onChange: (d: Draft) => void }) {
   const n = (s: string) => { const v = parseInt(s, 10); return Number.isFinite(v) && v > 0 ? v : null; };
   return (
     <div className="space-y-4">
-      <Field label="Name"><input className={FIELD} value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Turkey chili" /></Field>
+      <Field label="Name"><input className={INPUT} value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Turkey chili" /></Field>
       <Segmented label="How long it takes" value={d.effort} onChange={(effort) => set({ effort })} options={[{ value: "quick", label: "Quick" }, { value: "regular", label: "Regular" }]} />
       <div className="flex gap-3">
-        <Field label="Minutes"><input className={FIELD} inputMode="numeric" value={d.minutes ?? ""} onChange={(e) => set({ minutes: n(e.target.value) })} placeholder="—" /></Field>
-        <Field label="Serves"><input className={FIELD} inputMode="numeric" value={d.serves ?? ""} onChange={(e) => set({ serves: n(e.target.value) })} placeholder="—" /></Field>
+        <Field label="Minutes"><input className={INPUT} inputMode="numeric" value={d.minutes ?? ""} onChange={(e) => set({ minutes: n(e.target.value) })} placeholder="—" /></Field>
+        <Field label="Serves"><input className={INPUT} inputMode="numeric" value={d.serves ?? ""} onChange={(e) => set({ serves: n(e.target.value) })} placeholder="—" /></Field>
       </div>
       <Segmented label="Who it's for" value={d.for} onChange={(f) => set({ for: f })} options={[{ value: "everyone", label: "Everyone" }, { value: "kids", label: "Kids" }, { value: "adults", label: "Grown-ups" }]} />
       <Group><Row lead={<Check on={d.makeAhead} />} title="Can be made ahead" role="checkbox" checked={d.makeAhead} onClick={() => set({ makeAhead: !d.makeAhead })} /></Group>
-      <Field label="Ingredients, one per line"><textarea className={`${FIELD} min-h-40 resize-none`} value={d.ingredients.join("\n")} onChange={(e) => set({ ingredients: e.target.value.split("\n") })} placeholder={"1 lb ground turkey\n1 onion"} /></Field>
-      <Field label="Steps, one per line"><textarea className={`${FIELD} min-h-32 resize-none`} value={d.steps.join("\n")} onChange={(e) => set({ steps: e.target.value.split("\n") })} placeholder="Optional" /></Field>
-      <Field label="Tags"><input className={FIELD} value={d.tags.join(", ")} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trimStart()) })} placeholder="tacos, one-pan" /></Field>
-      <Field label="Notes"><textarea className={`${FIELD} min-h-20 resize-none`} value={d.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Double the spice for Sam" /></Field>
+      <Field label="Ingredients, one per line"><textarea className={`${INPUT} min-h-40 resize-none`} value={d.ingredients.join("\n")} onChange={(e) => set({ ingredients: e.target.value.split("\n") })} placeholder={"1 lb ground turkey\n1 onion"} /></Field>
+      <Field label="Steps, one per line"><textarea className={`${INPUT} min-h-32 resize-none`} value={d.steps.join("\n")} onChange={(e) => set({ steps: e.target.value.split("\n") })} placeholder="Optional" /></Field>
+      <Field label="Tags"><input className={INPUT} value={d.tags.join(", ")} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trimStart()) })} placeholder="tacos, one-pan" /></Field>
+      <Field label="Notes"><textarea className={`${INPUT} min-h-20 resize-none`} value={d.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Double the spice for Sam" /></Field>
     </div>
   );
 }
@@ -284,14 +280,14 @@ export function AddRecipesSheet({ recipes, initial, onSave, onClose }: {
     if (busy) body = <Held groups={[4]} label="Reading the recipe" />;
   } else if (step.at === "link") {
     body = <>
-      <Field label="Link to the recipe"><input className={FIELD} type="url" inputMode="url" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste the link" /></Field>
+      <Field label="Link to the recipe"><input className={INPUT} type="url" inputMode="url" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste the link" /></Field>
       {busy && <Held groups={[4]} label="Reading the recipe" />}
     </>;
     footer = <Button className="w-full" disabled={busy} onClick={() => { if (link.trim()) read({ link }); }}>Next</Button>;
   } else if (step.at === "text") {
     body = (
       <Field label="The recipe, or a list of meal ideas">
-        <textarea className={`${FIELD} min-h-56 resize-none`} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste or type a recipe" />
+        <textarea className={`${INPUT} min-h-56 resize-none`} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste or type a recipe" />
       </Field>
     );
     if (busy) body = <Held groups={[4]} label="Reading the recipe" />;
@@ -324,7 +320,7 @@ export function AddRecipesSheet({ recipes, initial, onSave, onClose }: {
   return (
     <Sheet label="Add recipe" title="Add recipe" onClose={onClose} footer={footer}>
       <div className="space-y-4 pb-2">
-        {back && <button type="button" aria-label="Back to Add recipe" disabled={busy} className="t-sub -mt-1 flex items-center gap-1 font-semibold text-accent disabled:opacity-40" onClick={back}><Icon name="left" className="size-4" strokeWidth={2.4} />Back</button>}
+        {back && <button type="button" aria-label="Back to Add recipe" disabled={busy} className="relative -ml-2 -mt-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 t-sub font-semibold text-accent active:bg-sunk disabled:opacity-40" onClick={back}><Icon name="left" className="size-4" strokeWidth={2} />Back</button>}
         {body}
         <input ref={photo} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
         <input ref={files} type="file" accept="application/pdf,image/*,text/plain,.pdf,.txt" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />

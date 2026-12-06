@@ -9,30 +9,30 @@ order Face ID approved, once, when the page says exactly what was approved.
 
 ## How it works (1.0; 1.2 adds the cart page; 1.3 the Purchases page and push; since 26.11.12 checkout)
 
-- **In front for Google, at the sign-in service's real host (26.12.2.3).** Matt's cold start on 26.12.2.2, Dec 3, the
+- **In front for Google, at the sign-in service's real host (26.12.2.3).** Sam's cold start on 26.12.2.2, Dec 3, the
   Safeway tab behind: still "Google asked for more" after 31 s, with no "service" step, so the tab never reached a host
   the helper knew. Safeway's live page settings (`initOktaConfig`) send sign-in to `ciam.albertsons.com`, the same
   service under Albertsons' own name; `albertsons.okta.com` is only in its code. Both are now read (`PAGE.google.service`,
-  a list). The job right after, the tab in front, went through Google in 6.5 s, so (Matt: "foreground the tab") once
+  a list). The job right after, the tab in front, went through Google in 6.5 s, so (Sam: "foreground the tab") once
   the tab is on Google, before the account press, it's made the tab in front of its window, and its window focused
   only if the page still says it's hidden; after the hop back, whatever came of it, the tab that was in front is put
   back if the Safeway tab is still the one in front; a window it focused is minimized again, or the Chrome window that had
   the focus gets it back, while it still has it (review). Step `forward` in the job's record. Never for anything else.
-- **Safeway's sign-in service may be read, and is waited on (26.12.2.2).** Matt's two cold starts on Dev, Dec 2: Sam's
+- **Safeway's sign-in service may be read, and is waited on (26.12.2.2).** Sam's two cold starts on Dev, Dec 2: Sam's
   account was pressed on Google, then the tab sat on Safeway's sign-in service ("Albertsons B2C IDP - Sign In") in the
   background past the 30 s wait; the helper had no permission to read that host and said "Google asked for more".
-  Matt chose the fix: a host permission for that one host, `albertsons.okta.com` (`PAGE.google.service`), read only,
+  Sam chose the fix: a host permission for that one host, `albertsons.okta.com` (`PAGE.google.service`), read only,
   never pressed or typed on, the tab never brought forward. The tab landing there now gets 30 s more; still there,
   the job is signed out with "sign-in service didn't finish" and what the page shows (`service`: title, path, whether
   the tab is shown, headings, buttons, field count, first words, addresses blanked). A new host permission changes the
   checkout fingerprint, so this needs a test run.
-- **A sign-in Safeway does by itself is read in the same job (26.12.2.1).** Matt's cold start on Dev, Dec 2: the cart
+- **A sign-in Safeway does by itself is read in the same job (26.12.2.1).** Sam's cold start on Dev, Dec 2: the cart
   page showed Sign In for the whole hold, then Safeway's sign-in page signed him in by itself and sent the tab home
   (its sign-in service still knew him; Google wasn't used). 26.12.2 read the page again only after a Pickup switch it
   had put off, so the job said signed out and the next one, 2 s later, signed in. Now Safeway's sign-in page sending
   the tab home always means the job runs once more, signed in. Simmer also lets a second cart read join one already
   being read (the phone reloading into a newer version had asked twice).
-- **Fewer pages getting Safeway ready; Pickup switched in every state with the store known (26.12.2).** Matt, Dec 2:
+- **Fewer pages getting Safeway ready; Pickup switched in every state with the store known (26.12.2).** Sam, Dec 2:
   "do i still have to manually select pickup? I also see pages loading multiple times … does it work well from a cold
   start?" Counted on the stand-in Safeway (`src/helper/pages.test.mjs`, every page 1.2 s; `SHOW_PAGES=1` prints the
   table): a cold start signed out went from 19 pages and 26 s to 10 and 15 s, Pickup forgotten from 6 and 8 s to 3 and
@@ -47,7 +47,7 @@ order Face ID approved, once, when the page says exactly what was approved.
   by the next job, and one switch per job counts the job's run after Google too (review). Costs: the Nov 24 case (signed in, Pickup forgotten, a note that isn't a customer's) takes one page more (the
   sign-in page). Every step message is still told. Shared with checkout and Pickup switching: the independent review and
   a test run.
-- **Remove on an out-of-stock product (26.12.1.2).** Matt, Dec 2: "lets add support for out of stock. remove only."
+- **Remove on an out-of-stock product (26.12.1.2).** Sam, Dec 2: "lets add support for out of stock. remove only."
   On Shop, a cart thing Safeway is out of has one control, Remove, which asks first; then it's gone from Shop at once and
   a `setQty` job to 0 (from the cart page) follows. Such a row has no − / +, only Safeway's own Remove, read on the real
   Dev cart page Dec 2: a `role=button` span "Remove" with "unavailable item <name> from cart" for screen readers. page.js
@@ -68,7 +68,7 @@ order Face ID approved, once, when the page says exactly what was approved.
   inside the cart's list). And the Pickup switch presses nothing at all when Safeway's note says Pickup (Dec 2); without
   the note it may open and close the box but never presses a store already "Selected", as before. Shared with checkout
   and Pickup switching: the independent review (Dec 2; its six findings fixed) and a test run.
-- **A page that stays put and never settles is judged by Safeway's note (26.12.1).** Dec 1, after Matt signed in to a
+- **A page that stays put and never settles is judged by Safeway's note (26.12.1).** Dec 1, after Sam signed in to a
   new Dev Safeway account by hand, three cart reads in a row (15:26, 15:41, 16:52 UTC) each watched the cart page its
   full 10 s and said "didn't load": Safeway kept the tab on the cart address, showed no Sign In, no products and no
   "cart is empty", and the record said nothing more. Simmer kept saying signed out from a read an hour before. Now a
@@ -80,7 +80,7 @@ order Face ID approved, once, when the page says exactly what was approved.
   looked signed in that way (`looked: "in"`) takes away Simmer's "signed out", nothing else. Shared with checkout and
   Pickup switching, so this needs the independent review and a test run.
 
-- **Reads a product's details (26.11.30).** Matt, Dec 1: "let's not open full details until the user taps a button".
+- **Reads a product's details (26.11.30).** Sam, Dec 1: "let's not open full details until the user taps a button".
   Safeway's bot check turns Simmer's server away from product pages, so a `product` job, queued only when More details
   is tapped on Simmer's details sheet, fetches the product's page from inside the Safeway tab (same site, its cookies),
   without moving the tab or pressing anything, and sends back only the page's product data and its summary for search
