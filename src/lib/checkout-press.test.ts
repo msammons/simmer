@@ -270,3 +270,52 @@ describe("waiting for Place Order to turn on (Nov 16)", () => {
     expect(await safewayPage("waitFor", { until: "placeOn", ms: 100 }, PAGE)).toEqual({ ok: false });
   });
 });
+
+describe("button label deduplication with aria-label", () => {
+  it("matches duplicate aria-label + visible text without doubling labels", async () => {
+    window.history.replaceState(null, "", "/erums/checkout");
+    document.body.innerHTML = `<button aria-label="Place Order">Place Order</button><button aria-label="Continue">Continue</button>`;
+    for (const b of document.querySelectorAll("button")) {
+      Object.defineProperty(b, "offsetWidth", { value: 80 });
+      b.addEventListener("click", () => pressedLabels.push(b.textContent ?? ""));
+    }
+    expect(await safewayPage("waitFor", { until: "placeOn", ms: 200 }, PAGE)).toEqual({ ok: true });
+    expect(await safewayPage("waitFor", { until: "continueOn", ms: 200 }, PAGE)).toEqual({ ok: true });
+
+    document.body.innerHTML = `<p>Pick up your order here 100 Main St, Springfield, CA 90000 Pickup date & time Edit Sunday, Nov 15, 6 AM - 7 AM Payment $30.96 Visa •••• 4242 Edit Place Order Order summary Safeway Items (4) $32.96 Estimated total $30.96</p>`
+      + `<button aria-label="place order">Place Order</button>`;
+    const btn = document.querySelector("button")!;
+    Object.defineProperty(btn, "offsetWidth", { value: 80 });
+    btn.addEventListener("click", () => pressedLabels.push("Place Order"));
+    const res = await safewayPage("placeOrder", {
+      path: "/erums/checkout",
+      expect: {
+        total: "$30.96", items: 4, itemsLine: "Safeway Items (4) $32.96", card: "4242",
+        storeLine: "Pick up your order here 100 Main St, Springfield, CA 90000",
+        whenLine: "Pickup date & time Edit Sunday, Nov 15, 6 AM - 7 AM",
+        deadline: Date.now() + 60_000,
+      },
+    }, PAGE) as unknown as { pressed: boolean };
+    expect(res.pressed).toBe(true);
+    expect(pressedLabels).toEqual(["Place Order"]);
+    pressedLabels.length = 0;
+
+    // Distinct aria-label and text still combine (e.g. Pickup date & time Edit, day tiles), while exact match deduplicates.
+    for (const markup of [
+      `<button aria-label="Pickup date &amp; time">Edit</button>`,
+      `<button aria-label="Pickup date &amp; time Edit">Pickup date &amp; time Edit</button>`,
+    ]) {
+      document.body.innerHTML = markup;
+      const e = document.querySelector("button")!;
+      Object.defineProperty(e, "offsetWidth", { value: 80 });
+      expect((await safewayPage("pressPickupEdit", { path: "/erums/checkout" }, PAGE) as unknown as Press).pressed).toBe(true);
+    }
+
+    document.body.innerHTML = `<div class="date-tile" role="button" aria-label="select slots for FRIDAY Nov, 13">Fri Nov 13</div>`;
+    Object.defineProperty(document.querySelector(".date-tile")!, "offsetWidth", { value: 80 });
+    expect(await safewayPage("pressDay", { path: "/erums/checkout" }, PAGE)).toMatchObject({
+      pressed: true,
+      label: "select slots for FRIDAY Nov, 13 Fri Nov 13",
+    });
+  });
+});

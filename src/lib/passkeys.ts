@@ -331,16 +331,25 @@ export function answerOf(r: unknown) {
  * set up those are refused. Turning off and lowering the limit need nothing. The check that allowed a change is recorded
  * with it, and a refused change is recorded too.
  */
-const saveIfNoFaceId = atomically(async (clean: CheckoutSettings): Promise<CheckoutSettings | null> => {
+const sameCheckoutSettings = (a: CheckoutSettings, b: CheckoutSettings) =>
+  a.on === b.on && a.limitCents === b.limitCents && a.store === b.store && a.card === b.card;
+
+const checkOrSaveDirect = atomically(async (clean: CheckoutSettings): Promise<{ saved: CheckoutSettings } | { before: CheckoutSettings }> => {
   const before = await loadSettings();
-  if (needsFaceId(before, clean)) return null;
-  return saveSettings(clean, { faceId: "not needed" });
+  if (!needsFaceId(before, clean)) return { saved: await saveSettings(clean, { faceId: "not needed" }) };
+  return { before };
+});
+
+const saveWithFaceId = atomically(async (expectedBefore: CheckoutSettings, clean: CheckoutSettings, faceId: string): Promise<CheckoutSettings | null> => {
+  const now = await loadSettings();
+  if (!sameCheckoutSettings(now, expectedBefore)) return null;
+  return saveSettings(clean, { faceId });
 });
 
 export async function changeSettings(req: Request, next: CheckoutSettings, response: unknown): Promise<{ ok: true; settings: CheckoutSettings } | { ok: false; why: string }> {
   const clean = cleanSettings(next);
-  const direct = await saveIfNoFaceId(clean);
-  if (direct) return { ok: true, settings: direct };
+  const direct = await checkOrSaveDirect(clean);
+  if ("saved" in direct) return { ok: true, settings: direct.saved };
   const refuse = async (why: string) => {
     await record("settings refused", { on: clean.on, limitCents: clean.limitCents, store: clean.store, card: clean.card, why });
     return { ok: false as const, why };
@@ -349,7 +358,9 @@ export async function changeSettings(req: Request, next: CheckoutSettings, respo
   if (!response) return refuse("That change needs Face ID.");
   const c = await verifyCheck(req, response);
   if (!c.ok) return refuse(c.why ?? "Face ID didn't match.");
-  return { ok: true, settings: await saveSettings(clean, { faceId: c.credentialId }) };
+  const saved = await saveWithFaceId(direct.before, clean, c.credentialId ?? "");
+  if (!saved) return refuse("Ordering settings changed on another device. Try again.");
+  return { ok: true, settings: saved };
 }
 
 /** The passkey's id from an answer, for the record and the lookup; empty when it isn't one. */

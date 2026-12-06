@@ -1081,3 +1081,46 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(presses()["google button"]).toBeUndefined();
   });
 });
+
+describe("checkout MV3 waits and cart reload hardening", () => {
+  it("placeOrder loads /erums/cart only once before proceeding to checkout", async () => {
+    world.note({ userType: "C", preference: "Dug" });
+    world.shop.cart = { "960001": 1 };
+    world.shop.checkoutButton = true;
+    world.shop.checkoutFor = "pickup";
+    world.simmer = async (op) => (op === "press" ? { ok: true } : { ok: true });
+    await drive(helper.runJob({
+      id: "j-once",
+      kind: "checkoutPlace",
+      args: { windowId: WINDOW, expect: { cart: "960001x1", total: "$3.49", deadline: Date.now() + 60_000 } },
+      page: PAGE,
+      settings: SETTINGS,
+    }, null));
+    expect(world.shop.loads.filter((l) => l === "/erums/cart")).toHaveLength(1);
+    expect(world.shop.presses.checkout).toBe(1);
+  });
+
+  it("urlChange waits across >15 s in MV3-safe slices with chrome.tabs.get and resolves on delayed navigation", async () => {
+    world.go("/erums/checkout");
+    await wait(200);
+    world.tabGets = 0;
+    const p = drive(helper.urlChange(7, `${SAFEWAY}/erums/checkout`, 30_000));
+    await wait(22_000);
+    world.go("/");
+    const { value, ms } = await p;
+    expect(value).toBe(`${SAFEWAY}/`);
+    expect(ms).toBeGreaterThanOrEqual(22_000);
+    expect(world.tabGets).toBeGreaterThanOrEqual(2);
+  });
+
+  it("urlChange stops promptly without waiting for timeout when the Safeway tab closes", async () => {
+    world.go("/erums/checkout");
+    await wait(200);
+    const p = drive(helper.urlChange(7, `${SAFEWAY}/erums/checkout`, 30_000));
+    await wait(300);
+    world.closeTab();
+    const { value, ms } = await p;
+    expect(value).toBeNull();
+    expect(ms).toBeLessThan(2000);
+  });
+});

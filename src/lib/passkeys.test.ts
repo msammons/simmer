@@ -437,6 +437,19 @@ describe("Face ID for ordering", () => {
       expect(await changeSettings(req(), { ...set, on: true }, answer(options.challenge))).toMatchObject({ ok: false });
       expect(await loadSettings()).toEqual(set);
     });
+
+    it("refuses without overwriting if another device changes settings while Face ID is verifying", async () => {
+      await setUp("cred-1");
+      const c = await checkOptions(req());
+      const ans = answer(c.challenge, "cred-1");
+      verifyAuth.mockImplementationOnce(async () => {
+        await saveSettings({ ...set, limitCents: 2500 });
+        return checked("cred-1", ++n);
+      });
+      const res = await changeSettings(req(), { ...set, on: true }, ans);
+      expect(res).toEqual({ ok: false, why: "Ordering settings changed on another device. Try again." });
+      expect(await loadSettings()).toEqual({ ...set, limitCents: 2500 });
+    });
   });
 
   it("tells the new phone whether its own request is waiting, approved or gone (Nov 18)", async () => {
