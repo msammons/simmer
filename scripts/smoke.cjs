@@ -1425,7 +1425,7 @@ const began = Date.now();
       ok(`${tag}: a long-named Safeway row keeps its control`, await page.getByRole("button", { name: /^(Add|Find) Extra large organic/ }).isVisible());
       const coBtn = page.getByRole("button", { name: "Check out" });
       const addBtn = page.locator("[data-floating-bar]").getByRole("button", { name: "Add item" });
-      const co = await coBtn.boundingBox(), coSvg = await coBtn.locator(":scope > *").boundingBox();
+      const co = await coBtn.boundingBox(), coSvg = await coBtn.locator("svg").boundingBox();
       const add = await addBtn.boundingBox(), addSvg = await addBtn.locator("svg").boundingBox();
       const firstTab = await tabs.locator("button svg").first().boundingBox();
       const lastTab = await tabs.locator("button svg").last().boundingBox();

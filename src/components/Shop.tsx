@@ -442,12 +442,7 @@ export function ShopScreen({ act }: { act: ShopActions }) {
     </button>
   );
   const coBase = `pointer-events-auto relative flex h-11 ${FLOATING_PILL_W} shrink-0 items-center justify-center rounded-full transition`;
-  const coContent = (
-    <span className="inline-flex items-center">
-      <Icon name="bag" className="size-6" strokeWidth={2} />
-      <Icon name="arrowRight" className="-ml-1 size-[18px] translate-y-[1px]" strokeWidth={2.2} />
-    </span>
-  );
+  const coContent = <Icon name="checkout" className="h-6 w-8" strokeWidth={2} />;
   const offBar = cartForBar && cartForBar.state !== "ready" && cartForBar.state !== "empty" ? cartForBar : null;
   const statusClass = "pointer-events-auto max-w-full truncate t-foot font-medium text-muted empty:hidden";
   const statusText = cartForBar && (
