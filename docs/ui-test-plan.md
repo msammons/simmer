@@ -31,7 +31,7 @@ Redis, no Safeway). **R** = needs the real data, the helper and Safeway; **never
 
 | # | Do | Expect | Where |
 |---|----|--------|-------|
-| 3.1 | Open Recipes | Floating `88×44` `+` pill ("Add recipe") bottom-right above the tab bar, then From the freezer, Favorites, Quick, Regular, Kids' dinners; six each, then "All N" and "Fewer" | L |
+| 3.1 | Open Recipes | Floating `44 px`-tall `+` pill ("Add recipe") bottom-right above the last tab, then From the freezer, Favorites, Quick, Regular, Kids' dinners; six each, then "All N" and "Fewer" | L |
 | 3.2 | No recipes yet | "No recipes yet" with an Add recipe button | L |
 | 3.3 | Add recipe | A sheet: From a link, From a photo, From my files, Type it in | L |
 | 3.4 | From a link → paste a recipe page | The shimmer while it reads, then the edit form filled in (name, Quick or Regular, minutes, serves, ingredients, steps) | R |
@@ -68,7 +68,7 @@ Redis, no Safeway). **R** = needs the real data, the helper and Safeway; **never
 
 | # | Do | Expect | Where |
 |---|----|--------|-------|
-| 5.1 | Open the List | Unpinned `⋯` upper-right above the list (`Show all groups`) and floating `88×44` `+` pill bottom-right above the tab bar; Fresh · Pantry · Freezer · Household, A to Z; every row has its name, ✓ (Have) and a cart (Need), and its ⋯ | L |
+| 5.1 | Open the List | Unpinned `⋯` upper-right above the list (`Show all groups`) and floating `44 px`-tall `+` pill bottom-right above the last tab; Fresh · Pantry · Freezer · Household, A to Z; every row has its name, ✓ (Have) and a cart (Need), and its ⋯ | L |
 | 5.2 | Tap the ✓ then the cart on a row | One lit at a time; the lit one tapped again clears it; Need puts it on its store's Shop list; Have checks it off every list | L |
 | 5.3 | Tap floating `+`, type something new | Add to list sheet opens with input focused, `Specialty \| Common` toggle and scrollable `Group` chips (`+ New group`); Add closes the sheet immediately, marks it Need, and brings it into view lit; keyboard's Done only closes the keyboard | L |
 | 5.4 | Type something already kept but hidden | It's offered with "Need"; tapping it marks it Need instead of adding twice | L |
@@ -90,13 +90,13 @@ Redis, no Safeway). **R** = needs the real data, the helper and Safeway; **never
 
 | # | Do | Expect | Where |
 |---|----|--------|-------|
-| 6.1 | Open Shop | Slim top bar, flush-left store headings and flush-right unpinned `All ⌄` filter on the first store row, each store that has things (Safeway, Trader Joe's, Costco), and bottom above the tab bar matching `88×44` icon pills: centered cart `Check out` bottom-left, subtle borderless status text beside it, and centered `+` `Add item` bottom-right; nothing at all says "Nothing to buy" | L |
+| 6.1 | Open Shop | Slim top bar, flush-left store headings and flush-right unpinned `All ⌄` filter on the first store row, each store that has things (Safeway, Trader Joe's, Costco), and bottom above the tab bar matching tab-column-aligned `44 px`-tall icon pills: centered cart `Check out` bottom-left over the first tab, subtle borderless status text beside it, and centered `+` `Add item` bottom-right over the last tab; nothing at all says "Nothing to buy" | L |
 | 6.2 | Each row | Layout E: a round tick, a Safeway product photo (or empty space when unpicked), full product name on up to two lines, and one small line under it (size · price · Need …); rows grouped by store and store area in walking order | L |
 | 6.3 | Tick a row | Struck through (Show checked on) or hidden (off); nothing says "Saving…" | L |
 | 6.4 | Filter (`All ⌄`) sheet & Safeway footer | Store choices (`All`, `Safeway`, `Trader Joe's`, `Costco` with counts) + "Show checked" toggle (remembered on this phone); "Mark the Safeway cart bought" quietly at the bottom of the Safeway section when in cart | L |
 | 6.5 | A row's ⋯ | Product details (Safeway rows with a product), Pick another (Safeway rows with a product), Change area (opens the store's areas sheet), Get it at Trader Joe's / Costco / Safeway; a thing in the cart can't move; out-of-stock cart items show Remove (confirm, then removes from Safeway cart and resets pick) | L |
 | 6.6 | Floating `+` on Shop | Opens Add to shop sheet (with optional store chip), closes immediately on Add, row appears with a guessed area; same thing twice joins one row | L |
-| 6.7 | Safeway rows with known products | A + on each; an "Add favorites" button (no number) inline on Safeway's heading row next to flush-right `All ⌄` when more than one favorite isn't in the cart yet; at 375 and 390 wide the flush header (`Safeway`, `Add favorites`, `All ⌄`) and `88×44` floating icon pills (`Check out` left, subtle borderless status text, `+` right) fit cleanly with zero overlap; one tap puts all favorites in the cart and every row shows its count at once | R |
+| 6.7 | Safeway rows with known products | A + on each; an "Add favorites" button (no number) inline on Safeway's heading row next to flush-right `All ⌄` when more than one favorite isn't in the cart yet; at 375 and 390 wide the flush header (`Safeway`, `Add favorites`, `All ⌄`) and tab-aligned floating icon pills (`Check out` over the first tab, subtle borderless status text, `+` over the last tab) fit cleanly with zero overlap; one tap puts all favorites in the cart and every row shows its count at once | R |
 | 6.8 | A Safeway row with nothing remembered | A "Find" button; Find opens Safeway's choices in a sheet, one item at a time ("3 of 8"), each starting at the top of the sheet | R |
 | 6.9 | Find | It searches when the item comes up and when Search is tapped, never on each letter typed; "Your favorite" first, then the best matches to her own words; wide screens show a grid | R |
 | 6.10 | Add in Find | The Add becomes − n +; Skip becomes "Next: <item>" in place in the bar at the bottom (nothing moves under the finger); Skip goes on without adding; ‹ goes back | R |
