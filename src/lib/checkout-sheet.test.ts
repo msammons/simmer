@@ -1,6 +1,6 @@
 // Check out's sheet (Sam, Nov 24): Test run only when one is required, and a test run that passed reads Safeway again.
 import { describe, expect, it } from "vitest";
-import { afterReadAgain, afterTestRun, dayAfterGone, readyButtons, stopButtons, timesRanOut, TIMES_RAN_OUT } from "./checkout-sheet";
+import { afterReadAgain, afterTestRun, dayAfterGone, readyButtons, stopButtons, testRunPassed, timesRanOut, TIMES_RAN_OUT } from "./checkout-sheet";
 import type { ReadyView } from "./checkout-run";
 
 const view = (over: Partial<ReadyView> = {}): ReadyView => ({
@@ -36,6 +36,13 @@ describe("after a test run", () => {
   it("the reading made again shows, or the times again when the time has gone by", () => {
     expect(afterReadAgain(view())).toBe("ready");
     expect(afterReadAgain(view({ timeGone: true, preparedId: "", stops: ["That pickup time isn't offered any more. Pick another time."] }))).toBe("times");
+  });
+  it("builds a clear test run success message only when a test run passes", () => {
+    expect(testRunPassed({ ok: true, would: "Would place $6.94 · Fri 6–7 AM" })).toEqual({
+      title: "Test run passed",
+      detail: "Would place $6.94 · Fri 6–7 AM",
+    });
+    expect(testRunPassed({ ok: false, reasons: ["Safeway's pickup time changed."] })).toBeNull();
   });
 });
 

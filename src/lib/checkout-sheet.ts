@@ -25,6 +25,10 @@ export function readyButtons(v: ReadyView): { place: boolean; test: boolean; ena
  */
 export const afterTestRun = (r: RunResult): "read again" | "show" => (r.ok ? "read again" : "show");
 
+/** What to show after a test run passed (Sam, Dec 5): the headline and the server's summary of what it would place. */
+export const testRunPassed = (r: RunResult): { title: string; detail: string } | null =>
+  r.ok ? { title: "Test run passed", detail: r.would } : null;
+
 /** A reading made again: the time gone by then shows the times again (with an Alert saying so); else it's shown. */
 export const afterReadAgain = (v: ReadyView): "times" | "ready" => (v.timeGone ? "times" : "ready");
 
