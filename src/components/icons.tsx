@@ -9,6 +9,7 @@ const PATHS = {
   sliders: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4",
   right: "M9 5l7 7-7 7",
+  arrowRight: "M5 12h14 M13 6l6 6-6 6",
   left: "M15 5l-7 7 7 7",
   down: "M6 9l6 6 6-6",
   check: "M5 12.5l4.5 4.5L19 7",
