@@ -19,6 +19,7 @@ const PATHS = {
   plus: "M12 5v14 M5 12h14",
   minus: "M5 12h14",
   bag: "M5 8h14l-1.2 12H6.2z M9 8V6.5a3 3 0 0 1 6 0V8",
+  checkout: "M2 8h14l-1.2 12H3.2z M6 8V6.5a3 3 0 0 1 6 0V8 M20 14h10 M25.5 9.5L30 14l-4.5 4.5",
   cart: "M3 4h2.5l2.2 11h10.6L20.5 7H7 M9.5 20a1 1 0 1 0 0-.01 M17 20a1 1 0 1 0 0-.01",
   link: "M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1 M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1",
   pencil: "M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4",
@@ -33,9 +34,11 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
+const VIEW_BOX: Partial<Record<IconName, string>> = { checkout: "0 0 32 24" };
+
 export function Icon({ name, className = "size-5", strokeWidth = 1.8 }: { name: IconName; className?: string; strokeWidth?: number }) {
   return (
-    <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden>
+    <svg viewBox={VIEW_BOX[name] ?? "0 0 24 24"} className={`shrink-0 ${className}`} aria-hidden>
       <path d={PATHS[name]} fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
