@@ -121,11 +121,30 @@ export function Brand({ size = "sm" }: { size?: "sm" | "md" }) {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span className={`font-brand font-extrabold leading-none tracking-[-0.03em] text-ink ${s[1]}`}>Simmer</span>
-        {/* Still being tried out (Sam, Nov 10; Beta from Dec 4); Preview/dev deployments show DEV so Prod and Dev are unmistakable. */}
-        <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wider text-accent">
-          {isDev ? "Dev" : "Beta"}
-        </span>
+        {/* Still being tried out (Sam, Nov 10; Beta from Dec 4); Preview/dev deployments show DEV + version stamp so Prod and Dev are unmistakable. */}
+        {isDev && size === "sm" ? <DevStamp /> : (
+          <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wider ${isDev ? "bg-warn-bg text-warn-ink" : "bg-accent/15 text-accent"}`}>
+            {isDev ? "Dev" : "Beta"}
+          </span>
+        )}
       </span>
+    </span>
+  );
+}
+
+/** Release number and build time, shown beside the brand only on Simmer Dev (Pacific time, baked at build). */
+function DevStamp() {
+  const version = process.env.NEXT_PUBLIC_VERSION || "";
+  const when = process.env.NEXT_PUBLIC_BUILT_AT || "";
+  return (
+    <span className="flex flex-col gap-[1px] whitespace-nowrap text-[10px] font-semibold leading-[1.15] tabular-nums text-muted">
+      <span className="inline-flex items-center gap-1">
+        <span className="rounded-full bg-warn-bg px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-wider text-warn-ink">
+          Dev
+        </span>
+        {version && <span>{version}</span>}
+      </span>
+      {when && <span>{when}</span>}
     </span>
   );
 }
@@ -225,7 +244,7 @@ export function BrandBar({ trailing, below, showNewPlan = true }: { trailing?: R
           the backing stays solid behind it and fades only at the very bottom. */}
       <span aria-hidden className={`pointer-events-none absolute -bottom-3 left-[calc(50%-50vw)] w-screen -top-[calc(env(safe-area-inset-top)+0.5rem)] -z-10 bg-bg/70 backdrop-blur-md ${below ? "[mask-image:linear-gradient(to_bottom,black_calc(100%_-_1rem),transparent)]" : "[mask-image:linear-gradient(to_bottom,black_55%,transparent)]"}`} />
       <span aria-hidden className={`pointer-events-none absolute -bottom-3 left-[calc(50%-50vw)] w-screen -top-[calc(env(safe-area-inset-top)+0.5rem)] -z-10 wash opacity-30 ${below ? "[mask-image:linear-gradient(to_bottom,black_calc(100%_-_1rem),transparent)]" : "[mask-image:linear-gradient(to_bottom,black_55%,transparent)]"}`} />
-      <div className="flex h-11 items-center justify-between">
+      <div className="flex h-11 items-center justify-between gap-2">
         <Brand />
         <div className="flex gap-2">{trailing}
           {showNewPlan && startPlan && <button type="button" onClick={startPlan} className="glass flex h-11 shrink-0 items-center rounded-full px-4 t-sub font-semibold text-accent transition active:scale-[0.97]">New plan</button>}

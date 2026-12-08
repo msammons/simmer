@@ -465,6 +465,8 @@ export async function placeOrder(approvalId: string, shown: Shown, ms = WAIT_MS)
       kv().get(OUTCOME_KEY + a.id).then(Boolean),
     ]).then(([hasJob, hasOutcome]) => hasJob || hasOutcome, () => true);
     if (!queued) await swap(GOING_KEY, a.id, "", 60).catch(() => {});
+    // Every attempt is kept, even this one (CHECKOUT.md): the approval is used up and no "order started" follows.
+    await record("order", { ok: false, approvalId: a.id, queued, why: `Couldn't ask the helper: ${e instanceof Error ? e.message : String(e)}` }).catch(() => {});
     throw e;
   }
   await record("order started", { approvalId: a.id, jobId: job.id, windowId: a.windowId, faceId: a.faceId, expect });

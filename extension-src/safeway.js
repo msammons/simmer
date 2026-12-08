@@ -468,6 +468,18 @@ async function runOne(job, windowId) {
     // after a switch it had put off, so the job said signed out and the next cart read, two seconds later, signed in).
     const home = async () => { await loaded(tabId); const t = await chrome.tabs.get(tabId).catch(() => null); try { return t?.status === "complete" && t.url.startsWith(`${SAFEWAY}/`) && AWAY.slice(0, 2).includes(new URL(t.url).pathname); } catch { return false; } };
     if (google.ok || (google.why === "not the sign-in page" && (await home()))) { r = await doJob(job, tabId, false, true); out = signedOut(r); }
+    // Sent home and still signed out after the job ran once more (Dec 7, Dev): home isn't always Safeway saying signed
+    // in. Its own session note decides when there is one: a guest's (not "C") is signed out, so Google is tried once
+    // more, and still nothing, the record says signed out (never "Choose Pickup"). A customer's note, or none (Robin's
+    // In Store account, Nov 25, had none), is Pickup to choose, as before.
+    if (out && !google.ok && google.why === "not the sign-in page") {
+      const note = await onPage(tabId, "session", null, job.page);
+      if (note && note.user !== "C") {
+        const again = await googleSignIn(tabId, job.page, job.google);
+        if (again.ok) { r = await doJob(job, tabId, false, true); out = signedOut(r); }
+        google = again.why === "not the sign-in page" ? { ...again, why: `sent home signed out (${note.user || "no user"})` } : again;
+      } else google = { ...google, service: `Safeway's note: ${note ? `${note.user || "-"}/${note.mode || "-"}` : "none"}` }; // for the record (Dec 7)
+    }
   }
   if (out && looks) { await go(tabId, SIGN_IN); await store.set("parked", again ? "looked" : "fresh"); }
   // Why Google didn't sign in, for Simmer's record (the phone says "Signed out", as before).
@@ -500,7 +512,15 @@ async function googleSignIn(tabId, page, email) {
   const home = (u) => at(u, new URL(page.site).host) && !new URL(u).pathname.startsWith(G.signInPath) && !new URL(u).pathname.startsWith(G.returnPath);
   step("signin");
   await go(tabId, signIn);
-  const s = await inTab(tabId, safewayPage, ["googleStart", { ms: 15000 }, page], 25_000);
+  let s = await inTab(tabId, safewayPage, ["googleStart", { ms: 15000 }, page], 25_000);
+  // Not on the sign-in page and not sent home either (Dec 7, Prod: signed out, the tab read somewhere else, so the job
+  // said "Choose Pickup" and the next tap signed in at once): the sign-in page once more. Sent home is Safeway saying
+  // signed in, so that's left as it was; still elsewhere after the second try, it's signed out, with where it was.
+  if (s && !s.pressed && s.why === "not the sign-in page" && !(await sentHome(tabId, page))) {
+    await go(tabId, signIn);
+    s = await inTab(tabId, safewayPage, ["googleStart", { ms: 15000 }, page], 25_000);
+    if (s && !s.pressed && s.why === "not the sign-in page" && !(await sentHome(tabId, page))) return { ok: false, why: `sign-in page didn't show (${await pathOf(tabId)})` };
+  }
   // No answer can be the page leaving under the script (Safeway sends a signed-in tab home): judged by where it lands.
   if (s && !s.pressed) return { ok: false, why: s.why ?? "no Google button" };
   let url = await hop(tabId, G, (u) => at(u, G.host) || home(u));
@@ -518,6 +538,17 @@ async function googleSignIn(tabId, page, email) {
     const w = await inTab(tabId, googlePage, ["why", { G }], 10_000);
     return { ok: false, why: w?.why || "Google asked for more" };
   } finally { if (back) await behind(tabId, back); }
+}
+/** The tab on Safeway's home page, loaded: where Safeway sends a signed-in tab that asked for its sign-in page (Nov 23). */
+async function sentHome(tabId, page) {
+  await loaded(tabId);
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  try { const u = new URL(t?.url ?? ""); return t?.status === "complete" && u.host === new URL(page.site).host && AWAY.slice(0, 2).includes(u.pathname); } catch { return false; }
+}
+/** Where the tab is, as its path only (for the record: no addresses or query words). */
+async function pathOf(tabId) {
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  try { const u = new URL(t?.url ?? ""); return u.pathname.slice(0, 30); } catch { return "unknown"; }
 }
 /**
  * Brings the Safeway tab to the front of its window for signing in (googleSignIn); its window too, only when the page
