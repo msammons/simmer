@@ -468,6 +468,18 @@ async function runOne(job, windowId) {
     // after a switch it had put off, so the job said signed out and the next cart read, two seconds later, signed in).
     const home = async () => { await loaded(tabId); const t = await chrome.tabs.get(tabId).catch(() => null); try { return t?.status === "complete" && t.url.startsWith(`${SAFEWAY}/`) && AWAY.slice(0, 2).includes(new URL(t.url).pathname); } catch { return false; } };
     if (google.ok || (google.why === "not the sign-in page" && (await home()))) { r = await doJob(job, tabId, false, true); out = signedOut(r); }
+    // Sent home and still signed out after the job ran once more (Dec 7, Dev): home isn't always Safeway saying signed
+    // in. Its own session note decides when there is one: a guest's (not "C") is signed out, so Google is tried once
+    // more, and still nothing, the record says signed out (never "Choose Pickup"). A customer's note, or none (Robin's
+    // In Store account, Nov 25, had none), is Pickup to choose, as before.
+    if (out && !google.ok && google.why === "not the sign-in page") {
+      const note = await onPage(tabId, "session", null, job.page);
+      if (note && note.user !== "C") {
+        const again = await googleSignIn(tabId, job.page, job.google);
+        if (again.ok) { r = await doJob(job, tabId, false, true); out = signedOut(r); }
+        google = again.why === "not the sign-in page" ? { ...again, why: `sent home signed out (${note.user || "no user"})` } : again;
+      } else google = { ...google, service: `Safeway's note: ${note ? `${note.user || "-"}/${note.mode || "-"}` : "none"}` }; // for the record (Dec 7)
+    }
   }
   if (out && looks) { await go(tabId, SIGN_IN); await store.set("parked", again ? "looked" : "fresh"); }
   // Why Google didn't sign in, for Simmer's record (the phone says "Signed out", as before).

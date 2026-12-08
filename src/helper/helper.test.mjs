@@ -843,6 +843,28 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(presses()).toEqual({});
   });
 
+  it("signed out, Safeway's sign-in address sends the tab home once (Dec 7, Dev): its note isn't a customer's, so Google once more, then the cart", async () => {
+    signedOut();
+    world.note({ userType: "G", preference: "" });
+    world.shop.signInSendsHome = 1;
+    world.shop.google = {};
+    world.shop.cart = { "960001": 1 };
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: true });
+    expect(r.result.noPickup).toBeUndefined();
+    expect(presses()[`google ${SAM}`]).toBe(1);
+  });
+
+  it("signed out and always sent home: the record says signed out with the note, never Choose Pickup", async () => {
+    signedOut();
+    world.note({ userType: "G", preference: "" });
+    world.shop.signInSendsHome = 9;
+    world.shop.google = {};
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: false, google: "sent home signed out (G)" });
+    expect(presses()[`google ${SAM}`]).toBeUndefined();
+  });
+
   it("an Add signed out: signs in, then adds", async () => {
     signedOut();
     world.shop.google = {};
