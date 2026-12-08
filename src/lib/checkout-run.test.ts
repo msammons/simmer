@@ -719,6 +719,8 @@ describe("review, Nov 24", () => {
     vi.mocked(queueJob).mockRejectedValueOnce(new Error("redis down"));
     vi.mocked(hasCheckoutPlaceJob).mockResolvedValueOnce(false);
     await expect(placeOrder(a1)).rejects.toThrow("redis down");
+    // The failed attempt is still recorded (CHECKOUT.md: a record of every attempt, kept even when it fails).
+    expect((await recorded("order")).at(-1)).toMatchObject({ ok: false, approvalId: a1, queued: false, why: expect.stringMatching(/redis down/) });
 
     // Lock was released cleanly so the next order is allowed through.
     expect((await ready()).canOrder).toBe(true);
