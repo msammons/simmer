@@ -6,8 +6,9 @@
 //   node scripts/probe-cloud-browser.mjs <steel|bu> signin   Sam signs in to Safeway himself in the live view; profile saved
 //   node scripts/probe-cloud-browser.mjs <steel|bu> run      read-only: home, cart, one search, checkout page
 //
-// Keys: put STEEL_API_KEY and/or BROWSER_USE_API_KEY in `.env.probe` at the repo root (git-ignored by `.env*`). They are
-// read from there, sent only to the provider, and never printed. Profile ids and each run's results are kept outside the
+// Keys: put BROWSER_USE_API_KEY (and/or STEEL_API_KEY) in ~/.simmer-probe/keys.env, outside any checkout (or in
+// `.env.probe` at the repo root, git-ignored by `.env*`). They are read from there, sent only to the provider, and never
+// printed. Profile ids and each run's results are kept outside the
 // repo in ~/.simmer-probe/ (state.json, runs.jsonl).
 //
 // CAPTCHA solving stays OFF, and a challenge is the result, not something to get past: Steel's `solveCaptcha` is off by
@@ -41,11 +42,11 @@ const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")
 const saveState = () => writeFileSync(statePath, JSON.stringify(state, null, 2));
 
 function key(name) {
-  const file = new URL("../.env.probe", import.meta.url);
-  const env = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const files = [join(dir, "keys.env"), new URL("../.env.probe", import.meta.url)];
+  const env = files.filter((f) => existsSync(f)).map((f) => readFileSync(f, "utf8")).join("\n");
   const line = env.split("\n").find((l) => l.trim().startsWith(`${name}=`));
   const v = (line ? line.slice(line.indexOf("=") + 1) : process.env[name] ?? "").trim().replace(/^["']|["']$/g, "");
-  if (!v) { console.log(`No ${name} in .env.probe at the repo root.`); process.exit(1); }
+  if (!v) { console.log(`No ${name} in ~/.simmer-probe/keys.env (or .env.probe at the repo root).`); process.exit(1); }
   return v;
 }
 
