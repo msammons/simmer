@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { origin as panelOrigin } from "../../extension-src/panel.js";
-import { BREAD, makeWorld, OTHER_STREET, OUR_STREET, PAGE, ROBIN, SAFEWAY, SAM, SETTINGS, WINDOW } from "./world.mjs";
+import { BREAD, makeWorld, OTHER_STREET, OUR_STREET, PAGE, ROBIN, SAFEWAY, SAM, SETTINGS, WINDOW, DAY2_WINDOW } from "./world.mjs";
 import { resetKv } from "../lib/kv";
 import { finishJob, jobStatus, queueJob, resetJobs, takeJob } from "../lib/jobs";
 
@@ -784,6 +784,16 @@ describe("progress told to Simmer as it goes (Nov 23, Sam: \"some sort of status
     const { id, value } = await runAs("checkoutDry", { windowId: WINDOW });
     expect(value.result).toMatchObject({ stopped: "ready", chosen: { id: WINDOW } });
     expect(inOrder(stepsOf(id), ["cart", "wait", "checkout", "times", "time", "read"])).toBe(true);
+    expect(world.shop.presses.place).toBeUndefined();
+  });
+
+  it("a time on a day Safeway's tile writes as \"Dec, 09\" (Dec 7, Prod): that day's tile, then the time; Place Order never pressed", async () => {
+    pickupCheckout();
+    world.shop.paddedDay = true;
+    const { id, value } = await runAs("checkoutDry", { windowId: DAY2_WINDOW });
+    expect(value.result).toMatchObject({ stopped: "ready", chosen: { id: DAY2_WINDOW } });
+    expect(inOrder(stepsOf(id), ["times", "day", "time", "read"])).toBe(true);
+    expect(world.shop.presses.day2).toBe(1);
     expect(world.shop.presses.place).toBeUndefined();
   });
 
