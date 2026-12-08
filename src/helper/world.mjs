@@ -416,14 +416,23 @@ const deliveryCheckout = (shop) => ({
  * every press counted.
  */
 export const WINDOW = "slot-2026-11-24-1000";
+export const DAY2_WINDOW = "slot-1000-2026-12-09";
 const pickupCheckout = (shop) => ({
   html: `${bar(shop, true, "/erums/cart")}<main><h1>Checkout</h1><section><h2>Pickup date &amp; time</h2><div id="slots">
     <div class="date-tile date-is-active" role="button" aria-label="select slots for TUESDAY Nov, 24 Tue Nov 24">Tue 24</div>
-    <div><label><input type="radio" name="slot" id="${WINDOW}"> 10:00 AM - 11:00 AM</label><span> price Free</span></div>
+    ${shop.paddedDay ? '<div class="date-tile" id="day2" role="button" aria-label="select slots for WEDNESDAY Dec, 09">Wed Dec 9</div>' : ""}
+    <div id="times"><div><label><input type="radio" name="slot" id="${WINDOW}"> 10:00 AM - 11:00 AM</label><span> price Free</span></div></div>
   </div><button id="go" disabled>Continue</button></section>
   ${shop.checkoutExtra ?? "<p>Estimated total $3.49</p>"}<button id="place">Place Order</button></main>`,
   run: (t) => {
     doc.getElementById(WINDOW).addEventListener("click", () => { press(shop, "time"); doc.getElementById("go").disabled = false; });
+    // \`paddedDay\` (Dec 7, Prod): a second day whose tile says "Dec, 09", with one free time of its own.
+    doc.getElementById("day2")?.addEventListener("click", () => {
+      press(shop, "day2");
+      for (const t of doc.querySelectorAll(".date-tile")) t.classList.toggle("date-is-active", t.id === "day2");
+      doc.getElementById("times").innerHTML = `<div><label><input type="radio" name="slot" id="${DAY2_WINDOW}"> 10:00 AM - 11:00 AM</label><span> price Free</span></div>`;
+      doc.getElementById(DAY2_WINDOW).addEventListener("click", () => { press(shop, "time"); doc.getElementById("go").disabled = false; });
+    });
     const go = doc.getElementById("go");
     go.addEventListener("click", () => { press(shop, "pickupContinue"); doc.getElementById("slots").innerHTML = "<p>Tue, Nov 24, 10:00 AM - 11:00 AM</p><button>Pickup date &amp; time Edit</button>"; go.remove(); });
     doc.getElementById("place").addEventListener("click", () => { press(shop, "place"); shop.onPlace?.(t); });

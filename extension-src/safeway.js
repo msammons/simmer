@@ -917,7 +917,9 @@ async function checkoutReady(tabId, page, windowId, list = null, bagsOwn = null,
   if (!target) {
     const date = windowId.match(/(\d{4})-(\d{2})-(\d{2})/);
     const mon = date && ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(date[2]) - 1];
-    const tile = date && seen.days.find((d) => d.label.includes(` ${mon}, ${Number(date[3])} `));
+    // The day's number as a number (Dec 7, Prod: Safeway's tiles now say "Dec, 09"; looking for "Dec, 9" missed every day
+    // from the 1st to the 9th, and the time picked always came back "pickup day gone").
+    const tile = date && seen.days.find((d) => { const m = d.label.match(/ ([A-Z][a-z]{2}), (\d{1,2}) /); return Boolean(m) && m[1] === mon && Number(m[2]) === Number(date[3]); });
     if (!tile) return stop("pickup day gone");
     seen = tile.active ? seen : await openDay(tile.label, date[3]);
     target = seen?.windows.find((w) => w.id === windowId) ?? null;
