@@ -4,7 +4,8 @@
 //
 //   npm i --no-save playwright-core            (once; not added to package.json)
 //   node scripts/probe-cloud-browser.mjs <steel|bu> signin   Sam signs in to Safeway himself in the live view; profile saved
-//   node scripts/probe-cloud-browser.mjs <steel|bu> run      read-only: home, cart, one search, checkout page
+//   node scripts/probe-cloud-browser.mjs <steel|bu> run      read-only: home, cart, one search, checkout page, then the
+//                                                            cart and search again in the same browser (warm)
 //
 // Keys: put BROWSER_USE_API_KEY (and/or STEEL_API_KEY) in ~/.simmer-probe/keys.env, outside any checkout (or in
 // `.env.probe` at the repo root, git-ignored by `.env*`). They are read from there, sent only to the provider, and never
@@ -26,11 +27,16 @@ if (!["steel", "bu"].includes(provider) || !["signin", "run"].includes(mode)) {
 }
 
 const SAFEWAY = "https://www.safeway.com";
+// Each page with what shows it has built (the helper's own signs, src/lib/safeway-helper.mjs and extension-src/page.js).
+const CART = ["/erums/cart", "/cart|checkout|empty/i.test(document.body.innerText)"];
+const SEARCH = ["/shop/search-results.html?q=milk", "!!document.querySelector('product-item-al-v2') || /no (search )?results for/i.test(document.body.innerText)"];
 const PAGES = [
-  ["home", "/"],
-  ["cart", "/erums/cart"],
-  ["search", "/shop/search-results.html?q=milk"],
-  ["checkout", "/erums/checkout"],
+  ["home", "/", "document.readyState === 'complete' && document.body.innerText.length > 500"],
+  ["cart", ...CART],
+  ["search", ...SEARCH],
+  ["checkout", "/erums/checkout", "/pickup date & time|schedule pickup time/i.test(document.body.innerText) || /place order/i.test(document.body.innerText)"],
+  ["cart again", ...CART],
+  ["search again", ...SEARCH],
 ];
 const BLOCK_TEXT = /incapsula|request unsuccessful|access denied|pardon our interruption|verify (that )?you are (a )?human|are you a robot|press (&|and) hold|unusual (traffic|activity)/i;
 const BLOCK_HTML = /_Incapsula_Resource|incident_id|px-captcha|captcha-delivery|hcaptcha\.com\/captcha|geo\.captcha/i;
@@ -142,29 +148,33 @@ async function look(page) {
     const html = document.documentElement.outerHTML;
     const t = text.match(new RegExp(textRe, "i"));
     const h = html.match(new RegExp(htmlRe, "i"));
-    return { title: document.title.slice(0, 80), path: location.pathname, signIn, blockMark: (t?.[0] || h?.[0] || "").slice(0, 40), words: text.length };
+    return { title: document.title.slice(0, 80), path: location.pathname, signIn, blockMark: (t?.[0] || h?.[0] || "").slice(0, 40), words: text.length, text: /pickup date & time|schedule pickup time/i.test(text) ? "pickup" : "",
+      // Its headings and button words (short, no addresses or names), to see what a page offers when a sign is missing.
+      offers: [...document.querySelectorAll("h1,h2,h3,button")].filter(visible).map((el) => (el.innerText || "").trim().split("\n")[0].slice(0, 30)).filter((w) => w && !/\d{3}|@/.test(w)).slice(0, 25) };
   }, [BLOCK_TEXT.source, BLOCK_HTML.source]);
 }
 
-async function visit(page, cdp, name, path) {
+async function visit(page, cdp, name, path, built = "true") {
   let bytes = 0;
   const onDone = (e) => { bytes += e.encodedDataLength || 0; };
   cdp.on("Network.loadingFinished", onDone);
   const t0 = Date.now();
-  let status = null, error = null;
+  let status = null, error = null, ready = null, shown = null;
   try {
     const res = await page.goto(SAFEWAY + path, { waitUntil: "domcontentloaded", timeout: 60000 });
     status = res?.status() ?? null;
-    await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+    ready = (Date.now() - t0) / 1000;
+    // Built: the page's own content is there (Safeway's pages keep loading trackers, so "quiet" never comes).
+    shown = await page.waitForFunction(built, null, { timeout: 30000 }).then(() => (Date.now() - t0) / 1000, () => null);
+    await pause(3000); // what a page pulls in just after it's built still counts toward its bytes
   } catch (e) { error = e.message.split("\n")[0].slice(0, 120); }
   let seen = await look(page).catch(() => ({}));
   // Safeway shows Sign In for a moment while the page builds (the helper holds before believing it): look once more.
   if (seen.signIn) { await pause(4000); seen = await look(page).catch(() => seen); }
-  const seconds = (Date.now() - t0) / 1000;
   cdp.off("Network.loadingFinished", onDone);
   const blocked = status === 403 || status === 429 || !!seen.blockMark;
   const signedOut = seen.signIn || /\/account\/sign-in/.test(seen.path || "");
-  return { name, status, path: seen.path, title: seen.title, blocked, blockMark: seen.blockMark || null, signedIn: !signedOut, seconds: +seconds.toFixed(1), kb: Math.round(bytes / 1024), error };
+  return { name, status, path: seen.path, title: seen.title, blocked, blockMark: seen.blockMark || null, signedIn: !signedOut, ready: ready && +ready.toFixed(1), built: shown && +shown.toFixed(1), pickup: name === "checkout" ? seen.text === "pickup" : undefined, offers: name === "checkout" || !shown ? seen.offers : undefined, kb: Math.round(bytes / 1024), error };
 }
 
 // ---- Main ----
@@ -194,9 +204,9 @@ try {
     rl.close();
     run.pages.push(await visit(page, cdp, "home", "/"));
   } else {
-    for (const [name, path] of PAGES) {
+    for (const [name, path, built] of PAGES) {
       if (run.solverStarted) break;
-      const r = await visit(page, cdp, name, path);
+      const r = await visit(page, cdp, name, path, built);
       run.pages.push(r);
       if (r.blocked) break; // a challenge is the result; don't keep knocking
     }
@@ -213,6 +223,7 @@ appendFileSync(join(dir, "runs.jsonl"), JSON.stringify(run) + "\n");
 
 console.log(`\n${run.provider} ${run.mode} at ${run.when}${run.error ? `\nError: ${run.error}` : ""}`);
 for (const p of run.pages) {
-  console.log(`  ${p.name.padEnd(9)} ${p.blocked ? `BLOCKED (${p.status ?? "-"} ${p.blockMark ?? ""})` : `ok ${p.status ?? "-"}`}  ${p.signedIn ? "signed in" : "SIGNED OUT"}  ${p.seconds}s  ${p.kb} KB  ${p.path ?? ""}${p.error ? `  ${p.error}` : ""}`);
+  if (p.offers && (!p.built || p.pickup === false)) console.log(`  ${p.name}: ${p.offers.join(" | ")}`);
+  console.log(`  ${p.name.padEnd(13)} ${p.blocked ? `BLOCKED (${p.status ?? "-"} ${p.blockMark ?? ""})` : `ok ${p.status ?? "-"}`}  ${p.signedIn ? "signed in" : "SIGNED OUT"}  ready ${p.ready ?? "-"}s, built ${p.built ?? "never"}s  ${p.kb} KB  ${p.path ?? ""}${p.pickup === undefined ? "" : p.pickup ? "  pickup times shown" : "  NO pickup times"}${p.error ? `  ${p.error}` : ""}`);
 }
 console.log(`  proxy ${run.proxyMb != null ? run.proxyMb.toFixed(1) + " MB" : "unknown"}, browser ${run.browserSeconds != null ? Math.round(run.browserSeconds) + " s" : "unknown"}, cost ${run.cost != null ? "$" + Number(run.cost).toFixed(3) : "unknown"}`);
