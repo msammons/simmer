@@ -822,6 +822,27 @@ describe("signing in through Google (Sam, Nov 24: \"Yes build it\")", () => {
     expect(world.onSignIn()).toBe(false);
   });
 
+  it("the sign-in page doesn't show the first time and the tab isn't home (Dec 7, Prod): the sign-in page once more, then Google", async () => {
+    signedOut();
+    world.shop.signInDetour = 1;
+    world.shop.google = {};
+    world.shop.cart = { "960001": 1 };
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: true });
+    expect(r.result.noPickup).toBeUndefined();
+    expect(ids_(r)).toEqual(["960001"]);
+    expect(presses()[`google ${SAM}`]).toBe(1);
+  });
+
+  it("the sign-in page never shows and the tab isn't home: signed out, with where it was, never Choose Pickup", async () => {
+    signedOut();
+    world.shop.signInDetour = 2;
+    world.shop.google = {};
+    const r = await runG("cart");
+    expect(r.result).toMatchObject({ signedIn: false, google: expect.stringMatching(/^sign-in page didn't show \(.*\/account\/loading\.html\)$/) });
+    expect(presses()).toEqual({});
+  });
+
   it("an Add signed out: signs in, then adds", async () => {
     signedOut();
     world.shop.google = {};
