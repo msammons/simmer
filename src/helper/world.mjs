@@ -476,6 +476,8 @@ function serve(u) {
   if (p === "/account/sign-in.html" && shop.quietSignIn) { shop.quietSignIn = false; shop.signedIn = true; shop.sessionGone = false; return { redirect: "/" }; }
   // `signInAtOnce` (live, Nov 25): signed in, Safeway's server answers its sign-in address with its home page.
   if (p === "/account/sign-in.html" && shop.signInAtOnce && shop.signedIn && !shop.sessionGone) return { redirect: "/" };
+  // `signInSendsHome` (Dec 7, Dev): signed out, yet the sign-in address answers with the home page, n times.
+  if (p === "/account/sign-in.html" && shop.signInSendsHome && !shop.signedIn) { shop.signInSendsHome--; return { redirect: "/" }; }
   // `signInDetour` (Dec 7, Prod): signed out, the first visit to the sign-in address ends somewhere else, not home.
   if (p === "/account/sign-in.html" && shop.signInDetour) { shop.signInDetour--; return { redirect: "/account/loading.html" }; }
   if (p === "/account/loading.html") return { html: "<p>One moment…</p>" };
